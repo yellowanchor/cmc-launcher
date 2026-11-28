@@ -337,37 +337,35 @@ export default function App(): React.JSX.Element {
                     还没有安装任何版本。切到「下载」页装一个原版或加载器版本，这里会立刻列出来。
                   </p>
                 ) : (
-                  <ul className="flex flex-col gap-1.5">
-                    {local.map((version) => (
-                      <li key={version.id}>
-                        <button
-                          onClick={() => setSelectedLocal(version.id)}
-                          className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
-                            version.id === selectedLocal
-                              ? 'border-accent-dim bg-ink-850'
-                              : 'border-ink-700 bg-ink-900 hover:border-ink-600'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-sm text-slate-100">
-                              {version.loader
-                                ? `${version.mcVersion} · ${LOADER_LABEL[version.loader.type] ?? version.loader.type}`
-                                : version.id}
-                            </span>
-                            {version.loader?.version && (
-                              <span className="shrink-0 rounded bg-ink-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                                {version.loader.version}
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 pl-2 text-[10px] text-slate-500">
-                            {version.requiredJavaMajor ? `Java ${version.requiredJavaMajor}` : 'Java ?'}
-                            {version.installed ? '' : ' · 未完整'}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <select
+                      value={selectedLocal}
+                      onChange={(e) => setSelectedLocal(e.target.value)}
+                      className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                    >
+                      {local.map((version) => (
+                        <option key={version.id} value={version.id}>
+                          {versionOptionLabel(version)}
+                        </option>
+                      ))}
+                    </select>
+                    {current && (
+                      <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span>
+                          {current.loader
+                            ? `${LOADER_LABEL[current.loader.type] ?? current.loader.type}${
+                                current.loader.version ? ` ${current.loader.version}` : ''
+                              } · Minecraft ${current.mcVersion}`
+                            : `原版 · Minecraft ${current.mcVersion || current.id}`}
+                        </span>
+                        <span className="text-slate-600">|</span>
+                        <span>
+                          {current.requiredJavaMajor ? `需要 Java ${current.requiredJavaMajor}` : 'Java 未知'}
+                          {current.installed ? '' : ' · 文件未完整，启动前会自动补全'}
+                        </span>
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -380,33 +378,27 @@ export default function App(): React.JSX.Element {
                 </div>
 
                 {accountView && accountView.accounts.length > 0 && (
-                  <ul className="mb-3 flex flex-col gap-1.5">
-                    {accountView.accounts.map((account) => (
-                      <li key={account.id}>
-                        <div
-                          className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
-                            account.id === accountView.current
-                              ? 'border-accent-dim bg-ink-800 text-slate-100'
-                              : 'border-ink-700 bg-ink-850 text-slate-400'
-                          }`}
-                        >
-                          <button
-                            className="min-w-0 flex-1 truncate text-left"
-                            onClick={() => void onSelectAccount(account.id)}
-                          >
-                            {account.name}
-                            <span className="ml-2 text-[10px] text-slate-500">{ACCOUNT_LABEL[account.type]}</span>
-                          </button>
-                          <button
-                            className="shrink-0 text-[10px] text-slate-500 hover:text-rose-300"
-                            onClick={() => void onRemoveAccount(account.id)}
-                          >
-                            删除
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mb-3 flex items-center gap-2">
+                    <select
+                      value={accountView.current ?? ''}
+                      onChange={(e) => void onSelectAccount(e.target.value)}
+                      className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                    >
+                      {accountView.accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name}（{ACCOUNT_LABEL[account.type] ?? account.type}）
+                        </option>
+                      ))}
+                    </select>
+                    {accountView.current && (
+                      <button
+                        className="shrink-0 rounded-lg border border-ink-600 px-3 py-2 text-[11px] text-slate-400 hover:border-rose-400/60 hover:text-rose-300"
+                        onClick={() => void onRemoveAccount(accountView.current as string)}
+                      >
+                        删除
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 <label className="mb-1 block text-[11px] text-slate-400">
@@ -673,8 +665,22 @@ export default function App(): React.JSX.Element {
   )
 }
 
-function ProgressCard({ progress, percent }: { progress: Progress | null; percent: number }): React.JSX.Element {
-  return (
+/**
+ * One line per dropdown entry: the version name plus the facts a player needs
+ * before pressing start (loader build, required Java, whether the jar is ready).
+ */
+function versionOptionLabel(version: LocalVersionInfo): string {
+  const type = version.loader?.type
+  const modded = type && type !== 'vanilla'
+  const loader = modded
+    ? ` · ${LOADER_LABEL[type] ?? type}${version.loader?.version ? ` ${version.loader.version}` : ''}`
+    : ''
+  const java = version.requiredJavaMajor ? ` · Java ${version.requiredJavaMajor}` : ''
+  const partial = version.installed ? '' : ' · 未完整'
+  return `${version.id}${loader}${java}${partial}`
+}
+
+function ProgressCard({ progress, percent }: { progress: Progress | null; percent: number }): React.JSX.Element {  return (
     <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
       <h2 className="mb-2 text-sm font-semibold text-slate-200">进度</h2>
       <div className="h-2 w-full overflow-hidden rounded-full bg-ink-800">
