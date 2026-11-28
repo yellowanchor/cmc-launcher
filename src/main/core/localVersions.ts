@@ -65,7 +65,7 @@ export function baseMcVersion(id: string, marker: InstalledMarker | null): strin
 }
 
 /**
- * Every version directory under `<dataRoot>/shared/versions`, i.e. what the user
+ * Every version directory under `<启动器目录>/.minecraft/versions`, i.e. what the user
  * can launch right now. The launcher deliberately does not list remote versions
  * on the home screen (downloads live on their own page).
  */

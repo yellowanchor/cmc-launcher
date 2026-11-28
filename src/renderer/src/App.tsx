@@ -28,6 +28,7 @@ export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('play')
   const [username, setUsername] = useState(() => localStorage.getItem(LS_USER) ?? 'Steve')
   const [dataRoot, setDataRoot] = useState('')
+  const [minecraftDir, setMinecraftDir] = useState('')
   const [javas, setJavas] = useState<JavaCandidate[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -70,7 +71,9 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void (async () => {
       try {
-        setDataRoot((await cmc.appInfo()).dataRoot)
+        const info = await cmc.appInfo()
+        setDataRoot(info.dataRoot)
+        setMinecraftDir(info.gameDir)
       } catch {
         /* ignore */
       }
@@ -239,11 +242,11 @@ export default function App(): React.JSX.Element {
           </nav>
         </div>
         <button
-          className="max-w-[440px] truncate text-[11px] text-slate-500 hover:text-slate-300"
-          title={dataRoot}
-          onClick={() => void cmc.openFolder('root')}
+          className="max-w-[520px] truncate text-[11px] text-slate-500 hover:text-slate-300"
+          title={`游戏目录：${minecraftDir}\n启动器目录：${dataRoot}`}
+          onClick={() => void cmc.openFolder('minecraft')}
         >
-          数据目录：{dataRoot || '…'}
+          游戏目录：{minecraftDir || '…'}
         </button>
       </header>
 
@@ -485,10 +488,14 @@ export default function App(): React.JSX.Element {
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-2 text-sm font-semibold text-slate-200">数据目录</h2>
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">目录</h2>
+                <p className="mb-1 text-[11px] text-slate-500">游戏目录（.minecraft，所有版本 / 存档 / 模组都在这里）</p>
+                <p className="mb-3 break-all text-[11px] text-slate-400">{minecraftDir}</p>
+                <p className="mb-1 text-[11px] text-slate-500">启动器目录（配置 / 实例元数据 / 日志）</p>
                 <p className="mb-3 break-all text-[11px] text-slate-400">{dataRoot}</p>
-                <div className="flex gap-2">
-                  <SmallButton onClick={() => void cmc.openFolder('root')}>打开数据目录</SmallButton>
+                <div className="flex flex-wrap gap-2">
+                  <SmallButton onClick={() => void cmc.openFolder('minecraft')}>打开 .minecraft</SmallButton>
+                  <SmallButton onClick={() => void cmc.openFolder('root')}>打开启动器目录</SmallButton>
                   <SmallButton onClick={() => void cmc.openFolder('logs')}>打开日志</SmallButton>
                 </div>
               </div>

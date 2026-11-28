@@ -14,6 +14,8 @@ export interface AppInfo {
   version: string
   platform: string
   dataRoot: string
+  gameDir: string
+  dataDir: string
   electron: string
 }
 

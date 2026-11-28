@@ -29,7 +29,7 @@ async function probeJava(path: string, source: JavaCandidate['source']): Promise
     const result = await runCapture(path, ['-XshowSettings:properties', '-version'], {
       timeoutMs: 8000,
       // Electron 主进程在沙箱下对 %TEMP% 可能没有写权限，探测输出统一落到数据目录。
-      tempDir: join(getPaths().root, 'tmp', 'proc')
+      tempDir: join(getPaths().dataDir, 'tmp', 'proc')
     })
     const text = result.text
     if (process.env['CMC_DEBUG'] === '1' && (result.error || !text)) {
@@ -110,7 +110,7 @@ function findJavaExes(dir: string, depth: number, out: string[]): void {
 }
 
 function cacheFile(): string {
-  return join(getPaths().root, 'java-scan.json')
+  return join(getPaths().dataDir, 'java-scan.json')
 }
 
 /** Discover every usable JDK/JRE on this machine, newest major first. */

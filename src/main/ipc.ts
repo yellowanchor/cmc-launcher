@@ -14,7 +14,7 @@ import {
   type VersionSummary,
   type LoaderType
 } from '@shared/types'
-import { getPaths, instanceFiles } from './paths'
+import { getPaths, instanceGameDir } from './paths'
 import { loadSettings, saveSettings } from './store/settings'
 import { createInstance, deleteInstance, listInstances, readInstance, updateInstance } from './store/instances'
 import { fetchManifest } from './core/version'
@@ -56,7 +56,9 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const settings = await loadSettings()
 
   const instance: Instance | null = input.instanceId ? await readInstance(input.instanceId) : null
-  const gameDir = instance ? instanceFiles(instance.id).dir : join(getPaths().root, 'game')
+  // PCL-style: every instance shares <root>/.minecraft unless it opts into
+  // version isolation, in which case its files live under versions/<name>.
+  const gameDir = instance ? instanceGameDir(instance) : getPaths().gameDir
   const versionId = input.versionId || instance?.mcVersion || ''
 
   emitLaunch({ status: 'preparing', instanceId: instance?.id })
@@ -119,6 +121,8 @@ export function registerIpc(): void {
       version: app.getVersion(),
       platform: process.platform,
       dataRoot: getPaths().root,
+      gameDir: getPaths().gameDir,
+      dataDir: getPaths().dataDir,
       electron: process.versions.electron
     })
   )
@@ -201,7 +205,8 @@ export function registerIpc(): void {
     const map: Record<string, string> = {
       root: paths.root,
       instances: paths.instancesDir,
-      shared: paths.sharedDir,
+      minecraft: paths.gameDir,
+      shared: paths.gameDir,
       logs: paths.logsDir,
       instancesData: paths.instancesDir
     }

@@ -6,7 +6,7 @@
  * Run:   node .cache/smoke/launch-smoke.js
  *
  * Env:
- *   CMC_DATA_DIR      data root (default <project>/devdata)
+ *   CMC_DATA_DIR      launcher root / .minecraft parent (default: current directory)
  *   CMC_SMOKE_VERSION version id (default 1.21.4)
  *   CMC_SMOKE_USER    offline player name (default SmokeBot)
  *   CMC_SMOKE_RUN_MS  how long to keep the game alive (default 150000)
@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { writeJson } from '../../src/main/util/fsx'
 
-process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? join(process.cwd(), 'devdata')
+process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? process.cwd()
 
 const VERSION = process.env['CMC_SMOKE_VERSION'] ?? '1.21.4'
 const USERNAME = process.env['CMC_SMOKE_USER'] ?? 'SmokeBot'
@@ -93,7 +93,9 @@ async function main(): Promise<void> {
     console.log(`REPORT-JAVA ${javaPath}`)
 
     const paths = getPaths()
-    const gameDir = join(paths.root, 'smoke-game')
+    // Mirror the real launcher: a fresh game folder inside .minecraft, so the
+    // smoke run never overwrites the player's own worlds.
+    const gameDir = join(paths.minecraftDir, 'smoke-game')
     await ensureNativesExtracted(VERSION, json)
     const plan = buildLaunchPlan({
       instanceId: 'smoke',

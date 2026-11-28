@@ -48,20 +48,29 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 
 冒烟可用环境变量：`CMC_SMOKE_VERSION`（默认 1.21.4）、`CMC_SMOKE_USER`（默认 SmokeBot）、`CMC_SMOKE_RUN_MS`（默认 150000）、`CMC_SMOKE_MODE=java`（只打印 Java 扫描结果）。
 
-## 数据目录布局
+## 目录布局（PCL 风格，便携）
+
+首次启动会在**启动器所在目录**建好下面这棵树，整个文件夹可以直接拷走：
 
 ```
-<dataRoot>/                 # dev: <repo>/devdata；prod: userData 或 portable 的 CMCData
-├── settings.json
-├── instances/<uuid>/instance.json + mods/ config/ saves/
-├── shared/
-│   ├── assets/  libraries/  versions/   # 跨实例共享
-│   └── jdk/<major>/<jdk-…>/             # 自动下载的 Java
-├── logs/cmc-YYYYMMDD.log
-└── tmp/proc/                            # 临时探测输出
+<启动器目录>/
+├── .minecraft/                     # 游戏目录：所有版本、库、资源、存档都在这里
+│   ├── versions/<版本id>/          # <id>.json + <id>.jar + natives/
+│   ├── libraries/  assets/         # 原版库与资源（跨版本共享）
+│   ├── jdk/<大版本>/               # 自动下载的 Java 运行时
+│   ├── mods/ resourcepacks/ shaderpacks/
+│   ├── saves/ config/ options.txt logs/
+│   └── smoke-game/                 # 冒烟测试用的隔离存档目录
+└── CMC/                            # 启动器私有数据（不会被游戏改动）
+    ├── settings.json  accounts.bin
+    ├── instances/<uuid>/instance.json
+    ├── logs/cmc-YYYYMMDD.log
+    └── tmp/proc/                   # 探测 Java 时的临时输出
 ```
 
-覆盖数据目录：环境变量 `CMC_DATA_DIR`（绝对路径）。
+* 非隔离实例与官方启动器一样直接读写 `.minecraft`；开了「版本隔离」的实例把自己的 `saves/mods/config` 放在 `versions/<实例名>/` 下（等价于 PCL 的版本隔离）。
+* 启动器目录解析顺序：`CMC_DATA_DIR`（绝对路径）→ 打包版 exe 所在目录 → 开发态仓库根 → 纯 Node 下的 `process.cwd()`。
+* 旧布局（`<root>/devdata/shared/...`）在启动时自动迁移到 `.minecraft/` + `CMC/`，迁移失败只记日志、不阻塞启动。
 
 ## 下载源策略
 
@@ -112,7 +121,7 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 * 旧版本写入 `settings.json` 的这两个参数会在读写时被 `sanitizeJvmArgs()` 自动剔除。
 * 崩溃时日志面板会打印一行 `[system] 启动失败：…`，把上面的英文错误翻译成可操作的中文提示。
 
-看真实报错：`<数据目录>/game/logs/game-stdout.log` 与 `game-stderr.log`（启动器用文件重定向而不是管道，避免沙箱下的 `spawn EPERM`）。
+看真实报错：`<启动器目录>/.minecraft/logs/game-stdout.log` 与 `game-stderr.log`（启动器用文件重定向而不是管道，避免沙箱下的 `spawn EPERM`）。
 
 ## 排错：`Failed to extract lwjgl library` / `Failed to locate library: lwjgl.dll`
 
@@ -128,9 +137,9 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 ## 界面结构
 
-* **启动**：只列*本地*游戏版本（扫描 `<数据目录>/shared/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。
+* **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。
 * **下载**：游戏本体（原版 / 加载器组合）、资源中心（P3）、整合包导入（P3）。
-* **设置**：内存、Java 运行时列表、数据目录。
+* **设置**：内存、Java 运行时列表、目录（`.minecraft` / 启动器目录 / 日志）。
 * 右侧固定为运行日志面板。
 
 ## 云存档思路（P4）
