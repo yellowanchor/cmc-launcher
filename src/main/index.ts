@@ -66,17 +66,29 @@ function createWindow(): void {
   setMainWindow(window)
 
   // Dev-only visual smoke hook: `CMC_SMOKE_SHOT=<png>` captures the window and quits.
+  // `CMC_SMOKE_JS` may hold a snippet (e.g. click a tab) that runs right before the
+  // capture, so screenshots can cover views that are not the default tab.
   const shot = process.env['CMC_SMOKE_SHOT']
   if (shot) {
-    window.webContents.once('did-finish-load', () => {
+    const script = process.env['CMC_SMOKE_JS']
+    const win = window
+    win.webContents.once('did-finish-load', () => {
       setTimeout(() => {
-        void window?.webContents
-          .capturePage()
-          .then(async (image) => {
-            const { writeFile } = await import('node:fs/promises')
-            await writeFile(shot, image.toPNG())
-            log('system', `smoke screenshot written to ${shot}`)
-          })
+        void (script
+          ? win.webContents.executeJavaScript(script).catch((error: unknown) => {
+              log('stderr', `smoke script failed: ${String(error)}`)
+            })
+          : Promise.resolve()
+        )
+          // Give React a beat to re-render after the script clicked something.
+          .then(() => new Promise((resolve) => setTimeout(resolve, Number(process.env['CMC_SMOKE_WAIT'] ?? 700))))
+          .then(() =>
+            win.webContents.capturePage().then(async (image) => {
+              const { writeFile } = await import('node:fs/promises')
+              await writeFile(shot, image.toPNG())
+              log('system', `smoke screenshot written to ${shot}`)
+            })
+          )
           .finally(() => app.quit())
       }, 2500)
     })

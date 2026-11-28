@@ -107,6 +107,8 @@ export interface VersionSummary {
 /** A version directory that exists on disk, shown on the home screen. */
 export interface LocalVersionInfo {
   id: string
+  /** Display name: the instance name when one was saved, else the version id. */
+  name: string
   installed: boolean
   mainClass: string | null
   requiredJavaMajor: number | null

@@ -21,14 +21,6 @@ interface QuiltLoaderEntry {
   loader: { version: string }
 }
 
-interface ForgeBuildEntry {
-  version: string
-  build: number
-  branch?: string | null
-  mcversion?: string
-  files?: unknown
-}
-
 /**
  * NeoForge versions are `{mcMinor}.{mcPatch}.{build}` (1.21.4 → 21.4.x,
  * 1.20.6 → 20.6.x, plain 1.21 → 21.0.x).
@@ -97,18 +89,41 @@ async function quiltVersions(mcVersion: string): Promise<LoaderVersion[]> {
   }))
 }
 
+/**
+ * Forge builds from its maven metadata (`<version>1.20.1-47.2.0</version>`).
+ *
+ * The old BMCLAPI shortcut `/forge/minecraft/{mc}` now answers 500, and the
+ * artifact is versioned `<mc>-<loader>`, so filtering the metadata prefix is
+ * both cheaper and future-proof. BMCL's maven mirror is tried first because the
+ * official host is flaky from mainland networks; the official URL is the fallback.
+ */
 async function forgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
-  const list = await fetchJson<ForgeBuildEntry[]>([`${BMCLAPI}/forge/minecraft/${mcVersion}`])
-  return list.map((entry) => ({
-    type: 'forge' as const,
-    version: entry.version,
-    stable: true,
-    releasedAt: null
-  }))
+  const xml = await fetchText(
+    [
+      `${BMCLAPI}/maven/net/minecraftforge/forge/maven-metadata.xml`,
+      `${LOADERS.forgeMaven}/net/minecraftforge/forge/maven-metadata.xml`
+    ],
+    20000
+  )
+  const prefix = `${mcVersion}-`
+  return parseMavenVersions(xml)
+    .filter((version) => version.startsWith(prefix))
+    .map((version) => ({
+      type: 'forge' as const,
+      version: version.slice(prefix.length),
+      stable: !/-beta|-rc/i.test(version),
+      releasedAt: null
+    }))
 }
 
 async function neoforgeVersions(mcVersion: string): Promise<LoaderVersion[]> {
-  const xml = await fetchText([`${BMCLAPI}/maven/net/neoforged/neoforge/maven-metadata.xml`], 20000)
+  const xml = await fetchText(
+    [
+      `${BMCLAPI}/maven/net/neoforged/neoforge/maven-metadata.xml`,
+      `${LOADERS.neoforgeMaven}/net/neoforged/neoforge/maven-metadata.xml`
+    ],
+    20000
+  )
   return parseMavenVersions(xml)
     .filter((version) => matchesNeoforge(mcVersion, version))
     .map((version) => ({

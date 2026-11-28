@@ -36,6 +36,8 @@ export default function App(): React.JSX.Element {
   const [dataRoot, setDataRoot] = useState('')
   const [minecraftDir, setMinecraftDir] = useState('')
   const [accountView, setAccountView] = useState<AccountsView | null>(null)
+  const [addingAccount, setAddingAccount] = useState(false)
+  const [newAccountType, setNewAccountType] = useState<'offline' | 'msa' | 'authlib'>('offline')
   const [wallpaper, setWallpaper] = useState<string | null>(null)
   const [javas, setJavas] = useState<JavaCandidate[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -209,6 +211,7 @@ export default function App(): React.JSX.Element {
       setAccountView(view)
       const current = view.accounts.find((a) => a.id === view.current)
       if (current) setUsername(current.name)
+      setAddingAccount(false)
       setError(null)
     } catch (e) {
       setError(errText(e))
@@ -352,11 +355,12 @@ export default function App(): React.JSX.Element {
                     {current && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>
+                          {current.name !== current.mcVersion ? `${current.name} · ` : ''}
                           {current.loader
                             ? `${LOADER_LABEL[current.loader.type] ?? current.loader.type}${
                                 current.loader.version ? ` ${current.loader.version}` : ''
                               } · Minecraft ${current.mcVersion}`
-                            : `原版 · Minecraft ${current.mcVersion || current.id}`}
+                            : `Minecraft ${current.mcVersion || current.id}`}
                         </span>
                         <span className="text-slate-600">|</span>
                         <span>
@@ -372,9 +376,20 @@ export default function App(): React.JSX.Element {
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">账户</h2>
-                  <span className="text-[10px] text-slate-500">
-                    账户保存在 CMC/accounts.json
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-slate-500">保存在 CMC/accounts.json</span>
+                    <button
+                      title="添加账户"
+                      className={`flex h-6 w-6 items-center justify-center rounded-md border text-sm leading-none transition ${
+                        addingAccount
+                          ? 'border-accent-dim text-accent'
+                          : 'border-ink-600 text-slate-400 hover:border-accent-dim hover:text-accent'
+                      }`}
+                      onClick={() => setAddingAccount((open) => !open)}
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
 
                 {accountView && accountView.accounts.length > 0 && (
@@ -401,23 +416,58 @@ export default function App(): React.JSX.Element {
                   </div>
                 )}
 
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  添加离线账户（3–16 位字母 / 数字 / 下划线）
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    placeholder="Steve"
-                  />
-                  <button
-                    className="shrink-0 rounded-lg border border-ink-600 px-3 py-2 text-xs text-slate-300 hover:border-accent-dim hover:text-accent"
-                    onClick={() => void onAddAccount()}
-                  >
-                    保存
-                  </button>
-                </div>
+                {accountView && accountView.accounts.length === 0 && !addingAccount && (
+                  <p className="mb-3 text-[11px] text-slate-500">还没有账户，点右上角 + 添加一个。</p>
+                )}
+
+                {addingAccount && (
+                  <div className="mb-3 rounded-lg border border-ink-700 bg-ink-850 p-3">
+                    <label className="mb-1 block text-[11px] text-slate-400">账户类型</label>
+                    <select
+                      value={newAccountType}
+                      onChange={(e) => setNewAccountType(e.target.value as 'offline' | 'msa' | 'authlib')}
+                      className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                    >
+                      <option value="offline">离线登录</option>
+                      <option value="msa" disabled>
+                        微软正版（P5 接入）
+                      </option>
+                      <option value="authlib" disabled>
+                        皮肤站 / authlib（P5 接入）
+                      </option>
+                    </select>
+
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      玩家名（3–16 位字母 / 数字 / 下划线）
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void onAddAccount()
+                        }}
+                        className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                        placeholder="Steve"
+                      />
+                      <button
+                        className="shrink-0 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-ink-950 hover:brightness-110"
+                        onClick={() => void onAddAccount()}
+                      >
+                        添加
+                      </button>
+                      <button
+                        className="shrink-0 rounded-lg border border-ink-600 px-3 py-2 text-xs text-slate-400 hover:text-slate-200"
+                        onClick={() => setAddingAccount(false)}
+                      >
+                        取消
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[10px] text-slate-500">
+                      离线账户的 UUID 按官方规则由玩家名推导，只影响单人游戏与离线服务器。
+                    </p>
+                  </div>
+                )}
 
                 <div className="mt-4 flex items-center gap-3">
                   {running ? (
@@ -516,6 +566,19 @@ export default function App(): React.JSX.Element {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                {/* Full build label, so the target is never ambiguous:
+                    `Forge 1.20.1 47.2.0` instead of just `47.2.0`. */}
+                <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[12px]">
+                  <span className="text-slate-500">将安装：</span>
+                  <span className="text-slate-100">
+                    {loaderType === 'vanilla'
+                      ? `Minecraft ${targetVersion || '…'}`
+                      : `${LOADER_LABEL[loaderType] ?? loaderType} ${targetVersion || '…'} ${
+                          selectedLoader || '…'
+                        }`}
+                  </span>
                 </div>
 
                 <div className="mt-4 flex items-center gap-3">
@@ -666,18 +729,23 @@ export default function App(): React.JSX.Element {
 }
 
 /**
- * One line per dropdown entry: the version name plus the facts a player needs
- * before pressing start (loader build, required Java, whether the jar is ready).
+ * One line per dropdown entry, PCL-style: the pack name first, then the exact
+ * Minecraft version and loader build it runs (`落幕曲 · Minecraft 1.20.1 · Forge 47.2.0`).
  */
 function versionOptionLabel(version: LocalVersionInfo): string {
   const type = version.loader?.type
-  const modded = type && type !== 'vanilla'
-  const loader = modded
-    ? ` · ${LOADER_LABEL[type] ?? type}${version.loader?.version ? ` ${version.loader.version}` : ''}`
-    : ''
-  const java = version.requiredJavaMajor ? ` · Java ${version.requiredJavaMajor}` : ''
-  const partial = version.installed ? '' : ' · 未完整'
-  return `${version.id}${loader}${java}${partial}`
+  const modded = !!type && type !== 'vanilla'
+  const title = version.name && version.name !== version.mcVersion ? version.name : ''
+  const parts: string[] = []
+  if (title) parts.push(title)
+  parts.push(`Minecraft ${version.mcVersion}`)
+  if (modded) {
+    const label = LOADER_LABEL[type] ?? type
+    parts.push(version.loader?.version ? `${label} ${version.loader.version}` : label)
+  }
+  if (version.requiredJavaMajor) parts.push(`Java ${version.requiredJavaMajor}`)
+  if (!version.installed) parts.push('未完整')
+  return parts.join(' · ')
 }
 
 function ProgressCard({ progress, percent }: { progress: Progress | null; percent: number }): React.JSX.Element {  return (

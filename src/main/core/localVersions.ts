@@ -8,6 +8,8 @@ import type { InstalledMarker } from './install'
 export interface LocalVersion {
   /** Version id (= directory name), e.g. `1.21.4` or `fabric-loader-0.16.14-1.21.4`. */
   id: string
+  /** Player-facing name: the version's saved instance name, else the id. */
+  name: string
   /** True when the launcher finished installing every file for it. */
   installed: boolean
   mainClass: string | null
@@ -89,8 +91,12 @@ export async function listLocalVersions(): Promise<LocalVersion[]> {
       jsonPath,
       null
     )
+    // A version folder is also an instance, so its saved name wins (PCL shows
+    // the pack name here too, e.g. "落幕曲 Minecraft 1.20.1").
+    const meta = await readJson<{ name?: string } | null>(join(dir, id, 'CMC', 'instance.json'), null)
     versions.push({
       id,
+      name: meta?.name?.trim() || id,
       installed: !!marker,
       mainClass: marker?.mainClass ?? json?.mainClass ?? null,
       requiredJavaMajor: marker?.requiredJavaMajor ?? json?.javaVersion?.majorVersion ?? null,

@@ -12,6 +12,7 @@
  *    Node, so it must be removed from the child environment.
  *
  * Usage: node scripts/smoke/ui-shot.mjs [out.png]
+ *        CMC_SMOKE_JS="<js>" node scripts/smoke/ui-shot.mjs [out.png]   # run JS first
  */
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'

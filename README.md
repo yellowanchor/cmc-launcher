@@ -81,6 +81,7 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 * **游戏原版资源**：官方（piston-meta / piston-data / launchermeta）优先，失败自动回落 **BMCLAPI** 镜像。
 * **Java**：**清华 TUNA Adoptium 镜像优先**（`mirrors.tuna.tsinghua.edu.cn/Adoptium/{major}/jdk/x64/windows/`，解析目录页取最新 zip），官网 Adoptium API 仅作兜底（其二进制重定向到 GitHub，国内常不可达）。
 * **模组 / 资源包 / 光影 / 整合包**：固定 **Modrinth + CurseForge**（P3 实现）。
+* **加载器版本列表**：Fabric / Quilt 用各自 meta（`meta.fabricmc.net`、`meta.quiltmc.org`）；Forge / NeoForge 读 `maven-metadata.xml`（**BMCLAPI maven 镜像优先，官方 maven 兜底**）。注意 BMCLAPI 的旧接口 `/forge/minecraft/{mc}` 现在返回 500，已不再使用。
 
 ## 已知环境坑（都在代码里做了规避）
 
