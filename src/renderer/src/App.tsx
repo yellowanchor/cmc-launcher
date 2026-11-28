@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as cmc from './lib/api'
 import type {
-  Instance,
+  AccountsView,
   JavaCandidate,
   LaunchStateView,
   LoaderVersionInfo,
@@ -24,11 +24,19 @@ const LOADER_LABEL: Record<string, string> = {
   neoforge: 'NeoForge'
 }
 
+const ACCOUNT_LABEL: Record<string, string> = {
+  offline: '离线',
+  msa: '正版',
+  authlib: '皮肤站'
+}
+
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('play')
   const [username, setUsername] = useState(() => localStorage.getItem(LS_USER) ?? 'Steve')
   const [dataRoot, setDataRoot] = useState('')
   const [minecraftDir, setMinecraftDir] = useState('')
+  const [accountView, setAccountView] = useState<AccountsView | null>(null)
+  const [wallpaper, setWallpaper] = useState<string | null>(null)
   const [javas, setJavas] = useState<JavaCandidate[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -78,9 +86,22 @@ export default function App(): React.JSX.Element {
         /* ignore */
       }
       try {
+        setWallpaper(await cmc.appearance.backgroundData())
+      } catch {
+        /* no custom wallpaper */
+      }
+      try {
         setSettings(await cmc.settings.get())
       } catch {
         /* settings are optional at boot */
+      }
+      try {
+        const view = await cmc.accounts.list()
+        setAccountView(view)
+        const current = view.accounts.find((a) => a.id === view.current)
+        if (current) setUsername(current.name)
+      } catch {
+        /* accounts are optional at boot */
       }
       try {
         setRemote(await cmc.versions(false))
@@ -140,16 +161,6 @@ export default function App(): React.JSX.Element {
   }, [loaderType, targetVersion])
 
   const current = useMemo(() => local.find((v) => v.id === selectedLocal) ?? null, [local, selectedLocal])
-  const [instances, setInstances] = useState<Instance[]>([])
-  useEffect(() => {
-    void (async () => {
-      try {
-        setInstances(await cmc.instances.list())
-      } catch {
-        /* ignore */
-      }
-    })()
-  }, [local])
 
   const bestJavaMajor = javas.reduce((max, j) => Math.max(max, j.major), 0)
   const running = launch.status === 'running'
@@ -181,21 +192,67 @@ export default function App(): React.JSX.Element {
     localStorage.setItem(LS_USER, username)
     setBusy('launch')
     try {
-      let instance = instances.find((i) => i.name === current.id)
-      if (!instance) {
-        instance = await cmc.instances.create(
-          current.id,
-          current.loader ? `${current.mcVersion} ${LOADER_LABEL[current.loader.type] ?? ''}`.trim() : current.id
-        )
-        setInstances(await cmc.instances.list())
-      }
-      await cmc.launch.start({ instanceId: instance.id, versionId: current.id, username })
+      // The main process turns the version into an instance on first launch, so
+      // the renderer only needs to pass the version id and the active account.
+      const active = accountView?.accounts.find((a) => a.id === accountView.current)
+      await cmc.launch.start({ versionId: current.id, username: active?.name ?? username })
     } catch (e) {
       setError(errText(e))
     } finally {
       setBusy(null)
     }
-  }, [current, instances, username])
+  }, [accountView, current, username])
+
+  const onAddAccount = useCallback(async () => {
+    try {
+      const view = await cmc.accounts.addOffline(username)
+      setAccountView(view)
+      const current = view.accounts.find((a) => a.id === view.current)
+      if (current) setUsername(current.name)
+      setError(null)
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [username])
+
+  const onSelectAccount = useCallback(async (id: string) => {
+    try {
+      const view = await cmc.accounts.select(id)
+      setAccountView(view)
+      const current = view.accounts.find((a) => a.id === view.current)
+      if (current) setUsername(current.name)
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
+
+  const onRemoveAccount = useCallback(async (id: string) => {
+    try {
+      setAccountView(await cmc.accounts.remove(id))
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
+
+  const onPickBackground = useCallback(async () => {
+    try {
+      const next = await cmc.appearance.pickBackground()
+      setSettings(next)
+      setWallpaper(await cmc.appearance.backgroundData())
+      setError(null)
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
+
+  const onClearBackground = useCallback(async () => {
+    try {
+      setSettings(await cmc.appearance.clearBackground())
+      setWallpaper(await cmc.appearance.backgroundData())
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
 
   const saveMemory = useCallback(
     async (memoryMB: number) => {
@@ -212,7 +269,18 @@ export default function App(): React.JSX.Element {
   )
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
+      {wallpaper && (
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
+            style={{ backgroundImage: `url(${wallpaper})` }}
+          />
+          {/* Keeps text readable over bright wallpapers. */}
+          <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-ink-950/80" />
+        </>
+      )}
       <header className="flex items-center justify-between border-b border-ink-700 px-5 py-3">
         <div className="flex items-center gap-5">
           <div className="flex items-baseline gap-3">
@@ -304,16 +372,61 @@ export default function App(): React.JSX.Element {
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-3 text-sm font-semibold text-slate-200">离线登录</h2>
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">账户</h2>
+                  <span className="text-[10px] text-slate-500">
+                    账户保存在 CMC/accounts.json
+                  </span>
+                </div>
+
+                {accountView && accountView.accounts.length > 0 && (
+                  <ul className="mb-3 flex flex-col gap-1.5">
+                    {accountView.accounts.map((account) => (
+                      <li key={account.id}>
+                        <div
+                          className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                            account.id === accountView.current
+                              ? 'border-accent-dim bg-ink-800 text-slate-100'
+                              : 'border-ink-700 bg-ink-850 text-slate-400'
+                          }`}
+                        >
+                          <button
+                            className="min-w-0 flex-1 truncate text-left"
+                            onClick={() => void onSelectAccount(account.id)}
+                          >
+                            {account.name}
+                            <span className="ml-2 text-[10px] text-slate-500">{ACCOUNT_LABEL[account.type]}</span>
+                          </button>
+                          <button
+                            className="shrink-0 text-[10px] text-slate-500 hover:text-rose-300"
+                            onClick={() => void onRemoveAccount(account.id)}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 <label className="mb-1 block text-[11px] text-slate-400">
-                  玩家名（3–16 位字母 / 数字 / 下划线）
+                  添加离线账户（3–16 位字母 / 数字 / 下划线）
                 </label>
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                  placeholder="Steve"
-                />
+                <div className="flex gap-2">
+                  <input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                    placeholder="Steve"
+                  />
+                  <button
+                    className="shrink-0 rounded-lg border border-ink-600 px-3 py-2 text-xs text-slate-300 hover:border-accent-dim hover:text-accent"
+                    onClick={() => void onAddAccount()}
+                  >
+                    保存
+                  </button>
+                </div>
+
                 <div className="mt-4 flex items-center gap-3">
                   {running ? (
                     <button
@@ -485,6 +598,26 @@ export default function App(): React.JSX.Element {
                     ))}
                   </ul>
                 )}
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">启动器背景</h2>
+                <p className="mb-3 text-[11px] text-slate-500">
+                  自定义图片保存在 <span className="text-slate-400">CMC/background/</span>
+                </p>
+                {wallpaper ? (
+                  <img
+                    src={wallpaper}
+                    alt="启动器背景"
+                    className="mb-3 h-28 w-full rounded-lg border border-ink-700 object-cover"
+                  />
+                ) : (
+                  <p className="mb-3 text-[11px] text-slate-500">当前使用默认深色背景。</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <SmallButton onClick={() => void onPickBackground()}>选择图片…</SmallButton>
+                  <SmallButton onClick={() => void onClearBackground()}>恢复默认</SmallButton>
+                </div>
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">

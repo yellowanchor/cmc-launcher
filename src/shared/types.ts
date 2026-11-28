@@ -42,6 +42,25 @@ export interface Settings {
   msClientId: string
   closeToTray: boolean
   theme: 'dark' | 'light'
+  /** Absolute path of the launcher background image (kept inside CMC/background). */
+  backgroundImage: string | null
+}
+
+export type AccountType = 'offline' | 'msa' | 'authlib'
+
+/** Account row rendered by the launcher; secrets never leave the main process. */
+export interface AccountInfo {
+  id: string
+  name: string
+  type: AccountType
+  uuid: string
+  lastUsed: number
+  hasTokens: boolean
+}
+
+export interface AccountsView {
+  current: string | null
+  accounts: AccountInfo[]
 }
 
 export type ProgressPhase =
@@ -141,6 +160,13 @@ export const CH = {
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
   javaList: 'java:list',
+  accountsList: 'accounts:list',
+  accountsAddOffline: 'accounts:addOffline',
+  accountsSelect: 'accounts:select',
+  accountsRemove: 'accounts:remove',
+  appearancePickBackground: 'appearance:pickBackground',
+  appearanceClearBackground: 'appearance:clearBackground',
+  appearanceBackgroundData: 'appearance:backgroundData',
   openFolder: 'shell:openFolder',
   eventProgress: 'cmc:progress',
   eventLog: 'cmc:log',

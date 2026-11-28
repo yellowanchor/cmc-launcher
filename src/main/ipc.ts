@@ -1,11 +1,12 @@
-import { ipcMain, shell, app } from 'electron'
-import { join } from 'node:path'
+import { ipcMain, shell, app, dialog } from 'electron'
+import { copyFile, readdir, readFile, rm } from 'node:fs/promises'
+import { extname, join } from 'node:path'
 import {
   CH,
   fail,
   ok,
+  type AccountsView,
   type ApiResult,
-  type Instance,
   type JavaCandidate,
   type Progress,
   type LocalVersionInfo,
@@ -16,7 +17,15 @@ import {
 } from '@shared/types'
 import { getPaths, instanceGameDir } from './paths'
 import { loadSettings, saveSettings } from './store/settings'
-import { createInstance, deleteInstance, listInstances, readInstance, updateInstance } from './store/instances'
+import {
+  addOfflineAccount,
+  currentAccount,
+  loadAccounts,
+  removeAccount,
+  selectAccount,
+  type AccountsFile
+} from './store/accounts'
+import { createInstance, deleteInstance, ensureInstance, listInstances, updateInstance } from './store/instances'
 import { fetchManifest } from './core/version'
 import { ensureJava, scanJava } from './core/java'
 import { buildLaunchPlan, spawnGame, type LaunchAccount, type RunningGame } from './core/launch'
@@ -44,6 +53,34 @@ function emitLaunch(state: unknown): void {
   mainWindow?.webContents.send(CH.eventLaunch, state)
 }
 
+function accountsView(file: AccountsFile): AccountsView {
+  const current = currentAccount(file)
+  return {
+    current: current?.id ?? null,
+    accounts: file.accounts
+      .slice()
+      .sort((a, b) => b.lastUsed - a.lastUsed)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        uuid: a.uuid,
+        lastUsed: a.lastUsed,
+        hasTokens: !!a.tokens
+      }))
+  }
+}
+
+/** Remove every wallpaper the launcher copied into `CMC/background`. */
+async function clearWallpapers(): Promise<void> {
+  const dir = getPaths().backgroundDir
+  const names = await readdir(dir).catch(() => [] as string[])
+  for (const name of names) {
+    if (!name.startsWith('wallpaper')) continue
+    await rm(join(dir, name), { force: true })
+  }
+}
+
 export interface LaunchStartInput {
   instanceId?: string
   versionId: string
@@ -55,11 +92,20 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   if (running) return fail('INVALID_ARG', '已有游戏在运行，请先关闭')
   const settings = await loadSettings()
 
-  const instance: Instance | null = input.instanceId ? await readInstance(input.instanceId) : null
-  // PCL-style: every instance shares <root>/.minecraft unless it opts into
-  // version isolation, in which case its files live under versions/<name>.
-  const gameDir = instance ? instanceGameDir(instance) : getPaths().gameDir
-  const versionId = input.versionId || instance?.mcVersion || ''
+  const versionId = input.versionId || input.instanceId || ''
+  if (!versionId) return fail('INVALID_ARG', '缺少版本 id')
+  // A version is an instance: settings (memory, java, isolation) follow the
+  // version folder, which is how PCL presents modpacks too.
+  const instance = await ensureInstance({
+    versionId,
+    name: versionId,
+    mcVersion: versionId,
+    memoryMB: settings.memoryMB,
+    // Keep javaPath/global prefs out of the instance so changing them in the
+    // settings page still applies to versions created earlier.
+    javaPath: null
+  })
+  const gameDir = instanceGameDir(instance)
 
   emitLaunch({ status: 'preparing', instanceId: instance?.id })
   const json = await resolveVersion(versionId, settings.download.source)
@@ -85,7 +131,7 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     gameDir,
     javaPath,
     javaMajor: requiredMajor,
-    memoryMB: input.memoryMB ?? instance?.memoryMB ?? settings.memoryMB,
+    memoryMB: input.memoryMB ?? settings.memoryMB,
     jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
     ctx: currentContext(),
     extraGameArgs: ['--width', '1280', '--height', '720']
@@ -134,7 +180,7 @@ export function registerIpc(): void {
   ipcMain.handle(CH.instanceCreate, async (_e, input: Parameters<typeof createInstance>[0]) =>
     ok(await createInstance(input))
   )
-  ipcMain.handle(CH.instanceUpdate, async (_e, id: string, patch: Partial<Instance>) =>
+  ipcMain.handle(CH.instanceUpdate, async (_e, id: string, patch: Partial<Parameters<typeof updateInstance>[1]>) =>
     ok(await updateInstance(id, patch))
   )
   ipcMain.handle(CH.instanceDelete, async (_e, id: string) => ok(await deleteInstance(id)))
@@ -198,6 +244,57 @@ export function registerIpc(): void {
   ipcMain.handle(CH.javaList, async (_e, force = false) => {
     const list: JavaCandidate[] = await scanJava(force)
     return ok(list)
+  })
+
+  ipcMain.handle(CH.accountsList, async () => ok(accountsView(await loadAccounts())))
+
+  ipcMain.handle(CH.accountsAddOffline, async (_e, name: string) => {
+    try {
+      return ok(accountsView(await addOfflineAccount(name)))
+    } catch (error) {
+      return fail('INVALID_ARG', error instanceof Error ? error.message : String(error))
+    }
+  })
+
+  ipcMain.handle(CH.accountsSelect, async (_e, id: string) => ok(accountsView(await selectAccount(id))))
+
+  ipcMain.handle(CH.accountsRemove, async (_e, id: string) => ok(accountsView(await removeAccount(id))))
+
+  ipcMain.handle(CH.appearancePickBackground, async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择启动器背景图片',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+    })
+    const source = result.filePaths[0]
+    if (result.canceled || !source) return ok(await loadSettings())
+
+    const paths = getPaths()
+    await clearWallpapers()
+    const target = join(paths.backgroundDir, `wallpaper${extname(source).toLowerCase() || '.png'}`)
+    await copyFile(source, target)
+    // The copy lives in CMC/background so the launcher stays portable.
+    return ok(await saveSettings({ ...(await loadSettings()), backgroundImage: target }))
+  })
+
+  ipcMain.handle(CH.appearanceClearBackground, async () => {
+    await clearWallpapers()
+    return ok(await saveSettings({ ...(await loadSettings()), backgroundImage: null }))
+  })
+
+  // The renderer must work both under the dev server (http) and a packaged
+  // file:// page, so the wallpaper travels as a data URL instead of a path.
+  ipcMain.handle(CH.appearanceBackgroundData, async () => {
+    const { backgroundImage } = await loadSettings()
+    if (!backgroundImage) return ok<string | null>(null)
+    try {
+      const bytes = await readFile(backgroundImage)
+      const ext = extname(backgroundImage).slice(1).toLowerCase() || 'png'
+      const mime = ext === 'jpg' ? 'jpeg' : ext
+      return ok<string | null>(`data:image/${mime};base64,${bytes.toString('base64')}`)
+    } catch {
+      return ok<string | null>(null)
+    }
   })
 
   ipcMain.handle(CH.openFolder, async (_e, target: string) => {

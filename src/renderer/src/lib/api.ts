@@ -1,4 +1,6 @@
 import type {
+  AccountInfo,
+  AccountsView,
   ApiResult,
   Instance,
   JavaCandidate,
@@ -41,7 +43,7 @@ interface Bridge {
   settings: { get: () => Promise<unknown>; set: (next: Settings) => Promise<unknown> }
   instances: {
     list: () => Promise<unknown>
-    create: (input: { name: string; mcVersion: string }) => Promise<unknown>
+    create: (input: { versionId: string; name?: string }) => Promise<unknown>
     update: (id: string, patch: Partial<Instance>) => Promise<unknown>
     remove: (id: string) => Promise<unknown>
   }
@@ -53,6 +55,17 @@ interface Bridge {
   installVanilla: (versionId: string) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
+  accounts: {
+    list: () => Promise<unknown>
+    addOffline: (name: string) => Promise<unknown>
+    select: (id: string) => Promise<unknown>
+    remove: (id: string) => Promise<unknown>
+  }
+  appearance: {
+    pickBackground: () => Promise<unknown>
+    clearBackground: () => Promise<unknown>
+    backgroundData: () => Promise<unknown>
+  }
   openFolder: (target: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
@@ -94,8 +107,8 @@ export const settings = {
 
 export const instances = {
   list: (): Promise<Instance[]> => unwrap<Instance[]>(bridge.instances.list()),
-  create: (name: string, mcVersion: string): Promise<Instance> =>
-    unwrap<Instance>(bridge.instances.create({ name, mcVersion })),
+  create: (versionId: string, name?: string): Promise<Instance> =>
+    unwrap<Instance>(bridge.instances.create({ versionId, name })),
   update: (id: string, patch: Partial<Instance>): Promise<Instance | null> =>
     unwrap<Instance | null>(bridge.instances.update(id, patch)),
   remove: (id: string): Promise<boolean> => unwrap<boolean>(bridge.instances.remove(id))
@@ -117,11 +130,26 @@ export const launch = {
 export const javaList = (force = false): Promise<JavaCandidate[]> =>
   unwrap<JavaCandidate[]>(bridge.java.list(force))
 
+export const accounts = {
+  list: (): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.list()),
+  addOffline: (name: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.addOffline(name)),
+  select: (id: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.select(id)),
+  remove: (id: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.remove(id))
+}
+
+export const appearance = {
+  pickBackground: (): Promise<Settings> => unwrap<Settings>(bridge.appearance.pickBackground()),
+  clearBackground: (): Promise<Settings> => unwrap<Settings>(bridge.appearance.clearBackground()),
+  backgroundData: (): Promise<string | null> => unwrap<string | null>(bridge.appearance.backgroundData())
+}
+
 export const openFolder = (target: string): Promise<string> => unwrap<string>(bridge.openFolder(target))
 
 export const on = bridge.on
 
 export type {
+  AccountInfo,
+  AccountsView,
   ApiResult,
   Instance,
   JavaCandidate,

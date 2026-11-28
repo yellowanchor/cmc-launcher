@@ -2,7 +2,7 @@
 
 一个对标 PCL 的 **Minecraft Java 版启动器**，核心差异化能力是**通过个人云盘（夸克 / 百度 / 迅雷 / WebDAV）同步每个整合包的设置与存档**。
 
-当前进度：**P0 脚手架 + P1 原版下载与启动已跑通**（1.21.4 可下载、校验、自动装 Java 21、离线账户进主菜单）。后续阶段的规划见文末路线图。
+当前进度：**P0 脚手架 + P1 原版下载与启动已跑通**（1.21.4 / 26.3 可下载、校验、自动装 Java、离线账户进主菜单），**P2 起步**（加载器版本列表、版本即实例、账户与背景的本地存储、三页签 UI）。后续阶段的规划见文末路线图。
 
 ---
 
@@ -12,9 +12,9 @@
 | --- | --- |
 | 外壳 | Electron 45（主进程 Node 24）+ electron-vite 6 + electron-builder |
 | 渲染 | React 19 + TypeScript 5.9 + Tailwind CSS 4 |
-| 状态 | 纯 JSON 文件（`settings.json` / `instances/<id>/instance.json`），不引入原生模块 |
+| 状态 | 纯 JSON 文件（`CMC/settings.json`、`CMC/accounts.json`、`versions/<id>/CMC/instance.json`），不引入原生模块 |
 | 启动核心 | 自研（不依赖 `minecraft-launcher-core`）：版本 JSON 合并 → rules 求值 → 库/资源/原生库下载校验 → 参数拼装 → spawn |
-| 账户 | 离线（MD5 UUID）；正版 MSA device code、皮肤站 authlib-injector 见路线图 |
+| 账户 | 离线（MD5 UUID）已可用；正版 MSA device code、皮肤站 authlib-injector 见路线图 |
 
 ## 环境要求
 
@@ -41,7 +41,7 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 | `pnpm run dev` | 开发模式（热更新） |
 | `pnpm run build` | 构建 `out/main`、`out/preload`、`out/renderer` |
 | `pnpm run typecheck` | `tsc --noEmit` |
-| `pnpm run test` | Vitest 单测（rules / maven、offline UUID、版本合并、内存与 JVM 参数） |
+| `pnpm run test` | Vitest 单测（rules / maven / 架构过滤、offline UUID、版本合并、内存与 JVM 参数、账户存储、版本即实例、并发写 JSON） |
 | `pnpm run smoke` | 纯 Node 端到端冒烟：下载 1.21.4 → 装 Java → 启动 → 判定是否进主菜单，结果写 `.cache/smoke/report.json` |
 | `pnpm run smoke:ui` | 启动构建后的应用、截图到 `.cache/smoke/ui.png` 后退出 |
 | `pnpm run bootstrap:electron` | 重新铺设 Electron 二进制 |
@@ -56,18 +56,22 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 <启动器目录>/
 ├── .minecraft/                     # 游戏目录：所有版本、库、资源、存档都在这里
 │   ├── versions/<版本id>/          # <id>.json + <id>.jar + natives/
+│   │   └── CMC/instance.json       # 该版本的设置（等价 PCL 的 versions/<id>/PCL/）
 │   ├── libraries/  assets/         # 原版库与资源（跨版本共享）
 │   ├── jdk/<大版本>/               # 自动下载的 Java 运行时
 │   ├── mods/ resourcepacks/ shaderpacks/
 │   ├── saves/ config/ options.txt logs/
 │   └── smoke-game/                 # 冒烟测试用的隔离存档目录
 └── CMC/                            # 启动器私有数据（不会被游戏改动）
-    ├── settings.json  accounts.bin
-    ├── instances/<uuid>/instance.json
+    ├── settings.json               # 内存、JVM 参数、背景图路径
+    ├── accounts.json               # 账户列表（离线 / 正版 / 皮肤站）
+    ├── background/wallpaper.*      # 自定义启动器背景
     ├── logs/cmc-YYYYMMDD.log
+    ├── instances/<id>/instance.json  # 旧版实例元数据（仍可读取）
     └── tmp/proc/                   # 探测 Java 时的临时输出
 ```
 
+* **版本即实例**：一个 `.minecraft/versions/<id>` 目录就是一份整合包/实例，名字就是版本名——和 PCL 完全一致；`versions/<id>/CMC/instance.json` 存这一份的设置（内存、加载器、上次启动时间）。
 * 非隔离实例与官方启动器一样直接读写 `.minecraft`；开了「版本隔离」的实例把自己的 `saves/mods/config` 放在 `versions/<实例名>/` 下（等价于 PCL 的版本隔离）。
 * 启动器目录解析顺序：`CMC_DATA_DIR`（绝对路径）→ 打包版 exe 所在目录 → 开发态仓库根 → 纯 Node 下的 `process.cwd()`。
 * 旧布局（`<root>/devdata/shared/...`）在启动时自动迁移到 `.minecraft/` + `CMC/`，迁移失败只记日志、不阻塞启动。
@@ -97,18 +101,20 @@ src/main/
 ├── electron.ts         惰性获取 electron 模块（便于纯 Node 测试/冒烟）
 ├── core/
 │   ├── version.ts      版本清单、版本 JSON 合并（inheritsFrom）
+│   ├── loader.ts       Fabric / Quilt / Forge / NeoForge 版本列表与 profile
+│   ├── localVersions.ts 扫描本地 `versions/`，识别版本与加载器
 │   ├── rules.ts        Mojang rules 求值
-│   ├── maven.ts        maven 坐标 → 仓库路径、库解析
+│   ├── maven.ts        maven 坐标 → 仓库路径、库解析（含本机架构过滤）
 │   ├── assets.ts       资源索引与并发下载
 │   ├── natives.ts      原生库解压
 │   ├── java.ts         Java 扫描 / 选择 / 镜像下载
-│   ├── install.ts      原版安装流水线（jar + 库 + 资源 + 标记）
+│   ├── install.ts      原版安装流水线（jar + 库 + 资源 + 原生库 + 标记）
 │   └── launch.ts       参数拼装与进程管理
 ├── net/{urls,download}.ts   多源候选、断点续传、并发与校验
-├── store/{settings,instances}.ts
+├── store/{settings,accounts,instances}.ts
 ├── auth/offline.ts
 └── util/{fsx,log,proc}.ts
-src/renderer/            React UI（版本选择 / 下载 / 离线登录 / 启动 / 日志）
+src/renderer/            React UI（启动 / 下载 / 设置 三页签 + 日志面板）
 src/preload/index.ts     contextBridge 暴露 `window.cmc`
 src/shared/types.ts      跨进程类型与 IPC 通道常量
 ```
@@ -137,9 +143,9 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 ## 界面结构
 
-* **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。
+* **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。下方「账户」卡片管理离线账户（正版 / 皮肤站登录在 P5 接入，数据结构已按三种类型预留）。
 * **下载**：游戏本体（原版 / 加载器组合）、资源中心（P3）、整合包导入（P3）。
-* **设置**：内存、Java 运行时列表、目录（`.minecraft` / 启动器目录 / 日志）。
+* **设置**：内存、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
 * 右侧固定为运行日志面板。
 
 ## 云存档思路（P4）

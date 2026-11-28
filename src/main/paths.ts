@@ -5,13 +5,17 @@ import { electronApp } from './electron'
 export interface Paths {
   /** Launcher root: the folder the launcher lives in (portable, PCL-style). */
   root: string
-  /** Launcher-private config: settings, instances, logs. */
+  /** Launcher-private data: sits next to `.minecraft`, like PCL's own folder. */
   dataDir: string
   /** The `.minecraft` folder: every version, library, asset and world lives here. */
   gameDir: string
   minecraftDir: string
   settingsFile: string
+  /** Accounts (offline / Microsoft / skin-site) persisted as JSON. */
   accountsFile: string
+  /** Custom launcher backgrounds picked by the user. */
+  backgroundDir: string
+  /** Legacy per-instance metadata; new instances live inside their version folder. */
   instancesDir: string
   assetsDir: string
   objectsDir: string
@@ -70,7 +74,8 @@ function buildPaths(root: string): Paths {
     gameDir,
     minecraftDir: gameDir,
     settingsFile: join(dataDir, 'settings.json'),
-    accountsFile: join(dataDir, 'accounts.bin'),
+    accountsFile: join(dataDir, 'accounts.json'),
+    backgroundDir: join(dataDir, 'background'),
     instancesDir: join(dataDir, 'instances'),
     assetsDir: join(gameDir, 'assets'),
     objectsDir: join(gameDir, 'assets', 'objects'),
@@ -81,6 +86,19 @@ function buildPaths(root: string): Paths {
   }
 }
 
+/** Folders the vanilla launcher / PCL would also create, so mods behave. */
+const GAME_SUBDIRS = [
+  'mods',
+  'resourcepacks',
+  'shaderpacks',
+  'saves',
+  'config',
+  'defaultconfigs',
+  'logs',
+  'crash-reports',
+  'screenshots'
+]
+
 export function getPaths(): Paths {
   resolveDataRoot()
   const p = cached as Paths
@@ -88,6 +106,7 @@ export function getPaths(): Paths {
     p.root,
     p.dataDir,
     p.gameDir,
+    p.backgroundDir,
     p.instancesDir,
     p.assetsDir,
     p.objectsDir,
@@ -95,15 +114,11 @@ export function getPaths(): Paths {
     p.versionsDir,
     p.jdkDir,
     p.logsDir,
-    join(p.gameDir, 'mods'),
-    join(p.gameDir, 'resourcepacks'),
-    join(p.gameDir, 'shaderpacks'),
-    join(p.gameDir, 'saves'),
-    join(p.gameDir, 'config'),
-    join(p.gameDir, 'logs')
+    join(p.dataDir, 'tmp', 'proc')
   ]) {
     mkdirSync(dir, { recursive: true })
   }
+  for (const name of GAME_SUBDIRS) mkdirSync(join(p.gameDir, name), { recursive: true })
   return p
 }
 
@@ -123,16 +138,30 @@ export function instanceFiles(id: string) {
 }
 
 /**
+ * Per-version settings folder, mirroring PCL's `versions/<id>/PCL/`.
+ * Created lazily: only versions the player actually launches get one.
+ */
+export function versionMetaDir(versionId: string): string {
+  const dir = join(getPaths().versionsDir, versionId, 'CMC')
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+export function versionMetaFile(versionId: string): string {
+  return join(versionMetaDir(versionId), 'instance.json')
+}
+
+/**
  * Where a launch writes worlds / config / mods.
  *
  * Non-isolated instances share `<root>/.minecraft` exactly like the official
- * launcher; isolated ones get their own `versions/<id>` folder, which is also
- * what PCL's "版本隔离" does.
+ * launcher; isolated ones keep their files in `versions/<id>` next to the jar,
+ * which is also what PCL does for modpacks.
  */
-export function instanceGameDir(instance: { isolation: boolean; name: string; mcVersion: string }): string {
+export function instanceGameDir(instance: { isolation: boolean; id: string }): string {
   const paths = getPaths()
   if (!instance.isolation) return paths.gameDir
-  const dir = join(paths.versionsDir, instance.name)
+  const dir = join(paths.versionsDir, instance.id)
   mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -164,9 +193,10 @@ function migrateLegacyLayout(root: string): void {
     if (existsSync(from) && !existsSync(to)) moveDir(from, to)
   }
 
-  for (const name of ['settings.json', 'accounts.bin', 'java-scan.json']) {
+  for (const name of ['settings.json', 'accounts.bin', 'accounts.json', 'java-scan.json']) {
     const from = join(legacy, name)
-    const to = join(dataDir, name)
+    const filename = name === 'accounts.bin' ? 'accounts.json' : name
+    const to = join(dataDir, filename)
     if (existsSync(from) && !existsSync(to)) {
       try {
         renameSync(from, to)

@@ -1,4 +1,5 @@
 import { totalmem } from 'node:os'
+import { existsSync } from 'node:fs'
 import type { Settings } from '@shared/types'
 import { getPaths } from '../paths'
 import { readJson, writeJson } from '../util/fsx'
@@ -51,7 +52,8 @@ export function defaultSettings(): Settings {
     curseForgeKey: '',
     msClientId: '',
     closeToTray: true,
-    theme: 'dark'
+    theme: 'dark',
+    backgroundImage: null
   }
 }
 
@@ -63,7 +65,11 @@ export async function loadSettings(): Promise<Settings> {
     ...base,
     ...stored,
     download: { ...base.download, ...(stored.download ?? {}) },
-    jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs)
+    jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
+    backgroundImage:
+      typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
+        ? stored.backgroundImage
+        : null
   }
 }
 

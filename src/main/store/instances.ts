@@ -1,39 +1,69 @@
-import { randomUUID } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Instance, LoaderInfo } from '@shared/types'
 import { defaultMemoryMB } from './settings'
-import { getPaths, instanceDir, instanceFiles } from '../paths'
+import { getPaths, instanceFiles, versionMetaFile } from '../paths'
 import { exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 
+/**
+ * Instances are versions: one folder under `.minecraft/versions/<id>` holds the
+ * version JSON, the jar and (for isolated versions) the player's worlds. This
+ * mirrors PCL, where a "version" is also the unit of per-pack settings.
+ *
+ * Settings live in `versions/<id>/CMC/instance.json`; older builds kept them in
+ * `CMC/instances/<uuid>/`, which is still read for compatibility.
+ */
 export interface CreateInstanceInput {
-  name: string
-  mcVersion: string
+  /** Version id, e.g. `1.21.4` or `fabric-loader-0.16.9-1.21.4`. */
+  versionId: string
+  name?: string
+  mcVersion?: string
   loader?: LoaderInfo
   javaPath?: string | null
   memoryMB?: number
+  isolation?: boolean
 }
 
-function metaPath(id: string): string {
+export function metaPath(id: string): string {
+  return versionMetaFile(id)
+}
+
+function legacyMetaPath(id: string): string {
   return instanceFiles(id).meta
 }
 
 export async function readInstance(id: string): Promise<Instance | null> {
-  return readJson<Instance | null>(metaPath(id), null)
+  const own = await readJson<Instance | null>(metaPath(id), null)
+  if (own) return own
+  return readJson<Instance | null>(legacyMetaPath(id), null)
 }
 
-export async function listInstances(): Promise<Instance[]> {
-  const dir = getPaths().instancesDir
-  let ids: string[]
+function versionIds(): string[] {
   try {
-    ids = readdirSync(dir, { withFileTypes: true })
+    return readdirSync(getPaths().versionsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
   } catch {
     return []
   }
+}
+
+function legacyIds(): string[] {
+  try {
+    return readdirSync(getPaths().instancesDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+export async function listInstances(): Promise<Instance[]> {
   const out: Instance[] = []
-  for (const id of ids) {
+  const seen = new Set<string>()
+  for (const id of [...versionIds(), ...legacyIds()]) {
+    if (seen.has(id)) continue
+    seen.add(id)
     const meta = await readInstance(id)
     if (meta) out.push(meta)
   }
@@ -42,23 +72,30 @@ export async function listInstances(): Promise<Instance[]> {
 }
 
 export async function createInstance(input: CreateInstanceInput): Promise<Instance> {
-  const id = randomUUID()
+  const id = input.versionId
+  const loader = input.loader ?? { type: 'vanilla', version: null }
   const meta: Instance = {
     id,
-    name: input.name.trim() || input.mcVersion,
-    mcVersion: input.mcVersion,
-    loader: input.loader ?? { type: 'vanilla', version: null },
+    name: (input.name ?? id).trim() || id,
+    mcVersion: input.mcVersion ?? id,
+    loader,
     javaPath: input.javaPath ?? null,
     memoryMB: input.memoryMB ?? defaultMemoryMB(),
     jvmArgs: [],
     createdAt: new Date().toISOString(),
     lastPlayed: null,
-    source: { type: 'manual', projectId: null, versionId: null },
-    isolation: true
+    source: { type: 'manual', projectId: null, versionId: id },
+    // Modded versions keep their files inside `versions/<id>`, exactly like the
+    // official launcher keeps vanilla versions shared in `.minecraft`.
+    isolation: input.isolation ?? loader.type !== 'vanilla'
   }
-  instanceDir(id)
   await writeJson(metaPath(id), meta)
   return meta
+}
+
+/** Read the instance for a version, creating it on first use. */
+export async function ensureInstance(input: CreateInstanceInput): Promise<Instance> {
+  return (await readInstance(input.versionId)) ?? (await createInstance(input))
 }
 
 export async function updateInstance(id: string, patch: Partial<Instance>): Promise<Instance | null> {
@@ -69,11 +106,23 @@ export async function updateInstance(id: string, patch: Partial<Instance>): Prom
   return next
 }
 
+/**
+ * Drop the launcher metadata only — the version folder, its worlds and mods are
+ * the player's data and are never removed implicitly.
+ */
 export async function deleteInstance(id: string): Promise<boolean> {
-  const dir = join(getPaths().instancesDir, id)
-  if (!exists(dir)) return false
-  await removeIfExists(dir)
-  return true
+  const meta = metaPath(id)
+  const legacy = join(getPaths().instancesDir, id)
+  let removed = false
+  if (exists(meta)) {
+    await removeIfExists(meta)
+    removed = true
+  }
+  if (exists(legacy)) {
+    await removeIfExists(legacy)
+    removed = true
+  }
+  return removed
 }
 
 export async function touchLastPlayed(id: string): Promise<void> {

@@ -28,6 +28,17 @@ const api = {
   java: {
     list: (force = false) => ipcRenderer.invoke(CH.javaList, force)
   },
+  accounts: {
+    list: () => ipcRenderer.invoke(CH.accountsList),
+    addOffline: (name: string) => ipcRenderer.invoke(CH.accountsAddOffline, name),
+    select: (id: string) => ipcRenderer.invoke(CH.accountsSelect, id),
+    remove: (id: string) => ipcRenderer.invoke(CH.accountsRemove, id)
+  },
+  appearance: {
+    pickBackground: () => ipcRenderer.invoke(CH.appearancePickBackground),
+    clearBackground: () => ipcRenderer.invoke(CH.appearanceClearBackground),
+    backgroundData: () => ipcRenderer.invoke(CH.appearanceBackgroundData)
+  },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
