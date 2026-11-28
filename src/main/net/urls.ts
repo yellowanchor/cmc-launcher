@@ -23,6 +23,20 @@ export const CURSEFORGE = {
   edge: 'https://edge.forgecdn.net/files'
 }
 
+/**
+ * Loader metadata. Mod loaders are not Mojang resources, so the "official first"
+ * rule does not apply: use each project's own meta service, with BMCLAPI as the
+ * fallback for the Forge/NeoForge maven (reachable from mainland networks, while
+ * `maven.neoforged.net` is not).
+ */
+export const LOADERS = {
+  fabricMeta: 'https://meta.fabricmc.net',
+  quiltMeta: 'https://meta.quiltmc.org',
+  forgePromotions: 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json',
+  forgeMaven: 'https://maven.minecraftforge.net',
+  neoforgeMaven: 'https://maven.neoforged.net/releases'
+}
+
 export type SourceMode = 'official-first' | 'mirror-first'
 
 /** Build the ordered list of URLs to try for one vanilla artifact. */
