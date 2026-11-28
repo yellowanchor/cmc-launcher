@@ -288,7 +288,9 @@ export function spawnGame(plan: LaunchPlan, callbacks: StartCallbacks): RunningG
       cwd: plan.gameDir,
       env: { ...process.env },
       stdio: ['ignore', outFd, errFd],
-      windowsHide: false
+      // `windowsHide: true` adds CREATE_NO_WINDOW, so the console-subsystem
+      // java.exe does not pop its own black console window next to the game.
+      windowsHide: true
     })
   } finally {
     // The child inherited duplicates of these descriptors.

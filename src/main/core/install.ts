@@ -73,7 +73,14 @@ async function resetExtractDirs(nativesDir: string): Promise<void> {
       continue
     }
     for (const entry of entries) {
-      await removeIfExists(join(dir, entry))
+      try {
+        await removeIfExists(join(dir, entry))
+      } catch (error) {
+        // A game that is still running keeps its native libraries mapped, so the
+        // unlink fails with EPERM. Our pre-extracted DLLs already cover
+        // `java.library.path`, so skipping the stale copy is safe.
+        log('natives', `skip locked ${sub}/${entry}: ${(error as Error).message}`)
+      }
     }
   }
 }
