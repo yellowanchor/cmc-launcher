@@ -126,11 +126,35 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 于是即使 LWJGL 解压失败，DLL 也已经在 `java.library.path` 上，游戏仍能启动；正常情况下清空后解压也会成功。
 
 
+## 界面结构
+
+* **启动**：只列*本地*游戏版本（扫描 `<数据目录>/shared/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。
+* **下载**：游戏本体（原版 / 加载器组合）、资源中心（P3）、整合包导入（P3）。
+* **设置**：内存、Java 运行时列表、数据目录。
+* 右侧固定为运行日志面板。
+
+## 云存档思路（P4）
+
+不依赖任何中心服务器：每个用户在自己的网盘里开一级目录 **`mcsave/`**，启动器登录该网盘账号后直接读写它。
+
+```
+mcsave/
+└── <实例 id>/            # 每个整合包一份
+    ├── manifest.json     # 实例元数据（MC/加载器/内存/JVM 参数）与文件清单（sha1 + 时间戳）
+    ├── mods/ resourcepacks/ shaderpacks/   # 逐文件同步
+    ├── config.zip
+    └── saves/<世界名>.zip
+```
+
+* Provider 抽象不变：`{login, list, ensureDir, upload, download, remove}`；实现顺序 WebDAV → 夸克 → 百度 → 迅雷（实验）。
+* 夸克/迅雷无官方开放 API（走私有 Web API，凭据用 `safeStorage` 保存）；百度可走官方开放平台 OAuth，但个人应用被限制在 `/apps/<应用名>/` 目录下。
+* 双向同步以 manifest 的 sha1 + mtime 判定，冲突时保留 `*.conflict-YYYYMMDD`，绝不静默覆盖玩家存档。
+
 ## 路线图
 
 * **P2** 加载器（Fabric / Quilt / Forge / NeoForge）+ Java 管理与内存设置 UI + 模组静默更新检查
 * **P3** 资源中心（Modrinth + CurseForge）+ 整合包导入（`.mrpack` / CurseForge zip / HMCL / MultiMC）+ 前置依赖识别
-* **P4** 云同步（WebDAV → 夸克 → 百度 → 迅雷实验），按实例同步 mods/config/saves，冲突另存
+* **P4** 云存档（用户自己网盘的 `mcsave/` 根目录），按实例同步 mods/config/saves，冲突另存
 * **P5** 正版 MSA 登录、皮肤站（authlib-injector）、打包发布
 
 ## 许可

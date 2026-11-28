@@ -18,6 +18,10 @@ export interface InstallOptions {
   signal?: AbortSignal
   /** Re-download even when local files already exist. */
   verify?: boolean
+  /** Minecraft version this install is based on (loader installs pass the parent). */
+  mcVersion?: string
+  /** Loader recorded into the install marker so the UI can badge the version. */
+  loader?: { type: string; version: string | null } | null
 }
 
 export interface InstallResult {
@@ -35,6 +39,10 @@ export interface InstalledMarker {
   installedAt: string
   mainClass: string
   requiredJavaMajor: number
+  /** Minecraft version this install is based on (loader installs differ). */
+  mcVersion?: string
+  /** Mod loader baked into this version, when any. */
+  loader?: { type: string; version: string | null } | null
 }
 
 export function versionDir(id: string): string {
@@ -244,6 +252,8 @@ export async function installVanilla(versionId: string, options: InstallOptions 
     mainClass: json.mainClass ?? 'net.minecraft.client.main.Main',
     requiredJavaMajor: json.javaVersion?.majorVersion ?? 8
   }
+  if (options.mcVersion) marker.mcVersion = options.mcVersion
+  if (options.loader !== undefined) marker.loader = options.loader
   await writeJson(markerFile(versionId), marker)
 
   emit(onProgress, 'done', 1, 1, versionId)

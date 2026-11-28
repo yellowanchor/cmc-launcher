@@ -14,7 +14,11 @@ const api = {
     remove: (id: string) => ipcRenderer.invoke(CH.instanceDelete, id)
   },
   versions: {
-    list: (includeSnapshots = false) => ipcRenderer.invoke(CH.versionList, includeSnapshots)
+    list: (includeSnapshots = false) => ipcRenderer.invoke(CH.versionList, includeSnapshots),
+    local: () => ipcRenderer.invoke(CH.versionLocal)
+  },
+  loaders: {
+    list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)
   },
   installVanilla: (versionId: string) => ipcRenderer.invoke(CH.installVanilla, versionId),
   launch: {

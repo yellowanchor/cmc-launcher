@@ -2,6 +2,8 @@ import type {
   ApiResult,
   Instance,
   JavaCandidate,
+  LoaderVersionInfo,
+  LocalVersionInfo,
   LogLine,
   Progress,
   Settings,
@@ -41,7 +43,11 @@ interface Bridge {
     update: (id: string, patch: Partial<Instance>) => Promise<unknown>
     remove: (id: string) => Promise<unknown>
   }
-  versions: { list: (includeSnapshots?: boolean) => Promise<unknown> }
+  versions: {
+    list: (includeSnapshots?: boolean) => Promise<unknown>
+    local: () => Promise<unknown>
+  }
+  loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
   installVanilla: (versionId: string) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
@@ -73,6 +79,17 @@ export const appInfo = (): Promise<AppInfo> => unwrap<AppInfo>(bridge.appInfo())
 export const versions = (includeSnapshots = false): Promise<VersionSummary[]> =>
   unwrap<VersionSummary[]>(bridge.versions.list(includeSnapshots))
 
+export const localVersions = (): Promise<LocalVersionInfo[]> =>
+  unwrap<LocalVersionInfo[]>(bridge.versions.local())
+
+export const loaderVersions = (type: string, mcVersion: string): Promise<LoaderVersionInfo[]> =>
+  unwrap<LoaderVersionInfo[]>(bridge.loaders.list(type, mcVersion))
+
+export const settings = {
+  get: (): Promise<Settings> => unwrap<Settings>(bridge.settings.get()),
+  set: (next: Settings): Promise<Settings> => unwrap<Settings>(bridge.settings.set(next))
+}
+
 export const instances = {
   list: (): Promise<Instance[]> => unwrap<Instance[]>(bridge.instances.list()),
   create: (name: string, mcVersion: string): Promise<Instance> =>
@@ -102,4 +119,15 @@ export const openFolder = (target: string): Promise<string> => unwrap<string>(br
 
 export const on = bridge.on
 
-export type { ApiResult, Instance, JavaCandidate, LogLine, Progress, Settings, VersionSummary }
+export type {
+  ApiResult,
+  Instance,
+  JavaCandidate,
+  LoaderVersionInfo,
+  LocalVersionInfo,
+  LogLine,
+  Progress,
+  Settings,
+  VersionSummary
+}
+

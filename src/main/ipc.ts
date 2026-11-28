@@ -8,8 +8,11 @@ import {
   type Instance,
   type JavaCandidate,
   type Progress,
+  type LocalVersionInfo,
+  type LoaderVersionInfo,
   type Settings,
-  type VersionSummary
+  type VersionSummary,
+  type LoaderType
 } from '@shared/types'
 import { getPaths, instanceFiles } from './paths'
 import { loadSettings, saveSettings } from './store/settings'
@@ -19,6 +22,8 @@ import { ensureJava, scanJava } from './core/java'
 import { buildLaunchPlan, spawnGame, type LaunchAccount, type RunningGame } from './core/launch'
 import { resolveVersion } from './core/version'
 import { ensureNativesExtracted, installVanilla } from './core/install'
+import { listLocalVersions } from './core/localVersions'
+import { listLoaderVersions } from './core/loader'
 import { currentContext } from './core/rules'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
@@ -138,6 +143,16 @@ export function registerIpc(): void {
     return ok(list)
   })
 
+  ipcMain.handle(CH.versionLocal, async () => ok<LocalVersionInfo[]>(await listLocalVersions()))
+
+  ipcMain.handle(CH.loaderList, async (_e, type: LoaderType, mcVersion: string) => {
+    try {
+      return ok<LoaderVersionInfo[]>(await listLoaderVersions(type, mcVersion))
+    } catch (error) {
+      return fail('NETWORK', String(error))
+    }
+  })
+
   ipcMain.handle(CH.installVanilla, async (_e, versionId: string) => {
     try {
       launchController?.abort()
@@ -199,5 +214,6 @@ export function registerIpc(): void {
 export function stopGame(): void {
   running?.game.stop()
 }
+
 
 

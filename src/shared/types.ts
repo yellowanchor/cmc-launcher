@@ -85,6 +85,25 @@ export interface VersionSummary {
   releaseTime: string
 }
 
+/** A version directory that exists on disk, shown on the home screen. */
+export interface LocalVersionInfo {
+  id: string
+  installed: boolean
+  mainClass: string | null
+  requiredJavaMajor: number | null
+  mcVersion: string
+  loader: { type: string; version: string | null } | null
+  hasJar: boolean
+  installedAt: string | null
+}
+
+export interface LoaderVersionInfo {
+  type: LoaderType
+  version: string
+  stable: boolean
+  releasedAt: string | null
+}
+
 export type ApiErrorCode =
   | 'NETWORK'
   | 'HASH_MISMATCH'
@@ -116,6 +135,8 @@ export const CH = {
   instanceDelete: 'instance:delete',
   instanceUpdate: 'instance:update',
   versionList: 'version:list',
+  versionLocal: 'version:local',
+  loaderList: 'loader:list',
   installVanilla: 'install:vanilla',
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
