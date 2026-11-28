@@ -55,7 +55,13 @@ export async function fetchManifest(mode: SourceMode = 'official-first'): Promis
   try {
     const fresh = await fetchJson<ManifestFile>(ENDPOINTS.manifest(mode))
     manifestCache = { fetchedAt: Date.now(), data: fresh }
-    await writeJson(cacheFile, fresh)
+    // The disk cache is a convenience only: a failed write (another launcher
+    // holding the file, antivirus) must not fail the whole version list.
+    try {
+      await writeJson(cacheFile, fresh)
+    } catch {
+      /* ignore cache write failures */
+    }
     return fresh
   } catch (error) {
     const cached = await readJson<ManifestFile | null>(cacheFile, null)
@@ -81,7 +87,11 @@ export async function getVersionJson(id: string, mode: SourceMode = 'official-fi
   if (!entry) throw new Error(`unknown version id: ${id}`)
 
   const json = await fetchJson<VersionJson>(versionJsonCandidates(entry.url, id, mode))
-  await writeJson(localVersionJsonPath(id), json)
+  try {
+    await writeJson(localVersionJsonPath(id), json)
+  } catch {
+    /* cache write is best effort */
+  }
   return json
 }
 
