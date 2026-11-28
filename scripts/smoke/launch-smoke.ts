@@ -13,6 +13,7 @@
  *   CMC_SMOKE_REPORT  report path (default .cache/smoke/report.json)
  */
 import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
 import { writeJson } from '../../src/main/util/fsx'
 
 process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? join(process.cwd(), 'devdata')
@@ -53,6 +54,7 @@ async function main(): Promise<void> {
   const { resolveVersion } = await import('../../src/main/core/version')
   const { ensureJava, scanJava } = await import('../../src/main/core/java')
   const { buildLaunchPlan, spawnGame } = await import('../../src/main/core/launch')
+  const { ensureNativesExtracted } = await import('../../src/main/core/install')
   const { currentContext } = await import('../../src/main/core/rules')
   const { offlineAccount } = await import('../../src/main/auth/offline')
 
@@ -92,6 +94,7 @@ async function main(): Promise<void> {
 
     const paths = getPaths()
     const gameDir = join(paths.root, 'smoke-game')
+    await ensureNativesExtracted(VERSION, json)
     const plan = buildLaunchPlan({
       instanceId: 'smoke',
       versionId: VERSION,
@@ -106,7 +109,19 @@ async function main(): Promise<void> {
       extraGameArgs: ['--width', '1280', '--height', '720']
     })
     report.mainClass = plan.mainClass
+
+    // Debug hook: inject extra JVM flags (e.g. -Dorg.lwjgl.util.Debug=true) just
+    // before the main class so we can probe launcher-level problems.
+    const extraJvm = (process.env.CMC_SMOKE_JVM_EXTRA ?? '').split(' ').filter(Boolean)
+    if (extraJvm.length > 0) {
+      const at = plan.args.indexOf(plan.mainClass)
+      plan.args.splice(at < 0 ? 0 : at, 0, ...extraJvm)
+    }
+
     report.command = `${plan.javaPath} ${plan.args.join(' ')}`
+    if (process.env.CMC_SMOKE_ARGS_FILE) {
+      writeFileSync(process.env.CMC_SMOKE_ARGS_FILE, JSON.stringify({ java: plan.javaPath, args: plan.args }, null, 2))
+    }
 
     const exited = new Promise<{ code: number | null; error?: string }>((resolve) => {
       const game = spawnGame(plan, {
@@ -141,3 +156,4 @@ main()
     // The game process may keep handles open after we are done.
     setTimeout(() => process.exit(process.exitCode ?? 0), 250)
   })
+

@@ -60,6 +60,31 @@ export function libraryKey(name: string): string {
   return m ? `${m.group}:${m.artifact}` : name
 }
 
+/**
+ * Native classifier → arch tag, e.g. `natives-windows`, `natives-windows-arm64`.
+ * Mojang started shipping one library entry per arch (26.x) *without* any
+ * `os.arch` rule, so rule evaluation alone lets both x64 and arm64 native jars
+ * onto the classpath. LWJGL then picks the wrong platform when it auto-extracts
+ * its DLLs and dies with "Platform/architecture mismatch detected" — so the
+ * launcher has to filter by arch itself.
+ */
+const NATIVE_CLASSIFIER = /natives-(?:windows|osx|macos|linux|freebsd)(?:-([a-z0-9_]+))?$/
+
+const ARCH_TAGS: Record<string, string[]> = {
+  x64: ['64', 'x64', 'amd64', 'x86_64', 'universal'],
+  arm64: ['arm64', 'universal'],
+  x86: ['32', 'x86', 'i386', 'universal']
+}
+
+export function isNativeClassifierCompatible(classifier: string, hostArch: string = process.arch): boolean {
+  const match = NATIVE_CLASSIFIER.exec(classifier)
+  if (!match) return true
+  const tag = match[1]
+  if (!tag) return true
+  const host = hostArch === 'x64' ? 'x64' : hostArch === 'arm64' ? 'arm64' : 'x86'
+  return (ARCH_TAGS[host] ?? []).includes(tag)
+}
+
 /** Convert an old-style maven name plus base URL into a downloadable artifact. */
 function legacyDownload(lib: Library, baseUrl: string): LibraryDownload | null {
   const m = parseMavenName(lib.name)
@@ -78,6 +103,10 @@ function legacyDownload(lib: Library, baseUrl: string): LibraryDownload | null {
  */
 export function resolveLibrary(lib: Library, ctx: RuleContext): ResolvedLibrary | null {
   if (!isAllowed(lib.rules, ctx)) return null
+
+  // Drop native jars built for another CPU architecture (see NATIVE_CLASSIFIER).
+  const parsed = parseMavenName(lib.name)
+  if (parsed?.classifier && !isNativeClassifierCompatible(parsed.classifier)) return null
 
   if (lib.natives) {
     const template = lib.natives[ctx.osName]

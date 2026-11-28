@@ -15,10 +15,10 @@ import { getPaths, instanceFiles } from './paths'
 import { loadSettings, saveSettings } from './store/settings'
 import { createInstance, deleteInstance, listInstances, readInstance, updateInstance } from './store/instances'
 import { fetchManifest } from './core/version'
-import { installVanilla } from './core/install'
 import { ensureJava, scanJava } from './core/java'
 import { buildLaunchPlan, spawnGame, type LaunchAccount, type RunningGame } from './core/launch'
 import { resolveVersion } from './core/version'
+import { ensureNativesExtracted, installVanilla } from './core/install'
 import { currentContext } from './core/rules'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
@@ -69,6 +69,7 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     })))
 
   const account: LaunchAccount = offlineAccount(input.username)
+  await ensureNativesExtracted(versionId, json)
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',
     versionId,
@@ -198,3 +199,5 @@ export function registerIpc(): void {
 export function stopGame(): void {
   running?.game.stop()
 }
+
+

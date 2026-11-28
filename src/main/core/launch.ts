@@ -102,6 +102,18 @@ function substitute(template: string, values: Record<string, string>): string {
   return template.replace(/\$\{([a-zA-Z0-9_]+)\}/g, (whole, key: string) => values[key] ?? whole)
 }
 
+/**
+ * 26.x passes `-Djava.library.path=<natives>/java` plus per-library scratch dirs
+ * (`jna`, `lwjgl`, `netty`). If those directories are missing the game fails with
+ * "Failed to find an appropriate directory to extract the native library", so we
+ * create the layout up front instead of trusting the game to do it.
+ */
+export function ensureNativesLayout(nativesDir: string): void {
+  for (const sub of ['', 'java', 'lwjgl', 'jna', 'netty']) {
+    mkdirSync(sub ? join(nativesDir, sub) : nativesDir, { recursive: true })
+  }
+}
+
 export function buildClasspath(request: LaunchRequest, libs: ResolvedLibrary[]): string {
   const sep = process.platform === 'win32' ? ';' : ':'
   const jars = libs.filter((l) => l.kind === 'jar').map((l) => libraryPath(l.download.path))
@@ -119,6 +131,7 @@ export function buildLaunchPlan(request: LaunchRequest): LaunchPlan {
   const libs = resolveLibraries(request.json.libraries ?? [], ctx)
   const classpath = buildClasspath(request, libs)
   const nativesDir = versionNativesDir(request.versionId)
+  ensureNativesLayout(nativesDir)
 
   const values: Record<string, string> = {
     auth_player_name: request.account.name,

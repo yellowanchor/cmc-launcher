@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Progress, ProgressPhase } from '@shared/types'
 import { getPaths } from '../paths'
@@ -7,8 +8,8 @@ import { currentContext } from './rules'
 import { resolveLibraries, type ResolvedLibrary } from './maven'
 import { resolveVersion, saveVersionJson, type VersionJson } from './version'
 import { downloadAssets, ensureAssetIndex } from './assets'
-import { extractNativeJar } from './natives'
-import { ensureDir, exists, readJson, writeJson } from '../util/fsx'
+import { extractNativeBinaries, extractNativeJar } from './natives'
+import { ensureDir, exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 import { log } from '../util/log'
 
 export interface InstallOptions {
@@ -42,6 +43,77 @@ export function versionDir(id: string): string {
 
 export function versionNativesDir(id: string): string {
   return join(versionDir(id), 'natives')
+}
+
+/** Libraries whose file is a native archive for this platform. */
+function nativeJars(json: VersionJson): string[] {
+  const libs = resolveLibraries(json.libraries ?? [], currentContext())
+  return libs
+    .filter((lib) => lib.kind === 'native' || /(?::|-)natives-/.test(lib.name))
+    .map((lib) => libraryPath(lib.download.path))
+    .filter((path) => exists(path))
+}
+
+/**
+ * Clear the directories LWJGL / JNA / netty extract into on every launch.
+ *
+ * `SharedLibraryLoader.canWrite` rejects an *existing* directory when
+ * `Files.isWritable(dir)` is false — which happens on some volumes even though
+ * writes succeed — so a stale extraction dir makes the next launch die with
+ * "Failed to extract lwjgl library". Removing the contents forces the
+ * create-directory branch, which succeeds.
+ */
+async function resetExtractDirs(nativesDir: string): Promise<void> {
+  for (const sub of ['lwjgl', 'jna', 'netty']) {
+    const dir = join(nativesDir, sub)
+    let entries: string[] = []
+    try {
+      entries = await readdir(dir)
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      await removeIfExists(join(dir, entry))
+    }
+  }
+}
+
+/**
+ * Make sure the platform's native DLLs sit in `<natives>/java` (the directory the
+ * 26.x version JSON points `java.library.path` at) and in `<natives>` for older
+ * layouts. Idempotent for the binaries, but always resets the runtime extract
+ * directories (see `resetExtractDirs`).
+ */
+export async function ensureNativesExtracted(versionId: string, json: VersionJson): Promise<number> {
+  const nativesDir = versionNativesDir(versionId)
+  const javaDir = join(nativesDir, 'java')
+  await ensureDir(nativesDir)
+  const jars = nativeJars(json)
+  for (const sub of ['java', 'lwjgl', 'jna', 'netty']) {
+    await ensureDir(join(nativesDir, sub))
+  }
+  await resetExtractDirs(nativesDir)
+  if (jars.length === 0) return 0
+
+  const markerPath = join(nativesDir, '.cmc-natives')
+  const signature = jars.map((p) => p.slice(p.lastIndexOf('\\') + 1)).join('|')
+  const previous = await readJson<string>(markerPath, '')
+  const probe = process.platform === 'win32' ? 'lwjgl.dll' : process.platform === 'darwin' ? 'liblwjgl.dylib' : 'liblwjgl.so'
+  if (previous === signature && exists(join(javaDir, probe))) return 0
+
+  let extracted = 0
+  for (const jar of jars) {
+    try {
+      extracted += await extractNativeBinaries(jar, javaDir)
+      // Legacy versions point java.library.path straight at <natives>.
+      extracted += await extractNativeBinaries(jar, nativesDir)
+    } catch (error) {
+      log('natives', `extract failed for ${jar}: ${String(error)}`)
+    }
+  }
+  await writeJson(markerPath, signature)
+  log('natives', `extracted ${extracted} native file(s) into ${javaDir}`)
+  return extracted
 }
 
 export function markerFile(id: string): string {
@@ -147,6 +219,7 @@ export async function installVanilla(versionId: string, options: InstallOptions 
       log('install', `native extract failed for ${lib.name}: ${String(error)}`)
     }
   }
+  await ensureNativesExtracted(versionId, json)
 
   // --- assets -----------------------------------------------------------
   emit(onProgress, 'assets', 0, 1, 'asset index')
@@ -198,3 +271,7 @@ function downloadUrls(lib: ResolvedLibrary, mode: SourceMode): string[] {
 export function clientJarFor(id: string): string {
   return clientJarPath(id)
 }
+
+
+
+

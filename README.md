@@ -114,6 +114,17 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 看真实报错：`<数据目录>/game/logs/game-stdout.log` 与 `game-stderr.log`（启动器用文件重定向而不是管道，避免沙箱下的 `spawn EPERM`）。
 
+## 排错：`Failed to extract lwjgl library` / `Failed to locate library: lwjgl.dll`
+
+26.x 把原生库当普通 classpath 依赖，由 LWJGL 在运行时解压到 `-Dorg.lwjgl.system.SharedLibraryExtractPath`（`<版本目录>/natives/lwjgl`）。LWJGL 的 `SharedLibraryLoader.canWrite` 在**目录已存在**时要求 `Files.isWritable(dir)` 为真——某些卷（如本机 G:）上这个判定恒为 false，但实际写入是正常的，于是第二次及以后每次启动都会崩，第一次却成功（那会儿目录还不存在，走"新建目录"分支）。
+
+启动器的处理：
+
+* `maven.ts` 按本机架构过滤 `natives-*` classifier（26.x 的版本 JSON 没有 `os.arch` 规则，会把 `natives-windows-arm64` 一起塞进 classpath）。
+* `install.ts` 的 `ensureNativesExtracted()` 在安装与每次启动前：把本机 DLL 提取到 `<natives>/java` 并同时铺到 `<natives>`（兼容老版扁平 `java.library.path`），然后**清空** `natives/{lwjgl,jna,netty}` 的旧解压内容，让 LWJGL 重新走新建目录分支。
+
+于是即使 LWJGL 解压失败，DLL 也已经在 `java.library.path` 上，游戏仍能启动；正常情况下清空后解压也会成功。
+
 
 ## 路线图
 
