@@ -1,0 +1,127 @@
+export type LoaderType = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
+
+export interface LoaderInfo {
+  type: LoaderType
+  version: string | null
+}
+
+export interface Instance {
+  id: string
+  name: string
+  mcVersion: string
+  loader: LoaderInfo
+  javaPath: string | null
+  memoryMB: number
+  jvmArgs: string[]
+  createdAt: string
+  lastPlayed: string | null
+  source: { type: 'manual' | 'modpack'; projectId: string | null; versionId: string | null }
+  isolation: boolean
+}
+
+export interface JavaCandidate {
+  path: string
+  major: number
+  version: string
+  arch: string
+  vendor: string
+  home: string | null
+  source: string
+}
+
+export interface Settings {
+  memoryMB: number
+  javaPath: string | null
+  jvmArgs: string[]
+  download: {
+    source: 'official-first' | 'mirror-first'
+    concurrency: number
+    timeoutMs: number
+  }
+  curseForgeKey: string
+  msClientId: string
+  closeToTray: boolean
+  theme: 'dark' | 'light'
+}
+
+export type ProgressPhase =
+  | 'prepare'
+  | 'manifest'
+  | 'version'
+  | 'client'
+  | 'libraries'
+  | 'assets'
+  | 'natives'
+  | 'done'
+  | 'error'
+
+export interface Progress {
+  phase: ProgressPhase
+  done: number
+  total: number
+  bytesDone: number
+  bytesTotal: number
+  current: string
+  message?: string
+}
+
+export interface LaunchState {
+  status: 'idle' | 'preparing' | 'running' | 'exited' | 'crashed'
+  instanceId?: string
+  pid?: number
+  code?: number | null
+  exitMessage?: string
+}
+
+export interface LogLine {
+  time: string
+  stream: 'stdout' | 'stderr' | 'system'
+  text: string
+}
+
+export interface VersionSummary {
+  id: string
+  type: string
+  releaseTime: string
+}
+
+export type ApiErrorCode =
+  | 'NETWORK'
+  | 'HASH_MISMATCH'
+  | 'NOT_FOUND'
+  | 'NO_JAVA'
+  | 'ZIP_INVALID'
+  | 'AUTH_FAILED'
+  | 'DISK_FULL'
+  | 'INVALID_ARG'
+  | 'INTERNAL'
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; code: ApiErrorCode; message: string }
+
+export const ok = <T>(data: T): ApiResult<T> => ({ ok: true, data })
+
+export const fail = (code: ApiErrorCode, message: string): ApiResult<never> => ({
+  ok: false,
+  code,
+  message
+})
+
+/** IPC channel names shared between main / preload / renderer. */
+export const CH = {
+  appInfo: 'app:info',
+  settingsGet: 'settings:get',
+  settingsSet: 'settings:set',
+  instanceList: 'instance:list',
+  instanceCreate: 'instance:create',
+  instanceDelete: 'instance:delete',
+  instanceUpdate: 'instance:update',
+  versionList: 'version:list',
+  installVanilla: 'install:vanilla',
+  launchStart: 'launch:start',
+  launchStop: 'launch:stop',
+  javaList: 'java:list',
+  openFolder: 'shell:openFolder',
+  eventProgress: 'cmc:progress',
+  eventLog: 'cmc:log',
+  eventLaunch: 'cmc:launch'
+} as const

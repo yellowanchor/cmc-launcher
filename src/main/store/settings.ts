@@ -1,0 +1,79 @@
+import { totalmem } from 'node:os'
+import type { Settings } from '@shared/types'
+import { getPaths } from '../paths'
+import { readJson, writeJson } from '../util/fsx'
+
+const DEFAULT_JVM_ARGS = [
+  '-XX:+UseG1GC',
+  // NOTE: the G1 new-generation sizing flags are version dependent
+  // (`-XX:G1NewSizePercent`, not the nonexistent `G1NewSpaceSizePercent`) and on
+  // current JVMs they are experimental, so the launcher ships no -XX tuning at
+  // all. A rejected flag aborts the JVM immediately ("Unrecognized VM option"),
+  // which the user sees as the game window flashing and closing.
+  '-XX:MaxGCPauseMillis=50',
+  '-XX:+ParallelRefProcEnabled',
+  '-Dfile.encoding=UTF-8',
+  '-Dstdout.encoding=UTF-8',
+  '-Dstderr.encoding=UTF-8'
+]
+
+/**
+ * Flags that must never reach the JVM.
+ *
+ * Older CMC builds saved these into settings.json, so drop them on every read and
+ * write: a single bad flag makes the game exit before it can open a window.
+ */
+const REMOVED_JVM_ARGS = ['-XX:G1NewSpaceSizePercent', '-XX:G1NewSizePercent']
+
+/** Strip flags that are known to abort JVM startup. */
+export function sanitizeJvmArgs(args: string[]): string[] {
+  return args.filter((arg) => !REMOVED_JVM_ARGS.some((bad) => arg.startsWith(bad)))
+}
+
+/** Half of physical memory, clamped to a sane 2–8 GB window. */
+export function defaultMemoryMB(): number {
+  const totalGB = totalmem() / 1024 ** 3
+  const half = Math.round((totalGB / 2) * 1024)
+  return Math.max(2048, Math.min(8192, half))
+}
+
+/** Suggested JVM flags for a fresh install (G1 + UTF-8 console). */
+export function defaultJvmArgs(): string[] {
+  return [...DEFAULT_JVM_ARGS]
+}
+
+export function defaultSettings(): Settings {
+  return {
+    memoryMB: defaultMemoryMB(),
+    javaPath: null,
+    jvmArgs: [...DEFAULT_JVM_ARGS],
+    download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
+    curseForgeKey: '',
+    msClientId: '',
+    closeToTray: true,
+    theme: 'dark'
+  }
+}
+
+export async function loadSettings(): Promise<Settings> {
+  const stored = await readJson<Partial<Settings> | null>(getPaths().settingsFile, null)
+  const base = defaultSettings()
+  if (!stored) return base
+  return {
+    ...base,
+    ...stored,
+    download: { ...base.download, ...(stored.download ?? {}) },
+    jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs)
+  }
+}
+
+export async function saveSettings(next: Settings): Promise<Settings> {
+  const merged: Settings = {
+    ...defaultSettings(),
+    ...next,
+    download: { ...defaultSettings().download, ...next.download },
+    jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
+  }
+  await writeJson(getPaths().settingsFile, merged)
+  return merged
+}

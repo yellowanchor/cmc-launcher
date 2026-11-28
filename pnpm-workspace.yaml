@@ -1,0 +1,7 @@
+# pnpm 11 reads install-layout settings from this file (not .npmrc).
+# hoisted + full public hoisting keeps node_modules free of junctions: this
+# workspace lives on G: and pnpm's junctions there get a malformed target
+# (`\??\Global\G:\...`), which breaks Node's realpath-based resolution.
+nodeLinker: hoisted
+publicHoistPattern:
+  - '*'

@@ -1,0 +1,43 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { CH } from '../shared/types'
+
+const api = {
+  appInfo: () => ipcRenderer.invoke(CH.appInfo),
+  settings: {
+    get: () => ipcRenderer.invoke(CH.settingsGet),
+    set: (next: unknown) => ipcRenderer.invoke(CH.settingsSet, next)
+  },
+  instances: {
+    list: () => ipcRenderer.invoke(CH.instanceList),
+    create: (input: unknown) => ipcRenderer.invoke(CH.instanceCreate, input),
+    update: (id: string, patch: unknown) => ipcRenderer.invoke(CH.instanceUpdate, id, patch),
+    remove: (id: string) => ipcRenderer.invoke(CH.instanceDelete, id)
+  },
+  versions: {
+    list: (includeSnapshots = false) => ipcRenderer.invoke(CH.versionList, includeSnapshots)
+  },
+  installVanilla: (versionId: string) => ipcRenderer.invoke(CH.installVanilla, versionId),
+  launch: {
+    start: (input: unknown) => ipcRenderer.invoke(CH.launchStart, input),
+    stop: () => ipcRenderer.invoke(CH.launchStop)
+  },
+  java: {
+    list: (force = false) => ipcRenderer.invoke(CH.javaList, force)
+  },
+  openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
+  on: {
+    progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
+    log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),
+    launch: (cb: (state: unknown) => void) => subscribe(CH.eventLaunch, cb)
+  }
+}
+
+function subscribe(channel: string, cb: (payload: unknown) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, payload: unknown): void => cb(payload)
+  ipcRenderer.on(channel, handler)
+  return () => ipcRenderer.removeListener(channel, handler)
+}
+
+contextBridge.exposeInMainWorld('cmc', api)
+
+export type CmcApi = typeof api

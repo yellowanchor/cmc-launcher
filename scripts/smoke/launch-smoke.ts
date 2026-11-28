@@ -1,0 +1,143 @@
+/**
+ * End-to-end P1 smoke test, run under plain Node (no Electron required):
+ *   install vanilla → resolve Java → build the command line → boot the game.
+ *
+ * Build: pnpm exec vite build --config scripts/smoke/vite.smoke.config.ts
+ * Run:   node .cache/smoke/launch-smoke.js
+ *
+ * Env:
+ *   CMC_DATA_DIR      data root (default <project>/devdata)
+ *   CMC_SMOKE_VERSION version id (default 1.21.4)
+ *   CMC_SMOKE_USER    offline player name (default SmokeBot)
+ *   CMC_SMOKE_RUN_MS  how long to keep the game alive (default 150000)
+ *   CMC_SMOKE_REPORT  report path (default .cache/smoke/report.json)
+ */
+import { join } from 'node:path'
+import { writeJson } from '../../src/main/util/fsx'
+
+process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? join(process.cwd(), 'devdata')
+
+const VERSION = process.env['CMC_SMOKE_VERSION'] ?? '1.21.4'
+const USERNAME = process.env['CMC_SMOKE_USER'] ?? 'SmokeBot'
+const RUN_MS = Number(process.env['CMC_SMOKE_RUN_MS'] ?? 150000)
+const REPORT = process.env['CMC_SMOKE_REPORT'] ?? join(process.cwd(), '.cache', 'smoke', 'report.json')
+
+interface Line {
+  stream: string
+  text: string
+}
+
+const lines: Line[] = []
+const markers = [
+  'Setting user',
+  'Backend library',
+  'LWJGL Version',
+  'OpenAL initialized',
+  'Sound engine started',
+  'Created:',
+  'Stopping!',
+  'Exception',
+  'Error',
+  'Caused by'
+]
+
+function record(stream: string, text: string): void {
+  lines.push({ stream, text })
+  const tail = text.length > 300 ? `${text.slice(0, 300)}…` : text
+  console.log(`[${stream}] ${tail}`)
+}
+
+async function main(): Promise<void> {
+  const { getPaths } = await import('../../src/main/paths')
+  const { installVanilla } = await import('../../src/main/core/install')
+  const { resolveVersion } = await import('../../src/main/core/version')
+  const { ensureJava, scanJava } = await import('../../src/main/core/java')
+  const { buildLaunchPlan, spawnGame } = await import('../../src/main/core/launch')
+  const { currentContext } = await import('../../src/main/core/rules')
+  const { offlineAccount } = await import('../../src/main/auth/offline')
+
+  if (process.env['CMC_SMOKE_MODE'] === 'java') {
+    const paths = getPaths()
+    console.log(`dataRoot=${paths.root}`)
+    console.log(`jdkDir=${paths.jdkDir}`)
+    const found = await scanJava(true)
+    console.log(`runtimes=${found.length}`)
+    for (const c of found) console.log(`- ${c.path} major=${c.major} version=${c.version} source=${c.source}`)
+    return
+  }
+
+  const started = Date.now()
+  const report: Record<string, unknown> = { version: VERSION, username: USERNAME }
+
+  try {
+    const install = await installVanilla(VERSION, {
+      onProgress: (p) => {
+        if (p.done === p.total || p.done % 50 === 0) {
+          console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)
+        }
+      }
+    })
+    report.install = install
+    console.log(`REPORT-INSTALL ${JSON.stringify(install)}`)
+
+    const json = await resolveVersion(VERSION, 'official-first')
+    const requiredMajor = json.javaVersion?.majorVersion ?? 8
+    report.requiredJavaMajor = requiredMajor
+
+    const javaPath = await ensureJava(requiredMajor, (p) =>
+      console.log(`java ${p.phase} ${p.received ?? ''}`)
+    )
+    report.javaPath = javaPath
+    console.log(`REPORT-JAVA ${javaPath}`)
+
+    const paths = getPaths()
+    const gameDir = join(paths.root, 'smoke-game')
+    const plan = buildLaunchPlan({
+      instanceId: 'smoke',
+      versionId: VERSION,
+      json,
+      account: offlineAccount(USERNAME),
+      gameDir,
+      javaPath,
+      javaMajor: requiredMajor,
+      memoryMB: 2048,
+      jvmArgs: [],
+      ctx: currentContext(),
+      extraGameArgs: ['--width', '1280', '--height', '720']
+    })
+    report.mainClass = plan.mainClass
+    report.command = `${plan.javaPath} ${plan.args.join(' ')}`
+
+    const exited = new Promise<{ code: number | null; error?: string }>((resolve) => {
+      const game = spawnGame(plan, {
+        onLog: (stream, text) => record(stream, text),
+        onExit: (code, error) => resolve({ code, error: error?.message })
+      })
+      report.pid = game.child.pid
+      setTimeout(() => {
+        record('system', 'smoke timeout reached, terminating game')
+        game.stop()
+      }, RUN_MS)
+    })
+
+    const exit = await exited
+    report.exit = exit
+    report.hitMarkers = markers.filter((m) => lines.some((l) => l.text.includes(m)))
+    report.elapsedMs = Date.now() - started
+  } catch (error) {
+    report.error = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error)
+  }
+
+  await writeJson(REPORT, { ...report, lines: lines.slice(-400) })
+  console.log(`REPORT ${JSON.stringify({ ...report, lines: undefined })}`)
+}
+
+main()
+  .catch((error) => {
+    console.error('smoke crashed', error)
+    process.exitCode = 1
+  })
+  .finally(() => {
+    // The game process may keep handles open after we are done.
+    setTimeout(() => process.exit(process.exitCode ?? 0), 250)
+  })

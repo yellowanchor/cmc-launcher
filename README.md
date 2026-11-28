@@ -1,0 +1,127 @@
+# CMC — Cloud Minecraft Launcher
+
+一个对标 PCL 的 **Minecraft Java 版启动器**，核心差异化能力是**通过个人云盘（夸克 / 百度 / 迅雷 / WebDAV）同步每个整合包的设置与存档**。
+
+当前进度：**P0 脚手架 + P1 原版下载与启动已跑通**（1.21.4 可下载、校验、自动装 Java 21、离线账户进主菜单）。后续阶段的规划见文末路线图。
+
+---
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 外壳 | Electron 45（主进程 Node 24）+ electron-vite 6 + electron-builder |
+| 渲染 | React 19 + TypeScript 5.9 + Tailwind CSS 4 |
+| 状态 | 纯 JSON 文件（`settings.json` / `instances/<id>/instance.json`），不引入原生模块 |
+| 启动核心 | 自研（不依赖 `minecraft-launcher-core`）：版本 JSON 合并 → rules 求值 → 库/资源/原生库下载校验 → 参数拼装 → spawn |
+| 账户 | 离线（MD5 UUID）；正版 MSA device code、皮肤站 authlib-injector 见路线图 |
+
+## 环境要求
+
+* **Node ≥ 22.13**（pnpm 11 的硬性要求）。本机系统 Node 是 22.12，因此 `pnpm` 通过一个全局包装脚本固定使用 DSH 自带的 Node 24：
+  * `C:\Users\djc\.local\bin\pnpm.cmd`、`pnpx.cmd`（另有给 Git Bash 用的 `pnpm` / `pnpx`），内容就是
+    `"…\dependencies\node\bin\node.exe" "…\dependencies\pnpm\bin\pnpm.cjs" %*`
+  * 该目录已加入**用户 PATH**，**新开一个终端**即可直接 `pnpm -v`（应为 `11.28.5`）；已经开着的终端要重开才生效。
+  * 这样不会影响系统里的 `node`（仍是 22.12，本项目工具链兼容）。
+
+## 首次安装
+
+```powershell
+cd G:\mc启动器\CMC
+pnpm install
+pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手动铺 dist
+```
+
+`scripts/bootstrap-electron.mjs` 从 npmmirror 下载 `electron-v45.5.0-win32-x64.zip` 并解压到 `node_modules/electron/dist`。**每次重装 node_modules 后都要重跑**。
+
+## 常用命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm run dev` | 开发模式（热更新） |
+| `pnpm run build` | 构建 `out/main`、`out/preload`、`out/renderer` |
+| `pnpm run typecheck` | `tsc --noEmit` |
+| `pnpm run test` | Vitest 单测（rules / maven、offline UUID、版本合并、内存与 JVM 参数） |
+| `pnpm run smoke` | 纯 Node 端到端冒烟：下载 1.21.4 → 装 Java → 启动 → 判定是否进主菜单，结果写 `.cache/smoke/report.json` |
+| `pnpm run smoke:ui` | 启动构建后的应用、截图到 `.cache/smoke/ui.png` 后退出 |
+| `pnpm run bootstrap:electron` | 重新铺设 Electron 二进制 |
+
+冒烟可用环境变量：`CMC_SMOKE_VERSION`（默认 1.21.4）、`CMC_SMOKE_USER`（默认 SmokeBot）、`CMC_SMOKE_RUN_MS`（默认 150000）、`CMC_SMOKE_MODE=java`（只打印 Java 扫描结果）。
+
+## 数据目录布局
+
+```
+<dataRoot>/                 # dev: <repo>/devdata；prod: userData 或 portable 的 CMCData
+├── settings.json
+├── instances/<uuid>/instance.json + mods/ config/ saves/
+├── shared/
+│   ├── assets/  libraries/  versions/   # 跨实例共享
+│   └── jdk/<major>/<jdk-…>/             # 自动下载的 Java
+├── logs/cmc-YYYYMMDD.log
+└── tmp/proc/                            # 临时探测输出
+```
+
+覆盖数据目录：环境变量 `CMC_DATA_DIR`（绝对路径）。
+
+## 下载源策略
+
+* **游戏原版资源**：官方（piston-meta / piston-data / launchermeta）优先，失败自动回落 **BMCLAPI** 镜像。
+* **Java**：**清华 TUNA Adoptium 镜像优先**（`mirrors.tuna.tsinghua.edu.cn/Adoptium/{major}/jdk/x64/windows/`，解析目录页取最新 zip），官网 Adoptium API 仅作兜底（其二进制重定向到 GitHub，国内常不可达）。
+* **模组 / 资源包 / 光影 / 整合包**：固定 **Modrinth + CurseForge**（P3 实现）。
+
+## 已知环境坑（都在代码里做了规避）
+
+1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。
+2. **受限环境下 `stdio: 'pipe'` 直接 `spawn EPERM`**（命名管道被禁）。因此：进程探测走 `util/proc.ts`（输出重定向到文件再读回），游戏进程走 `launch.ts` 的文件日志 + tail 轮询。
+3. **Electron 沙箱下 `%TEMP%` 不可写**（`EPERM: open …\cmc-proc\capture-*.log`）→ 探测临时文件改放 `<dataRoot>/tmp/proc`。
+4. **`ELECTRON_RUN_AS_NODE=1` 会让 `electron .` 退化成纯 Node**（`app` undefined，报 `Cannot read properties of undefined (reading 'isPackaged')`）。普通终端没有这个变量，但 **DSH / 部分 IDE 终端会带**，在里面跑 `pnpm run dev` 前先 `Remove-Item Env:ELECTRON_RUN_AS_NODE`；`scripts/smoke/ui-shot.mjs` 已自动清除。
+5. **本机 Chromium 沙箱无法初始化**：不加参数启动直接 `0xC0000005` / `0x80000003`，而 `app.commandLine.appendSwitch('no-sandbox')` **加得太晚、不生效**——必须是真正的命令行参数。所以 `dev` / `preview` 脚本写成 `electron-vite dev -- --no-sandbox`（electron-vite 会把 `--` 之后的参数透传给 Electron）。另外 `%APPDATA%\Electron` 也不可用，dev 模式把 userData 改到 `<repo>/.cache/electron-userdata`；打包版若在自己机器上闪退，可设 `CMC_NO_SANDBOX=1`（仅影响沙箱，不改其它行为）。
+6. **PowerShell 的 `Invoke-WebRequest` / `curl.exe` TLS 失败**（`SEC_E_NO_CREDENTIALS`），联网验证一律用 Node。
+
+## 代码结构
+
+```
+src/main/
+├── index.ts            应用入口、单窗口、dev 截图钩子
+├── ipc.ts              IPC 注册与 launch 编排
+├── paths.ts            数据目录解析
+├── electron.ts         惰性获取 electron 模块（便于纯 Node 测试/冒烟）
+├── core/
+│   ├── version.ts      版本清单、版本 JSON 合并（inheritsFrom）
+│   ├── rules.ts        Mojang rules 求值
+│   ├── maven.ts        maven 坐标 → 仓库路径、库解析
+│   ├── assets.ts       资源索引与并发下载
+│   ├── natives.ts      原生库解压
+│   ├── java.ts         Java 扫描 / 选择 / 镜像下载
+│   ├── install.ts      原版安装流水线（jar + 库 + 资源 + 标记）
+│   └── launch.ts       参数拼装与进程管理
+├── net/{urls,download}.ts   多源候选、断点续传、并发与校验
+├── store/{settings,instances}.ts
+├── auth/offline.ts
+└── util/{fsx,log,proc}.ts
+src/renderer/            React UI（版本选择 / 下载 / 离线登录 / 启动 / 日志）
+src/preload/index.ts     contextBridge 暴露 `window.cmc`
+src/shared/types.ts      跨进程类型与 IPC 通道常量
+```
+
+## 排错：窗口闪一下就没
+
+启动瞬间退出（看不到 Mojang 加载画面）几乎都是 **JVM 参数被拒**：`Unrecognized VM option`、`Improperly specified VM option`、`VM option ... is experimental`。JVM 在 Minecraft 代码执行前就 abort，所以只看到一闪。
+
+* 启动器的默认参数只保留稳定项（`-XX:+UseG1GC`、`-XX:MaxGCPauseMillis=50`、`-XX:+ParallelRefProcEnabled` 与 UTF-8 三项），**不再下发任何 G1 堆尺寸调优**：`-XX:G1NewSpaceSizePercent` 根本不存在，`-XX:G1NewSizePercent` 在 JDK 25 上是实验性选项（需 `-XX:+UnlockExperimentalVMOptions`）。
+* 旧版本写入 `settings.json` 的这两个参数会在读写时被 `sanitizeJvmArgs()` 自动剔除。
+* 崩溃时日志面板会打印一行 `[system] 启动失败：…`，把上面的英文错误翻译成可操作的中文提示。
+
+看真实报错：`<数据目录>/game/logs/game-stdout.log` 与 `game-stderr.log`（启动器用文件重定向而不是管道，避免沙箱下的 `spawn EPERM`）。
+
+
+## 路线图
+
+* **P2** 加载器（Fabric / Quilt / Forge / NeoForge）+ Java 管理与内存设置 UI + 模组静默更新检查
+* **P3** 资源中心（Modrinth + CurseForge）+ 整合包导入（`.mrpack` / CurseForge zip / HMCL / MultiMC）+ 前置依赖识别
+* **P4** 云同步（WebDAV → 夸克 → 百度 → 迅雷实验），按实例同步 mods/config/saves，冲突另存
+* **P5** 正版 MSA 登录、皮肤站（authlib-injector）、打包发布
+
+## 许可
+
+MIT（代码）。Minecraft 是 Mojang / Microsoft 的商标，本项目与其无关。
