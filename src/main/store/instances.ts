@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Instance, LoaderInfo } from '@shared/types'
-import { defaultMemoryMB } from './settings'
 import { getPaths, instanceFiles, versionMetaFile } from '../paths'
 import { exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 
@@ -20,7 +19,8 @@ export interface CreateInstanceInput {
   mcVersion?: string
   loader?: LoaderInfo
   javaPath?: string | null
-  memoryMB?: number
+  /** Per-version heap override; omit/`null` to follow the global setting. */
+  memoryMB?: number | null
   isolation?: boolean
 }
 
@@ -80,7 +80,8 @@ export async function createInstance(input: CreateInstanceInput): Promise<Instan
     mcVersion: input.mcVersion ?? id,
     loader,
     javaPath: input.javaPath ?? null,
-    memoryMB: input.memoryMB ?? defaultMemoryMB(),
+    // `null` = follow the global memory mode (auto sizing or the custom value).
+    memoryMB: input.memoryMB ?? null,
     jvmArgs: [],
     createdAt: new Date().toISOString(),
     lastPlayed: null,

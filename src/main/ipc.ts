@@ -35,11 +35,14 @@ import { ensureNativesExtracted, installVanilla } from './core/install'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
+  globalMemoryMBFor,
   readVersionDetail,
   toggleMod,
   updateVersionSettings
 } from './store/versionDetail'
 import { currentContext } from './core/rules'
+import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from './core/memory'
+import { optimizeSystemMemory } from './util/memoryOptimize'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
 
@@ -106,12 +109,19 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     versionId,
     name: versionId,
     mcVersion: versionId,
-    memoryMB: settings.memoryMB,
     // Keep javaPath/global prefs out of the instance so changing them in the
     // settings page still applies to versions created earlier.
     javaPath: null
   })
   const gameDir = instanceGameDir(instance)
+
+  // Optional PCL-style memory optimization: trim other processes' working sets
+  // right before the JVM asks for its heap.
+  if (settings.memoryOptimize) {
+    emitProgress({ phase: 'prepare', done: 0, total: 1, bytesDone: 0, bytesTotal: 0, current: '内存优化' })
+    const trimmed = await optimizeSystemMemory()
+    log('launch', `memory optimize: ${trimmed.message}`)
+  }
 
   emitLaunch({ status: 'preparing', instanceId: instance?.id })
   const json = await resolveVersion(versionId, settings.download.source)
@@ -129,6 +139,12 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
 
   const account: LaunchAccount = offlineAccount(input.username)
   await ensureNativesExtracted(versionId, json)
+
+  // Memory precedence: explicit request → per-version override → global mode.
+  const modable = (instance?.loader?.type ?? 'vanilla') !== 'vanilla'
+  const globalMemoryMB = await globalMemoryMBFor(modable, gameDir)
+  const memoryMB = input.memoryMB ?? instance?.memoryMB ?? globalMemoryMB
+
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',
     versionId,
@@ -137,9 +153,7 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     gameDir,
     javaPath,
     javaMajor: requiredMajor,
-    // Per-version memory wins over the global default, which is what the
-    // version settings page edits (PCL keeps the same precedence).
-    memoryMB: input.memoryMB ?? instance?.memoryMB ?? settings.memoryMB,
+    memoryMB,
     jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
     ctx: currentContext(),
     extraGameArgs: ['--width', '1280', '--height', '720']
@@ -287,6 +301,41 @@ export function registerIpc(): void {
     const list: JavaCandidate[] = await scanJava(force)
     return ok(list)
   })
+
+  /**
+   * Memory picture for the "内存分配" card: how much the machine has, how much is
+   * already used, and how much the selected version would receive right now
+   * (following the chosen mode, or its own override).
+   */
+  ipcMain.handle(CH.systemMemory, async (_e, versionId?: string) => {
+    const settings = await loadSettings()
+    const target = versionId ? await readVersionDetail(versionId) : null
+    const modable = (target?.loader.type ?? 'vanilla') !== 'vanilla'
+    const modCount = target ? await countMods(target.gameDir) : 0
+    const { totalMB, availableMB, usedMB } = systemMemoryMB()
+    const autoMB = autoMemoryMB({ availableMB, modCount, modable })
+    const gameMB = target
+      ? target.memoryMB
+      : settings.memoryMode === 'custom'
+        ? clampMemoryMB(settings.memoryMB)
+        : autoMB
+
+    return ok({
+      totalMB,
+      usedMB,
+      availableMB,
+      gameMB,
+      followsGlobal: target ? target.memoryFollowsGlobal : true,
+      autoMB,
+      memoryMode: settings.memoryMode,
+      customMB: clampMemoryMB(settings.memoryMB),
+      memoryOptimize: settings.memoryOptimize,
+      modCount,
+      modable
+    })
+  })
+
+  ipcMain.handle(CH.systemOptimizeMemory, async () => ok(await optimizeSystemMemory()))
 
   ipcMain.handle(CH.accountsList, async () => ok(accountsView(await loadAccounts())))
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as cmc from './lib/api'
 import VersionSettings from './components/VersionSettings'
+import { MemoryCard } from './components/MemoryCard'
 import { IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
 import type {
   AccountsView,
@@ -264,20 +265,6 @@ export default function App(): React.JSX.Element {
       setError(errText(e))
     }
   }, [])
-
-  const saveMemory = useCallback(
-    async (memoryMB: number) => {
-      if (!settings) return
-      const next = { ...settings, memoryMB }
-      setSettings(next)
-      try {
-        setSettings(await cmc.settings.set(next))
-      } catch (e) {
-        setError(errText(e))
-      }
-    },
-    [settings]
-  )
 
   return (
     <div className="relative flex h-full flex-col">
@@ -644,26 +631,12 @@ export default function App(): React.JSX.Element {
 
           {tab === 'settings' && (
             <>
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-3 text-sm font-semibold text-slate-200">内存</h2>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={1024}
-                    max={16384}
-                    step={512}
-                    value={settings?.memoryMB ?? 4096}
-                    onChange={(e) => void saveMemory(Number(e.target.value))}
-                    className="flex-1"
-                  />
-                  <span className="w-24 text-right text-sm text-slate-200">
-                    {settings?.memoryMB ?? 4096} MB
-                  </span>
-                </div>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  默认按物理内存一半分配（2–8 GB 之间）。
-                </p>
-              </div>
+              <MemoryCard
+                settings={settings}
+                versionId={current?.id}
+                onChange={setSettings}
+                onError={setError}
+              />
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">

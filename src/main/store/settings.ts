@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import type { Settings } from '@shared/types'
 import { getPaths } from '../paths'
 import { readJson, writeJson } from '../util/fsx'
+import { clampMemoryMB } from '../core/memory'
 
 const DEFAULT_JVM_ARGS = [
   '-XX:+UseG1GC',
@@ -45,7 +46,9 @@ export function defaultJvmArgs(): string[] {
 
 export function defaultSettings(): Settings {
   return {
+    memoryMode: 'auto',
     memoryMB: defaultMemoryMB(),
+    memoryOptimize: false,
     javaPath: null,
     jvmArgs: [...DEFAULT_JVM_ARGS],
     download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
@@ -65,6 +68,10 @@ export async function loadSettings(): Promise<Settings> {
     ...base,
     ...stored,
     download: { ...base.download, ...(stored.download ?? {}) },
+    // Unknown or older values must not break the memory card.
+    memoryMode: stored.memoryMode === 'custom' ? 'custom' : 'auto',
+    memoryMB: clampMemoryMB(typeof stored.memoryMB === 'number' ? stored.memoryMB : base.memoryMB),
+    memoryOptimize: stored.memoryOptimize === true,
     jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
     backgroundImage:
       typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
@@ -78,6 +85,9 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     ...defaultSettings(),
     ...next,
     download: { ...defaultSettings().download, ...next.download },
+    memoryMode: next.memoryMode === 'custom' ? 'custom' : 'auto',
+    memoryMB: clampMemoryMB(next.memoryMB),
+    memoryOptimize: next.memoryOptimize === true,
     jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
   }
   await writeJson(getPaths().settingsFile, merged)

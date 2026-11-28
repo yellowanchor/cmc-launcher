@@ -32,6 +32,10 @@ const api = {
   java: {
     list: (force = false) => ipcRenderer.invoke(CH.javaList, force)
   },
+  system: {
+    memory: (versionId?: string) => ipcRenderer.invoke(CH.systemMemory, versionId),
+    optimizeMemory: () => ipcRenderer.invoke(CH.systemOptimizeMemory)
+  },
   accounts: {
     list: () => ipcRenderer.invoke(CH.accountsList),
     addOffline: (name: string) => ipcRenderer.invoke(CH.accountsAddOffline, name),

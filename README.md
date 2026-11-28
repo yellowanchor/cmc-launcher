@@ -41,7 +41,7 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 | `pnpm run dev` | 开发模式（热更新） |
 | `pnpm run build` | 构建 `out/main`、`out/preload`、`out/renderer` |
 | `pnpm run typecheck` | `tsc --noEmit` |
-| `pnpm run test` | Vitest 单测（rules / maven / 架构过滤、offline UUID、版本合并、内存与 JVM 参数、账户存储、版本即实例、并发写 JSON） |
+| `pnpm run test` | Vitest 单测（rules / maven / 架构过滤、offline UUID、版本合并、内存分配与 JVM 参数、账户存储、版本即实例、并发写 JSON） |
 | `pnpm run smoke` | 纯 Node 端到端冒烟：下载 1.21.4 → 装 Java → 启动 → 判定是否进主菜单，结果写 `.cache/smoke/report.json` |
 | `pnpm run smoke:ui` | 启动构建后的应用、截图到 `.cache/smoke/ui.png` 后退出 |
 | `pnpm run bootstrap:electron` | 重新铺设 Electron 二进制 |
@@ -110,13 +110,15 @@ src/main/
 │   ├── natives.ts      原生库解压
 │   ├── java.ts         Java 扫描 / 选择 / 镜像下载
 │   ├── install.ts      原版安装流水线（jar + 库 + 资源 + 原生库 + 标记）
+│   ├── memory.ts       内存分配（PCL 四阶段自动 / 夹取 / 分段条数据）
 │   └── launch.ts       参数拼装与进程管理
 ├── net/{urls,download}.ts   多源候选、断点续传、并发与校验
 ├── store/{settings,accounts,instances,versionDetail}.ts
 ├── auth/offline.ts
-└── util/{fsx,log,proc}.ts
+└── util/{fsx,log,proc,memoryOptimize}.ts
 src/renderer/            React UI（启动 / 下载 / 设置 / 更多 四页签 + 版本设置页 + 日志面板）
 ├── components/Icons.tsx          内联 SVG 图标（启动/下载/设置/更多/返回/方块）
+├── components/MemoryCard.tsx     内存分配卡（自动/自定义 + 已用/分配/空闲分段条）
 └── components/VersionSettings.tsx 版本设置页（概览 / 设置 / Mod 管理 / 快捷方式）
 src/preload/index.ts     contextBridge 暴露 `window.cmc`
 src/shared/types.ts      跨进程类型与 IPC 通道常量
@@ -151,8 +153,18 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 * **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），下拉选中即启动；「版本设置」按钮进入该版本独立的设置页；「账户」卡片管理离线账户（正版 / 皮肤站登录在 P5 接入，数据结构已按三种类型预留），右上角 `+` 添加账户。
 * **版本设置**（针对当前选中的版本）：概览（改版本名 / 描述、打开版本文件夹）、设置（单版本内存、Java 运行时、附加 JVM 参数、版本隔离）、Mod 管理（列出 `mods/` 并可用勾选启用/停用，本质是 `.jar` ↔ `.jar.disabled` 改名）、快捷方式（版本 / 存档 / Mod / 日志文件夹）。改动写回 `versions/<id>/CMC/instance.json`。
 * **下载**：游戏本体（原版 / 加载器组合，含「将安装：」摘要）、资源中心（P3）、整合包导入（P3）。
-* **设置**：内存默认值、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
+* **设置**：内存分配（自动 / 自定义 + 启动前内存优化）、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
 * **更多**：常用目录入口、重新扫描 Java、功能进度（P0–P5）与关于信息。
+
+## 内存分配（对齐 PCL）
+
+设置页的「内存分配」卡和 PCL 一样先回答三个问题：**本机一共多少内存、别处已经占了多少、这个版本会拿到多少**。
+
+* **自动配置**（默认）：移植 PCL `GetRam` 的四阶段算法——把「当前可用物理内存」按 100% / 70% / 40% / 15% 逐段发放，目标值随已装 Mod 数量增长（可装 Mod 的版本：`1.5 + mods/90`、`2.7 + mods/50`、`4.5 + mods/25` GB；原版：1.5 / 2.5 / 4 GB），最后**至少给系统留 1 GB**，结果按 512 MB 对齐。代码在 `src/main/core/memory.ts` 的 `autoMemoryMB()`。
+* **自定义**：手动滑块（512 MB – 64 GB，512 MB 步进），保存到 `CMC/settings.json`。
+* **单版本覆盖**：版本设置页的「跟随全局」勾选时（`memoryMB: null`），该版本用上面的全局结果；取消勾选才写死一个只对这个版本生效的值。启动时的优先级是 **本次传入 → 版本设置 → 全局**。
+* **启动游戏前进行内存优化**：可手动「立即优化」，也可勾选在每次启动前自动跑。PCL 用 `NtSetSystemInformation(SystemMemoryListInformation)` 清 standby list（需要管理员提权 + ntdll 调用，Node 做不到）；CMC 走无提权的 `EmptyWorkingSet` 精简后台进程工作集：不需要管理员、不会动系统缓存、能回收一部分可用内存（实测可多出 ~200 MB），UI 文案里也如实写了这一点。实现见 `src/main/util/memoryOptimize.ts`。
+* 硬件信息来自 `os.totalmem()/freemem()`，与 Windows 的「可用物理内存」一致；卡片每 2 秒刷新一次，分段条是 已使用 / 游戏分配 / 空闲 三段。
 
 ## 云存档思路（P4）
 

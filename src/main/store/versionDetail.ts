@@ -4,6 +4,7 @@ import type { LoaderInfo, LoaderType, ModFileInfo, VersionDetailView, VersionSet
 import { getPaths, instanceGameDir } from '../paths'
 import { exists } from '../util/fsx'
 import { listLocalVersions } from '../core/localVersions'
+import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from '../core/memory'
 import { ensureInstance, readInstance, updateInstance } from './instances'
 import { defaultMemoryMB, loadSettings } from './settings'
 
@@ -54,6 +55,21 @@ export function versionDirOf(id: string): string {
 }
 
 /**
+ * Heap size the *global* settings would hand to a version right now.
+ *
+ * In `auto` mode this depends on the free physical memory and on how many mods
+ * the version actually has installed, so it is recomputed on every read instead
+ * of being stored.
+ */
+export async function globalMemoryMBFor(modable: boolean, gameDir: string): Promise<number> {
+  const settings = await loadSettings()
+  if (settings.memoryMode === 'custom') return clampMemoryMB(settings.memoryMB)
+  const modCount = await countMods(gameDir)
+  const { availableMB } = systemMemoryMB()
+  return autoMemoryMB({ availableMB, modCount, modable })
+}
+
+/**
  * Per-version settings, PCL-style: memory / Java / extra JVM args live next to
  * the version files (`versions/<id>/CMC/instance.json`), so exporting a version
  * folder carries its settings along.
@@ -66,7 +82,11 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
   const loader = toLoaderInfo(local.loader)
   const isolation = meta?.isolation ?? loader.type !== 'vanilla'
   const gameDir = instanceGameDir({ id, isolation })
-  const settings = await loadSettings()
+  const mods = await listMods(gameDir)
+  const modable = loader.type !== 'vanilla'
+  const globalMemoryMB = await globalMemoryMBFor(modable, gameDir)
+  // `null` in the metadata means "follow the global memory setting".
+  const override = typeof meta?.memoryMB === 'number' ? clampMemoryMB(meta.memoryMB) : null
 
   return {
     id,
@@ -76,22 +96,22 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
     loader,
     installed: local.installed,
     requiredJavaMajor: local.requiredJavaMajor,
-    // Falls back to the global default until the player overrides it here.
-    memoryMB: meta?.memoryMB ?? settings.memoryMB ?? defaultMemoryMB(),
+    memoryMB: override ?? globalMemoryMB,
+    memoryFollowsGlobal: override === null,
+    globalMemoryMB,
     javaPath: meta?.javaPath ?? null,
     jvmArgs: meta?.jvmArgs ?? [],
     isolation,
     versionDir: versionDirOf(id),
     gameDir,
-    mods: await listMods(gameDir)
+    mods
   }
 }
 
 /** Clamp a memory value to something a JVM actually accepts on desktop machines. */
 export function normalizeMemoryMB(value: number): number {
   if (!Number.isFinite(value)) return defaultMemoryMB()
-  const rounded = Math.round(value / 512) * 512
-  return Math.min(65536, Math.max(512, rounded))
+  return clampMemoryMB(value)
 }
 
 /** Split a free-form JVM argument string (`-Xmx2G -Dfoo=bar`) into an array. */
@@ -111,13 +131,11 @@ export async function updateVersionSettings(
   if (!local) return null
 
   const loader = toLoaderInfo(local.loader)
-  const settings = await loadSettings()
   await ensureInstance({
     versionId: id,
     name: local.name,
     mcVersion: local.mcVersion,
     loader,
-    memoryMB: settings.memoryMB,
     isolation: loader.type !== 'vanilla'
   })
 
@@ -127,7 +145,8 @@ export async function updateVersionSettings(
     if (name) update['name'] = name
   }
   if (typeof patch.description === 'string') update['description'] = patch.description.trim().slice(0, 200)
-  if (typeof patch.memoryMB === 'number') update['memoryMB'] = normalizeMemoryMB(patch.memoryMB)
+  if (patch.memoryMB === null) update['memoryMB'] = null
+  else if (typeof patch.memoryMB === 'number') update['memoryMB'] = clampMemoryMB(patch.memoryMB)
   if (patch.javaPath === null || typeof patch.javaPath === 'string') {
     update['javaPath'] = patch.javaPath ? patch.javaPath.trim() || null : null
   }

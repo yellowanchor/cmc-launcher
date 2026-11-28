@@ -13,7 +13,11 @@ export interface Instance {
   mcVersion: string
   loader: LoaderInfo
   javaPath: string | null
-  memoryMB: number
+  /**
+   * Per-version heap override in MB. `null` means "follow the global memory
+   * setting" (auto or custom), which is what PCL-like launchers do by default.
+   */
+  memoryMB: number | null
   jvmArgs: string[]
   createdAt: string
   lastPlayed: string | null
@@ -32,7 +36,15 @@ export interface JavaCandidate {
 }
 
 export interface Settings {
+  /**
+   * `auto` sizes the heap from free physical memory (and the version's mod
+   * count) at launch time; `custom` uses `memoryMB` verbatim.
+   */
+  memoryMode: 'auto' | 'custom'
+  /** Custom heap size in MB; only used when `memoryMode === 'custom'`. */
   memoryMB: number
+  /** Trim the working sets of running processes right before the game starts. */
+  memoryOptimize: boolean
   javaPath: string | null
   jvmArgs: string[]
   download: {
@@ -146,7 +158,12 @@ export interface VersionDetailView {
   loader: LoaderInfo
   installed: boolean
   requiredJavaMajor: number | null
+  /** Effective heap size used for this version right now (MB). */
   memoryMB: number
+  /** True when the version uses the global memory setting instead of an override. */
+  memoryFollowsGlobal: boolean
+  /** Value inherited from the global settings (auto-computed or custom). */
+  globalMemoryMB: number
   javaPath: string | null
   jvmArgs: string[]
   isolation: boolean
@@ -159,10 +176,42 @@ export interface VersionDetailView {
 export interface VersionSettingPatch {
   name?: string
   description?: string
-  memoryMB?: number
+  /** `null` clears the override and follows the global memory setting. */
+  memoryMB?: number | null
   javaPath?: string | null
   jvmArgs?: string[]
   isolation?: boolean
+}
+
+/** System memory picture behind the "内存分配" card. */
+export interface SystemMemoryView {
+  totalMB: number
+  /** Physical memory currently in use by everything (total - available). */
+  usedMB: number
+  availableMB: number
+  /** Heap size the selected version would get right now (MB). */
+  gameMB: number
+  /**
+   * Whether `gameMB` still comes from the global setting. `false` means the
+   * selected version carries its own override in `versions/<id>/CMC/instance.json`.
+   */
+  followsGlobal: boolean
+  /** What the automatic sizing would pick for the selected version (MB). */
+  autoMB: number
+  memoryMode: 'auto' | 'custom'
+  customMB: number
+  memoryOptimize: boolean
+  modCount: number
+  /** Version supports mods (i.e. it is not a plain vanilla install). */
+  modable: boolean
+}
+
+export interface MemoryOptimizeResult {
+  ok: boolean
+  beforeMB: number
+  afterMB: number
+  freedMB: number
+  message: string
 }
 
 export type ApiErrorCode =
@@ -206,6 +255,8 @@ export const CH = {
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
   javaList: 'java:list',
+  systemMemory: 'system:memory',
+  systemOptimizeMemory: 'system:optimizeMemory',
   accountsList: 'accounts:list',
   accountsAddOffline: 'accounts:addOffline',
   accountsSelect: 'accounts:select',

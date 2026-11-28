@@ -222,18 +222,32 @@ export default function VersionSettings({
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-200">设置</h2>
 
-            <label className="mb-1 block text-[11px] text-slate-400">内存（这个版本单独生效）</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-[11px] text-slate-400">内存（这个版本单独生效）</label>
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  className="accent-emerald-400"
+                  checked={detail.memoryFollowsGlobal}
+                  onChange={(e) =>
+                    void save({ memoryMB: e.target.checked ? null : detail.globalMemoryMB })
+                  }
+                />
+                跟随全局（{detail.globalMemoryMB} MB）
+              </label>
+            </div>
             <div className="mb-3 flex items-center gap-3">
               <input
                 type="range"
-                min={1024}
-                max={32768}
+                min={512}
+                max={65536}
                 step={512}
                 value={memoryDraft}
+                disabled={detail.memoryFollowsGlobal}
                 onChange={(e) => setMemoryDraft(Number(e.target.value))}
                 onPointerUp={() => void saveMemory()}
                 onKeyUp={() => void saveMemory()}
-                className="flex-1"
+                className="flex-1 disabled:opacity-40"
               />
               <span className="w-24 text-right text-sm text-slate-200">{memoryDraft} MB</span>
             </div>

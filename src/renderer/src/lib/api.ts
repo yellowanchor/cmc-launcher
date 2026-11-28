@@ -7,9 +7,11 @@ import type {
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
+  MemoryOptimizeResult,
   ModFileInfo,
   Progress,
   Settings,
+  SystemMemoryView,
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary
@@ -61,6 +63,10 @@ interface Bridge {
   installVanilla: (versionId: string) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
+  system: {
+    memory: (versionId?: string) => Promise<unknown>
+    optimizeMemory: () => Promise<unknown>
+  }
   accounts: {
     list: () => Promise<unknown>
     addOffline: (name: string) => Promise<unknown>
@@ -146,6 +152,12 @@ export const launch = {
 export const javaList = (force = false): Promise<JavaCandidate[]> =>
   unwrap<JavaCandidate[]>(bridge.java.list(force))
 
+export const systemMemory = (versionId?: string): Promise<SystemMemoryView> =>
+  unwrap<SystemMemoryView>(bridge.system.memory(versionId))
+
+export const optimizeMemory = (): Promise<MemoryOptimizeResult> =>
+  unwrap<MemoryOptimizeResult>(bridge.system.optimizeMemory())
+
 export const accounts = {
   list: (): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.list()),
   addOffline: (name: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.addOffline(name)),
@@ -175,9 +187,11 @@ export type {
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
+  MemoryOptimizeResult,
   ModFileInfo,
   Progress,
   Settings,
+  SystemMemoryView,
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary
