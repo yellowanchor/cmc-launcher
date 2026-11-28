@@ -1,5 +1,5 @@
 import { ipcMain, shell, app, dialog } from 'electron'
-import { copyFile, readdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
   CH,
@@ -13,7 +13,8 @@ import {
   type LoaderVersionInfo,
   type Settings,
   type VersionSummary,
-  type LoaderType
+  type LoaderType,
+  type VersionSettingPatch
 } from '@shared/types'
 import { getPaths, instanceGameDir } from './paths'
 import { loadSettings, saveSettings } from './store/settings'
@@ -33,6 +34,11 @@ import { resolveVersion } from './core/version'
 import { ensureNativesExtracted, installVanilla } from './core/install'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
+import {
+  readVersionDetail,
+  toggleMod,
+  updateVersionSettings
+} from './store/versionDetail'
 import { currentContext } from './core/rules'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
@@ -131,7 +137,9 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     gameDir,
     javaPath,
     javaMajor: requiredMajor,
-    memoryMB: input.memoryMB ?? settings.memoryMB,
+    // Per-version memory wins over the global default, which is what the
+    // version settings page edits (PCL keeps the same precedence).
+    memoryMB: input.memoryMB ?? instance?.memoryMB ?? settings.memoryMB,
     jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
     ctx: currentContext(),
     extraGameArgs: ['--width', '1280', '--height', '720']
@@ -194,6 +202,40 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(CH.versionLocal, async () => ok<LocalVersionInfo[]>(await listLocalVersions()))
+
+  ipcMain.handle(CH.versionDetail, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
+  })
+
+  ipcMain.handle(CH.versionUpdate, async (_e, id: string, patch: VersionSettingPatch) => {
+    const detail = await updateVersionSettings(id, patch ?? {})
+    return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
+  })
+
+  ipcMain.handle(CH.versionToggleMod, async (_e, id: string, file: string, enabled: boolean) => {
+    const mod = await toggleMod(id, file, enabled)
+    if (!mod) return fail('INVALID_ARG', `无法切换 ${file}（文件不存在或重名）`)
+    const detail = await readVersionDetail(id)
+    return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
+  })
+
+  // Per-version shortcuts (version folder / mods / saves / logs).
+  ipcMain.handle(CH.openInstanceFolder, async (_e, id: string, kind: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const named: Record<string, string> = {
+      version: detail.versionDir,
+      mods: join(detail.gameDir, 'mods'),
+      saves: join(detail.gameDir, 'saves'),
+      config: join(detail.gameDir, 'config'),
+      logs: join(detail.gameDir, 'logs')
+    }
+    const dir = named[kind] ?? detail.versionDir
+    await mkdir(dir, { recursive: true })
+    await shell.openPath(dir)
+    return ok(dir)
+  })
 
   ipcMain.handle(CH.loaderList, async (_e, type: LoaderType, mcVersion: string) => {
     try {

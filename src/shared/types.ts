@@ -8,6 +8,8 @@ export interface LoaderInfo {
 export interface Instance {
   id: string
   name: string
+  /** Free-form note shown in the version settings page. */
+  description?: string
   mcVersion: string
   loader: LoaderInfo
   javaPath: string | null
@@ -125,6 +127,44 @@ export interface LoaderVersionInfo {
   releasedAt: string | null
 }
 
+/** One file inside `<游戏目录>/mods`; disabled mods keep the `.disabled` suffix. */
+export interface ModFileInfo {
+  /** File name on disk, e.g. `sodium.jar.disabled`. */
+  file: string
+  /** Display name with the `.jar[.disabled]` suffix stripped. */
+  name: string
+  size: number
+  enabled: boolean
+}
+
+/** Everything the per-version settings page needs, in one round trip. */
+export interface VersionDetailView {
+  id: string
+  name: string
+  description: string
+  mcVersion: string
+  loader: LoaderInfo
+  installed: boolean
+  requiredJavaMajor: number | null
+  memoryMB: number
+  javaPath: string | null
+  jvmArgs: string[]
+  isolation: boolean
+  versionDir: string
+  gameDir: string
+  mods: ModFileInfo[]
+}
+
+/** Writable subset of a version's settings. */
+export interface VersionSettingPatch {
+  name?: string
+  description?: string
+  memoryMB?: number
+  javaPath?: string | null
+  jvmArgs?: string[]
+  isolation?: boolean
+}
+
 export type ApiErrorCode =
   | 'NETWORK'
   | 'HASH_MISMATCH'
@@ -157,6 +197,10 @@ export const CH = {
   instanceUpdate: 'instance:update',
   versionList: 'version:list',
   versionLocal: 'version:local',
+  versionDetail: 'version:detail',
+  versionUpdate: 'version:update',
+  versionToggleMod: 'version:toggleMod',
+  openInstanceFolder: 'shell:openInstanceFolder',
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',
   launchStart: 'launch:start',

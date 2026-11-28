@@ -15,7 +15,11 @@ const api = {
   },
   versions: {
     list: (includeSnapshots = false) => ipcRenderer.invoke(CH.versionList, includeSnapshots),
-    local: () => ipcRenderer.invoke(CH.versionLocal)
+    local: () => ipcRenderer.invoke(CH.versionLocal),
+    detail: (id: string) => ipcRenderer.invoke(CH.versionDetail, id),
+    update: (id: string, patch: unknown) => ipcRenderer.invoke(CH.versionUpdate, id, patch),
+    toggleMod: (id: string, file: string, enabled: boolean) =>
+      ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled)
   },
   loaders: {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)
@@ -40,6 +44,7 @@ const api = {
     backgroundData: () => ipcRenderer.invoke(CH.appearanceBackgroundData)
   },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
+  openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),

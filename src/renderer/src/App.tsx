@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as cmc from './lib/api'
+import VersionSettings from './components/VersionSettings'
+import { IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
 import type {
   AccountsView,
   JavaCandidate,
@@ -14,7 +16,7 @@ import type {
 
 const LS_USER = 'cmc.username'
 
-type Tab = 'play' | 'download' | 'settings'
+type Tab = 'play' | 'download' | 'settings' | 'more'
 
 const LOADER_LABEL: Record<string, string> = {
   vanilla: '原版',
@@ -32,9 +34,13 @@ const ACCOUNT_LABEL: Record<string, string> = {
 
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('play')
+  /** When set, the left column shows that version's settings instead of a tab. */
+  const [versionView, setVersionView] = useState<string | null>(null)
   const [username, setUsername] = useState(() => localStorage.getItem(LS_USER) ?? 'Steve')
   const [dataRoot, setDataRoot] = useState('')
   const [minecraftDir, setMinecraftDir] = useState('')
+  const [appVersion, setAppVersion] = useState('')
+  const [electronVersion, setElectronVersion] = useState('')
   const [accountView, setAccountView] = useState<AccountsView | null>(null)
   const [addingAccount, setAddingAccount] = useState(false)
   const [newAccountType, setNewAccountType] = useState<'offline' | 'msa' | 'authlib'>('offline')
@@ -84,6 +90,8 @@ export default function App(): React.JSX.Element {
         const info = await cmc.appInfo()
         setDataRoot(info.dataRoot)
         setMinecraftDir(info.gameDir)
+        setAppVersion(info.version)
+        setElectronVersion(info.electron)
       } catch {
         /* ignore */
       }
@@ -293,23 +301,31 @@ export default function App(): React.JSX.Element {
           <nav className="flex gap-1">
             {(
               [
-                ['play', '启动'],
-                ['download', '下载'],
-                ['settings', '设置']
-              ] as [Tab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={`rounded-lg px-3 py-1 text-xs transition ${
-                  tab === key
-                    ? 'bg-ink-800 text-accent'
-                    : 'text-slate-400 hover:bg-ink-800/60 hover:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+                ['play', '启动', IconPlay],
+                ['download', '下载', IconDownload],
+                ['settings', '设置', IconSettings],
+                ['more', '更多', IconMore]
+              ] as [Tab, string, (props: { className?: string }) => React.JSX.Element][]
+            ).map(([key, label, Icon]) => {
+              const active = !versionView && tab === key
+              return (
+                <button
+                  key={key}
+                  onClick={() => {
+                    setVersionView(null)
+                    setTab(key)
+                  }}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition ${
+                    active
+                      ? 'bg-ink-800 text-accent'
+                      : 'text-slate-400 hover:bg-ink-800/60 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              )
+            })}
           </nav>
         </div>
         <button
@@ -323,6 +339,18 @@ export default function App(): React.JSX.Element {
 
       <main className="grid flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4 overflow-hidden p-4">
         <section className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+          {versionView && (
+            <VersionSettings
+              versionId={versionView}
+              javaCandidates={javas}
+              onBack={() => setVersionView(null)}
+              onChanged={() => void refreshLocal()}
+              onError={setError}
+            />
+          )}
+
+          {!versionView && (
+            <>
           {tab === 'play' && (
             <>
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
@@ -368,6 +396,14 @@ export default function App(): React.JSX.Element {
                           {current.installed ? '' : ' · 文件未完整，启动前会自动补全'}
                         </span>
                       </p>
+                    )}
+                    {current && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <SmallButton onClick={() => setVersionView(current.id)}>版本设置</SmallButton>
+                        <SmallButton onClick={() => void cmc.openInstanceFolder(current.id, 'version')}>
+                          打开版本文件夹
+                        </SmallButton>
+                      </div>
                     )}
                   </>
                 )}
@@ -687,6 +723,70 @@ export default function App(): React.JSX.Element {
                   <SmallButton onClick={() => void cmc.openFolder('logs')}>打开日志</SmallButton>
                 </div>
               </div>
+            </>
+          )}
+
+          {tab === 'more' && (
+            <>
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">工具</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  <SmallButton onClick={() => void cmc.openFolder('minecraft')}>打开 .minecraft</SmallButton>
+                  <SmallButton onClick={() => void cmc.openFolder('root')}>打开启动器目录</SmallButton>
+                  <SmallButton onClick={() => void cmc.openFolder('logs')}>打开启动器日志</SmallButton>
+                  <SmallButton onClick={() => void refreshJavas(true)}>重新扫描 Java</SmallButton>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">功能进度</h2>
+                <ul className="flex flex-col gap-1.5 text-[11px]">
+                  {[
+                    ['P0 · 脚手架 / 打包', '完成'],
+                    ['P1 · 原版下载 / 启动 / 离线账户', '完成'],
+                    ['P2 · 加载器 / Java 与内存 / 版本设置', '进行中'],
+                    ['P3 · 资源中心（Modrinth + CurseForge）/ 整合包导入', '计划中'],
+                    ['P4 · 云存档（自己网盘的 mcsave 目录）', '计划中'],
+                    ['P5 · 正版 MSA / 皮肤站登录', '计划中']
+                  ].map(([label, state]) => (
+                    <li key={label} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-slate-300">{label}</span>
+                      <span
+                        className={`shrink-0 ${
+                          state === '完成'
+                            ? 'text-accent'
+                            : state === '进行中'
+                              ? 'text-amber-300'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {state}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">关于</h2>
+                <ul className="flex flex-col gap-1 text-[11px] text-slate-400">
+                  <li>
+                    CMC 启动器 <span className="text-slate-300">{appVersion || '0.1.0'}</span> · Cloud
+                    Minecraft Launcher
+                  </li>
+                  <li>
+                    Electron <span className="text-slate-300">{electronVersion || '…'}</span> ·{' '}
+                    {navigator.platform || process.platform}
+                  </li>
+                  <li className="break-all">数据目录：{dataRoot}</li>
+                  <li className="break-all text-slate-500">
+                    源码：https://github.com/yellowanchor/cmc-launcher
+                  </li>
+                </ul>
+              </div>
+            </>
+          )}
+
             </>
           )}
 

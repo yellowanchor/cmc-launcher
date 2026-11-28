@@ -7,8 +7,11 @@ import type {
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
+  ModFileInfo,
   Progress,
   Settings,
+  VersionDetailView,
+  VersionSettingPatch,
   VersionSummary
 } from '@shared/types'
 
@@ -50,6 +53,9 @@ interface Bridge {
   versions: {
     list: (includeSnapshots?: boolean) => Promise<unknown>
     local: () => Promise<unknown>
+    detail: (id: string) => Promise<unknown>
+    update: (id: string, patch: VersionSettingPatch) => Promise<unknown>
+    toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
   }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
   installVanilla: (versionId: string) => Promise<unknown>
@@ -67,6 +73,7 @@ interface Bridge {
     backgroundData: () => Promise<unknown>
   }
   openFolder: (target: string) => Promise<unknown>
+  openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
     log: (cb: (line: LogLine) => void) => () => void
@@ -96,6 +103,15 @@ export const versions = (includeSnapshots = false): Promise<VersionSummary[]> =>
 
 export const localVersions = (): Promise<LocalVersionInfo[]> =>
   unwrap<LocalVersionInfo[]>(bridge.versions.local())
+
+export const versionDetail = (id: string): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.detail(id))
+
+export const updateVersion = (id: string, patch: VersionSettingPatch): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.update(id, patch))
+
+export const toggleMod = (id: string, file: string, enabled: boolean): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.toggleMod(id, file, enabled))
 
 export const loaderVersions = (type: string, mcVersion: string): Promise<LoaderVersionInfo[]> =>
   unwrap<LoaderVersionInfo[]>(bridge.loaders.list(type, mcVersion))
@@ -145,6 +161,9 @@ export const appearance = {
 
 export const openFolder = (target: string): Promise<string> => unwrap<string>(bridge.openFolder(target))
 
+export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
+  unwrap<string>(bridge.openInstanceFolder(id, kind))
+
 export const on = bridge.on
 
 export type {
@@ -156,8 +175,11 @@ export type {
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
+  ModFileInfo,
   Progress,
   Settings,
+  VersionDetailView,
+  VersionSettingPatch,
   VersionSummary
 }
 

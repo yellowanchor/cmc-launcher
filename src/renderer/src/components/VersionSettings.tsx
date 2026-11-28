@@ -1,0 +1,384 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as cmc from '../lib/api'
+import type { JavaCandidate, VersionDetailView } from '../lib/api'
+import { IconBack, IconCube } from './Icons'
+
+const LOADER_LABEL: Record<string, string> = {
+  vanilla: '原版',
+  fabric: 'Fabric',
+  quilt: 'Quilt',
+  forge: 'Forge',
+  neoforge: 'NeoForge'
+}
+
+export interface VersionSettingsProps {
+  versionId: string
+  javaCandidates: JavaCandidate[]
+  onBack: () => void
+  /** Refresh the home screen list after a name / folder relevant change. */
+  onChanged: () => void
+  onError: (message: string | null) => void
+}
+
+/**
+ * Per-version settings page, opened from the home screen ("版本设置").
+ *
+ * Mirrors PCL's 版本设置 layout — 概览 / 设置 / Mod 管理 / 快捷方式 — while keeping
+ * the launcher's own dark card style. Everything is persisted into
+ * `versions/<id>/CMC/instance.json`, so a version folder carries its settings.
+ */
+export default function VersionSettings({
+  versionId,
+  javaCandidates,
+  onBack,
+  onChanged,
+  onError
+}: VersionSettingsProps): React.JSX.Element {
+  const [detail, setDetail] = useState<VersionDetailView | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [editingDescription, setEditingDescription] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
+  const [descriptionDraft, setDescriptionDraft] = useState('')
+  const [jvmDraft, setJvmDraft] = useState('')
+  const [memoryDraft, setMemoryDraft] = useState(4096)
+
+  const apply = useCallback((next: VersionDetailView) => {
+    setDetail(next)
+    setNameDraft(next.name)
+    setDescriptionDraft(next.description)
+    setJvmDraft(next.jvmArgs.join(' '))
+    setMemoryDraft(next.memoryMB)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    void cmc
+      .versionDetail(versionId)
+      .then((next) => {
+        if (!cancelled) apply(next)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) onError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [apply, onError, versionId])
+
+  const save = useCallback(
+    async (patch: Parameters<typeof cmc.updateVersion>[1]) => {
+      setBusy(true)
+      try {
+        apply(await cmc.updateVersion(versionId, patch))
+        onError(null)
+        onChanged()
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [apply, onChanged, onError, versionId]
+  )
+
+  const saveName = useCallback(async () => {
+    setEditingName(false)
+    const name = nameDraft.trim()
+    if (!name || !detail || name === detail.name) {
+      if (detail) setNameDraft(detail.name)
+      return
+    }
+    await save({ name })
+  }, [detail, nameDraft, save])
+
+  const saveDescription = useCallback(async () => {
+    setEditingDescription(false)
+    if (!detail || descriptionDraft.trim() === detail.description) return
+    await save({ description: descriptionDraft.trim() })
+  }, [descriptionDraft, detail, save])
+
+  const saveJvm = useCallback(async () => {
+    if (!detail) return
+    const next = splitArgs(jvmDraft)
+    if (next.join(' ') === detail.jvmArgs.join(' ')) return
+    await save({ jvmArgs: next })
+  }, [detail, jvmDraft, save])
+
+  const saveMemory = useCallback(async () => {
+    if (!detail || memoryDraft === detail.memoryMB) return
+    await save({ memoryMB: memoryDraft })
+  }, [detail, memoryDraft, save])
+
+  const toggleMod = useCallback(
+    async (file: string, enabled: boolean) => {
+      try {
+        apply(await cmc.toggleMod(versionId, file, enabled))
+        onError(null)
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error))
+      }
+    },
+    [apply, onError, versionId]
+  )
+
+  const loaderLabel = useMemo(() => {
+    if (!detail) return ''
+    const type = detail.loader.type
+    const label = LOADER_LABEL[type] ?? type
+    return type === 'vanilla' ? '原版' : detail.loader.version ? `${label} ${detail.loader.version}` : label
+  }, [detail])
+
+  const subtitle = detail
+    ? `${loaderLabel} · Minecraft ${detail.mcVersion}${detail.installed ? '' : ' · 文件未完整'}`
+    : ''
+
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onBack}
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-ink-600 text-slate-400 transition hover:border-accent-dim hover:text-accent"
+          title="返回启动页"
+        >
+          <IconBack className="h-4 w-4" />
+        </button>
+        <h1 className="text-sm font-semibold text-slate-200">
+          版本设置 — <span className="text-accent">{detail?.name ?? versionId}</span>
+        </h1>
+        {busy && <span className="text-[11px] text-slate-500">保存中…</span>}
+      </div>
+
+      {loading && <p className="text-xs text-slate-500">读取版本信息…</p>}
+
+      {detail && (
+        <>
+          {/* 概览 */}
+          <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850 text-accent">
+                <IconCube className="h-7 w-7" />
+              </div>
+              <div className="min-w-0 flex-1">
+                {editingName ? (
+                  <input
+                    autoFocus
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onBlur={() => void saveName()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void saveName()
+                      if (e.key === 'Escape') {
+                        setEditingName(false)
+                        setNameDraft(detail.name)
+                      }
+                    }}
+                    className="w-full rounded-lg border border-accent-dim bg-ink-850 px-2 py-1 text-base font-semibold text-slate-100 outline-none"
+                  />
+                ) : (
+                  <p className="truncate text-base font-semibold text-slate-100">{detail.name}</p>
+                )}
+                <p className="mt-0.5 text-[11px] text-slate-500">{subtitle}</p>
+                {editingDescription ? (
+                  <input
+                    autoFocus
+                    value={descriptionDraft}
+                    onChange={(e) => setDescriptionDraft(e.target.value)}
+                    onBlur={() => void saveDescription()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void saveDescription()
+                      if (e.key === 'Escape') setEditingDescription(false)
+                    }}
+                    placeholder="这个版本的一句话说明"
+                    className="mt-2 w-full rounded-lg border border-accent-dim bg-ink-850 px-2 py-1 text-[12px] text-slate-200 outline-none"
+                  />
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {detail.description || '还没有描述'}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <GhostButton onClick={() => setEditingName(true)}>修改版本名</GhostButton>
+              <GhostButton onClick={() => setEditingDescription(true)}>修改版本描述</GhostButton>
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
+                打开版本文件夹
+              </GhostButton>
+            </div>
+
+            <p className="mt-3 break-all text-[10px] text-slate-600">
+              版本 ID：{detail.id} · 目录：{detail.versionDir}
+            </p>
+          </div>
+
+          {/* 设置 */}
+          <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <h2 className="mb-3 text-sm font-semibold text-slate-200">设置</h2>
+
+            <label className="mb-1 block text-[11px] text-slate-400">内存（这个版本单独生效）</label>
+            <div className="mb-3 flex items-center gap-3">
+              <input
+                type="range"
+                min={1024}
+                max={32768}
+                step={512}
+                value={memoryDraft}
+                onChange={(e) => setMemoryDraft(Number(e.target.value))}
+                onPointerUp={() => void saveMemory()}
+                onKeyUp={() => void saveMemory()}
+                className="flex-1"
+              />
+              <span className="w-24 text-right text-sm text-slate-200">{memoryDraft} MB</span>
+            </div>
+
+            <label className="mb-1 block text-[11px] text-slate-400">Java 运行时</label>
+            <select
+              value={detail.javaPath ?? ''}
+              onChange={(e) => void save({ javaPath: e.target.value || null })}
+              className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+            >
+              <option value="">
+                自动选择（按版本要求，缺什么下什么
+                {detail.requiredJavaMajor ? `，需要 Java ${detail.requiredJavaMajor}` : ''}）
+              </option>
+              {javaCandidates.map((java) => (
+                <option key={java.path} value={java.path}>
+                  Java {java.major} · {java.version} · {java.source}
+                </option>
+              ))}
+            </select>
+
+            <label className="mb-1 block text-[11px] text-slate-400">附加 JVM 参数</label>
+            <input
+              value={jvmDraft}
+              onChange={(e) => setJvmDraft(e.target.value)}
+              onBlur={() => void saveJvm()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void saveJvm()
+              }}
+              placeholder="留空即可，例如 -Dfile.encoding=UTF-8"
+              className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+            />
+
+            <label className="flex items-start gap-2 text-[11px] text-slate-400">
+              <input
+                type="checkbox"
+                checked={detail.isolation}
+                onChange={(e) => void save({ isolation: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span>
+                版本隔离：存档 / 模组 / 配置放在 <span className="text-slate-300">versions/{detail.id}/</span>{' '}
+                内（整合包默认开启）
+              </span>
+            </label>
+          </div>
+
+          {/* Mod 管理 */}
+          <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-200">
+                Mod 管理 <span className="text-[11px] text-slate-500">({detail.mods.length})</span>
+              </h2>
+              <button
+                className="text-[11px] text-slate-500 hover:text-slate-300"
+                onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}
+              >
+                打开 mods 文件夹
+              </button>
+            </div>
+            {detail.mods.length === 0 ? (
+              <p className="text-[11px] text-slate-500">
+                这个版本还没有模组。把 .jar 拖进 mods 文件夹，或等资源中心（P3）接入后一键安装。
+              </p>
+            ) : (
+              <ul className="max-h-64 overflow-y-auto pr-1">
+                {detail.mods.map((mod) => (
+                  <li
+                    key={mod.file}
+                    className="flex items-center gap-2 border-b border-ink-800 py-1.5 last:border-b-0"
+                    title={mod.file}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={mod.enabled}
+                      onChange={(e) => void toggleMod(mod.file, e.target.checked)}
+                    />
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[12px] ${
+                        mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'
+                      }`}
+                    >
+                      {mod.name}
+                    </span>
+                    <span className="shrink-0 text-[10px] text-slate-600">
+                      {formatSize(mod.size)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* 快捷方式 */}
+          <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <h2 className="mb-3 text-sm font-semibold text-slate-200">快捷方式</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
+                版本文件夹
+              </GhostButton>
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'saves')}>
+                存档文件夹
+              </GhostButton>
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}>
+                Mod 文件夹
+              </GhostButton>
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'logs')}>
+                日志文件夹
+              </GhostButton>
+            </div>
+            <p className="mt-3 break-all text-[10px] text-slate-600">游戏目录：{detail.gameDir}</p>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function GhostButton({
+  children,
+  onClick
+}: {
+  children: React.ReactNode
+  onClick: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={onClick}
+      className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 transition hover:border-accent-dim hover:text-accent"
+    >
+      {children}
+    </button>
+  )
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${bytes} B`
+}
+
+/** Same whitespace split the main process applies before saving JVM args. */
+function splitArgs(text: string): string[] {
+  return text
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}

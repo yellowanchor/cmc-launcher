@@ -112,10 +112,12 @@ src/main/
 │   ├── install.ts      原版安装流水线（jar + 库 + 资源 + 原生库 + 标记）
 │   └── launch.ts       参数拼装与进程管理
 ├── net/{urls,download}.ts   多源候选、断点续传、并发与校验
-├── store/{settings,accounts,instances}.ts
+├── store/{settings,accounts,instances,versionDetail}.ts
 ├── auth/offline.ts
 └── util/{fsx,log,proc}.ts
-src/renderer/            React UI（启动 / 下载 / 设置 三页签 + 日志面板）
+src/renderer/            React UI（启动 / 下载 / 设置 / 更多 四页签 + 版本设置页 + 日志面板）
+├── components/Icons.tsx          内联 SVG 图标（启动/下载/设置/更多/返回/方块）
+└── components/VersionSettings.tsx 版本设置页（概览 / 设置 / Mod 管理 / 快捷方式）
 src/preload/index.ts     contextBridge 暴露 `window.cmc`
 src/shared/types.ts      跨进程类型与 IPC 通道常量
 ```
@@ -144,10 +146,13 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 ## 界面结构
 
-* **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），选中即启动；远端版本列表不在这一页。下方「账户」卡片管理离线账户（正版 / 皮肤站登录在 P5 接入，数据结构已按三种类型预留）。
-* **下载**：游戏本体（原版 / 加载器组合）、资源中心（P3）、整合包导入（P3）。
-* **设置**：内存、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
-* 右侧固定为运行日志面板。
+顶栏是四个带图标的页签：**启动 · 下载 · 设置 · 更多**，右侧固定为运行日志面板。
+
+* **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），下拉选中即启动；「版本设置」按钮进入该版本独立的设置页；「账户」卡片管理离线账户（正版 / 皮肤站登录在 P5 接入，数据结构已按三种类型预留），右上角 `+` 添加账户。
+* **版本设置**（针对当前选中的版本）：概览（改版本名 / 描述、打开版本文件夹）、设置（单版本内存、Java 运行时、附加 JVM 参数、版本隔离）、Mod 管理（列出 `mods/` 并可用勾选启用/停用，本质是 `.jar` ↔ `.jar.disabled` 改名）、快捷方式（版本 / 存档 / Mod / 日志文件夹）。改动写回 `versions/<id>/CMC/instance.json`。
+* **下载**：游戏本体（原版 / 加载器组合，含「将安装：」摘要）、资源中心（P3）、整合包导入（P3）。
+* **设置**：内存默认值、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
+* **更多**：常用目录入口、重新扫描 Java、功能进度（P0–P5）与关于信息。
 
 ## 云存档思路（P4）
 
