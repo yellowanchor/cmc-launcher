@@ -46,6 +46,8 @@ import { optimizeSystemMemory } from './util/memoryOptimize'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
 import { describeWindowSize, resolveWindowSize } from './core/windowSize'
+import { applyWindowPreference } from './core/optionsTxt'
+import { normalizeWindowPreference } from './store/versionDetail'
 import { describeVisibility, visibilityPlan, type VisibilityStep } from './util/visibility'
 
 let mainWindow: Electron.BrowserWindow | null = null
@@ -197,14 +199,26 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const memoryMB = input.memoryMB ?? instance?.memoryMB ?? globalMemoryMB
 
   // Window size: PCL's five modes, resolved against the live launcher window and
-  // the primary screen (see core/windowSize.ts).
+  // the primary screen (see core/windowSize.ts). A version-level choice always
+  // wins over the global one.
+  const windowPref = instance?.window
+    ? normalizeWindowPreference(instance.window)
+    : {
+        mode: settings.windowMode,
+        width: settings.windowWidth,
+        height: settings.windowHeight
+      }
   const windowSize = resolveWindowSize({
-    mode: settings.windowMode,
-    width: settings.windowWidth,
-    height: settings.windowHeight,
+    mode: windowPref.mode,
+    width: windowPref.width,
+    height: windowPref.height,
     launcherSize: launcherContentSize() ?? undefined,
     workArea: primaryWorkArea() ?? undefined
   })
+  // Minecraft stores `fullscreen:` in options.txt and that saved value overrides
+  // `--width/--height` on every later start, so align it with what we ask for.
+  const optionsPatch = await applyWindowPreference(gameDir, windowSize).catch(() => 'missing' as const)
+  if (optionsPatch === 'patched') log('launch', 'options.txt: fullscreen 已按窗口设置同步')
 
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',

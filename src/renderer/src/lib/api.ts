@@ -14,7 +14,9 @@ import type {
   SystemMemoryView,
   VersionDetailView,
   VersionSettingPatch,
-  VersionSummary
+  VersionSummary,
+  WindowPreference,
+  WindowSizeMode
 } from '@shared/types'
 
 export interface AppInfo {
@@ -194,6 +196,8 @@ export type {
   SystemMemoryView,
   VersionDetailView,
   VersionSettingPatch,
-  VersionSummary
+  VersionSummary,
+  WindowPreference,
+  WindowSizeMode
 }
 

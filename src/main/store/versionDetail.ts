@@ -1,10 +1,23 @@
 import { readdir, rename, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { LoaderInfo, LoaderType, ModFileInfo, VersionDetailView, VersionSettingPatch } from '@shared/types'
+import type {
+  LoaderInfo,
+  LoaderType,
+  ModFileInfo,
+  VersionDetailView,
+  VersionSettingPatch,
+  WindowPreference
+} from '@shared/types'
 import { getPaths, instanceGameDir } from '../paths'
 import { exists } from '../util/fsx'
 import { listLocalVersions } from '../core/localVersions'
 import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from '../core/memory'
+import {
+  DEFAULT_WINDOW_HEIGHT,
+  DEFAULT_WINDOW_WIDTH,
+  clampWindowSize,
+  normalizeWindowMode
+} from '../core/windowSize'
 import { ensureInstance, readInstance, updateInstance } from './instances'
 import { defaultMemoryMB, loadSettings } from './settings'
 
@@ -87,6 +100,8 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
   const globalMemoryMB = await globalMemoryMBFor(modable, gameDir)
   // `null` in the metadata means "follow the global memory setting".
   const override = typeof meta?.memoryMB === 'number' ? clampMemoryMB(meta.memoryMB) : null
+  const globalWindow = await globalWindowPreference()
+  const windowOverride = meta?.window ? normalizeWindowPreference(meta.window) : null
 
   return {
     id,
@@ -102,9 +117,31 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
     javaPath: meta?.javaPath ?? null,
     jvmArgs: meta?.jvmArgs ?? [],
     isolation,
+    window: windowOverride ?? globalWindow,
+    windowFollowsGlobal: windowOverride === null,
+    globalWindow,
     versionDir: versionDirOf(id),
     gameDir,
     mods
+  }
+}
+
+/** The window preference from the global settings, in per-version shape. */
+export async function globalWindowPreference(): Promise<WindowPreference> {
+  const settings = await loadSettings()
+  return {
+    mode: normalizeWindowMode(settings.windowMode),
+    width: clampWindowSize(settings.windowWidth, DEFAULT_WINDOW_WIDTH),
+    height: clampWindowSize(settings.windowHeight, DEFAULT_WINDOW_HEIGHT)
+  }
+}
+
+/** Accept anything shaped like a window preference and return a clean copy. */
+export function normalizeWindowPreference(raw: Partial<WindowPreference> | null | undefined): WindowPreference {
+  return {
+    mode: normalizeWindowMode(raw?.mode),
+    width: clampWindowSize(raw?.width, DEFAULT_WINDOW_WIDTH),
+    height: clampWindowSize(raw?.height, DEFAULT_WINDOW_HEIGHT)
   }
 }
 
@@ -154,6 +191,8 @@ export async function updateVersionSettings(
     update['jvmArgs'] = patch.jvmArgs.map((arg) => arg.trim()).filter(Boolean).slice(0, 64)
   }
   if (typeof patch.isolation === 'boolean') update['isolation'] = patch.isolation
+  if (patch.window === null) update['window'] = null
+  else if (patch.window) update['window'] = normalizeWindowPreference(patch.window)
 
   if (Object.keys(update).length > 0) await updateInstance(id, update)
   return readVersionDetail(id)

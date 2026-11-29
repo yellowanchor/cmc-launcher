@@ -122,3 +122,34 @@ describe('version detail', () => {
     expect(await detailStore.toggleMod(versionId, 'nope.jar', true)).toBeNull()
   })
 })
+
+describe('window preference', () => {
+  it('inherits the global window setting until the version overrides it', async () => {
+    const settingsStore = await import('./settings')
+    const base = await settingsStore.loadSettings()
+    await settingsStore.saveSettings({
+      ...base,
+      windowMode: 'custom',
+      windowWidth: 1280,
+      windowHeight: 720
+    })
+
+    const inherited = await detailStore.readVersionDetail(versionId)
+    expect(inherited?.windowFollowsGlobal).toBe(true)
+    expect(inherited?.window).toEqual({ mode: 'custom', width: 1280, height: 720 })
+    expect(inherited?.globalWindow.mode).toBe('custom')
+
+    // A version-level choice always wins over the global one.
+    const overridden = await detailStore.updateVersionSettings(versionId, {
+      window: { mode: 'fullscreen', width: 1280, height: 720 }
+    })
+    expect(overridden?.windowFollowsGlobal).toBe(false)
+    expect(overridden?.window.mode).toBe('fullscreen')
+    expect((await detailStore.readVersionDetail(versionId))?.window.mode).toBe('fullscreen')
+
+    // null clears the override and falls back to the global choice again.
+    const cleared = await detailStore.updateVersionSettings(versionId, { window: null })
+    expect(cleared?.windowFollowsGlobal).toBe(true)
+    expect(cleared?.window.mode).toBe('custom')
+  })
+})

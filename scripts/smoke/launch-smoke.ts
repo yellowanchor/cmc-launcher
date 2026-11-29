@@ -113,6 +113,11 @@ async function main(): Promise<void> {
       launcherSize: { width: 1180, height: 712 },
       workArea: { width: 1920, height: 1032 }
     })
+    // Same sync the launcher does: options.txt stores `fullscreen:` and that
+    // saved value wins over --width/--height on every later start.
+    const { applyWindowPreference } = await import('../../src/main/core/optionsTxt')
+    const optionsPatch = await applyWindowPreference(gameDir, windowSize)
+    console.log(`REPORT-OPTIONS ${optionsPatch}`)
     const plan = buildLaunchPlan({
       instanceId: 'smoke',
       versionId: VERSION,

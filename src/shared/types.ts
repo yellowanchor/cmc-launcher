@@ -23,6 +23,18 @@ export interface Instance {
   lastPlayed: string | null
   source: { type: 'manual' | 'modpack'; projectId: string | null; versionId: string | null }
   isolation: boolean
+  /**
+   * Per-version game window preference. Missing or `null` means "follow the global
+   * window setting"; the version-level choice always wins over the global one.
+   */
+  window?: WindowPreference | null
+}
+
+/** One saved game-window choice (global setting and per-version override share it). */
+export interface WindowPreference {
+  mode: WindowSizeMode
+  width: number
+  height: number
 }
 
 export interface JavaCandidate {
@@ -199,6 +211,12 @@ export interface VersionDetailView {
   javaPath: string | null
   jvmArgs: string[]
   isolation: boolean
+  /** Effective window preference for this version (override or the global one). */
+  window: WindowPreference
+  /** True when the version inherits the global window setting. */
+  windowFollowsGlobal: boolean
+  /** The global window setting, shown in the "跟随全局" label. */
+  globalWindow: WindowPreference
   versionDir: string
   gameDir: string
   mods: ModFileInfo[]
@@ -213,6 +231,8 @@ export interface VersionSettingPatch {
   javaPath?: string | null
   jvmArgs?: string[]
   isolation?: boolean
+  /** `null` clears the override and follows the global window setting. */
+  window?: WindowPreference | null
 }
 
 /** System memory picture behind the "内存分配" card. */

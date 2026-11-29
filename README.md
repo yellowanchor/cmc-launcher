@@ -196,6 +196,14 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 另外版本 JSON 里的 `${resolution_width}` / `${resolution_height}` 占位符也会被替换成解析后的尺寸（与 PCL 的 `Yield("${resolution_width}", …)` 相同）。启动日志会打印一行 `window size = 1280 × 720 (custom)` 便于排查。
 
+### 版本设置里的「窗口大小」优先级更高
+
+启动页选中的版本可以单独指定窗口大小：版本设置 → 设置 → 「窗口大小（这个版本单独生效）」。勾选「跟随全局」时不写任何值（`versions/<id>/CMC/instance.json` 里 `window: null`），用设置页的全局档位；取消勾选后写死一组 `{ mode, width, height }`。启动时的优先级是 **版本设置 → 全局设置**（代码在 `ipc.ts` 的 `startLaunch`）。
+
+### 为什么改窗口大小「只有第一次生效」
+
+Minecraft 把 `fullscreen:` 存进 `options.txt`，之后每次启动都以存档里的值为准，`--width/--height` 会被忽略——所以第一次改成非全屏后，再改回窗口化时游戏仍然是全屏。CMC 在启动前会把 `options.txt` 里的 `fullscreen:` 同步成当前设置（`src/main/core/optionsTxt.ts` 的 `applyWindowPreference()`，只改这一行、保留 CRLF；文件不存在时跳过），日志里会看到 `options.txt: fullscreen 已按窗口设置同步`。`overrideWidth/overrideHeight` 不动，那是全屏分辨率偏好。
+
 ## 内存分配（对齐 PCL）
 
 设置页的「内存分配」卡和 PCL 一样先回答三个问题：**本机一共多少内存、别处已经占了多少、这个版本会拿到多少**。

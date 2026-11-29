@@ -11,6 +11,14 @@ const LOADER_LABEL: Record<string, string> = {
   neoforge: 'NeoForge'
 }
 
+const WINDOW_LABEL: Record<string, string> = {
+  fullscreen: '全屏',
+  default: '默认 854×480',
+  launcher: '与启动器一致',
+  custom: '自定义',
+  maximized: '最大化'
+}
+
 export interface VersionSettingsProps {
   versionId: string
   javaCandidates: JavaCandidate[]
@@ -43,6 +51,7 @@ export default function VersionSettings({
   const [descriptionDraft, setDescriptionDraft] = useState('')
   const [jvmDraft, setJvmDraft] = useState('')
   const [memoryDraft, setMemoryDraft] = useState(4096)
+  const [windowDraft, setWindowDraft] = useState({ width: 854, height: 480 })
 
   const apply = useCallback((next: VersionDetailView) => {
     setDetail(next)
@@ -50,6 +59,7 @@ export default function VersionSettings({
     setDescriptionDraft(next.description)
     setJvmDraft(next.jvmArgs.join(' '))
     setMemoryDraft(next.memoryMB)
+    setWindowDraft({ width: next.window.width, height: next.window.height })
   }, [])
 
   useEffect(() => {
@@ -114,6 +124,22 @@ export default function VersionSettings({
     if (!detail || memoryDraft === detail.memoryMB) return
     await save({ memoryMB: memoryDraft })
   }, [detail, memoryDraft, save])
+
+  const saveWindowSize = useCallback(async () => {
+    if (!detail) return
+    const width = Math.round(windowDraft.width)
+    const height = Math.round(windowDraft.height)
+    if (width === detail.window.width && height === detail.window.height) return
+    await save({ window: { ...detail.window, width, height } })
+  }, [detail, save, windowDraft])
+
+  const setWindowMode = useCallback(
+    async (mode: VersionDetailView['window']['mode']) => {
+      if (!detail) return
+      await save({ window: { ...detail.window, mode } })
+    },
+    [detail, save]
+  )
 
   const toggleMod = useCallback(
     async (file: string, enabled: boolean) => {
@@ -280,6 +306,59 @@ export default function VersionSettings({
               placeholder="留空即可，例如 -Dfile.encoding=UTF-8"
               className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
             />
+
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-[11px] text-slate-400">窗口大小（这个版本单独生效）</label>
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  className="accent-emerald-400"
+                  checked={detail.windowFollowsGlobal}
+                  onChange={(e) =>
+                    void save({ window: e.target.checked ? null : detail.globalWindow })
+                  }
+                />
+                跟随全局（{WINDOW_LABEL[detail.globalWindow.mode]}）
+              </label>
+            </div>
+            <select
+              value={detail.window.mode}
+              disabled={detail.windowFollowsGlobal}
+              onChange={(e) => void setWindowMode(e.target.value as VersionDetailView['window']['mode'])}
+              className="mb-2 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
+            >
+              <option value="fullscreen">全屏</option>
+              <option value="default">默认（854 × 480）</option>
+              <option value="launcher">与启动器尺寸一致</option>
+              <option value="custom">自定义尺寸</option>
+              <option value="maximized">最大化</option>
+            </select>
+            {detail.window.mode === 'custom' && (
+              <div className="mb-3 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={100}
+                  max={99999}
+                  value={windowDraft.width}
+                  disabled={detail.windowFollowsGlobal}
+                  onChange={(e) => setWindowDraft({ ...windowDraft, width: Number(e.target.value) })}
+                  onBlur={() => void saveWindowSize()}
+                  className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
+                />
+                <span className="text-[11px] text-slate-500">×</span>
+                <input
+                  type="number"
+                  min={100}
+                  max={99999}
+                  value={windowDraft.height}
+                  disabled={detail.windowFollowsGlobal}
+                  onChange={(e) => setWindowDraft({ ...windowDraft, height: Number(e.target.value) })}
+                  onBlur={() => void saveWindowSize()}
+                  className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
+                />
+                <span className="text-[11px] text-slate-500">宽 × 高</span>
+              </div>
+            )}
 
             <label className="flex items-start gap-2 text-[11px] text-slate-400">
               <input

@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Instance, LoaderInfo } from '@shared/types'
+import type { Instance, LoaderInfo, WindowPreference } from '@shared/types'
 import { getPaths, instanceFiles, versionMetaFile } from '../paths'
 import { exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 
@@ -21,6 +21,8 @@ export interface CreateInstanceInput {
   javaPath?: string | null
   /** Per-version heap override; omit/`null` to follow the global setting. */
   memoryMB?: number | null
+  /** Per-version window preference; omit/`null` to follow the global setting. */
+  window?: WindowPreference | null
   isolation?: boolean
 }
 
@@ -88,7 +90,9 @@ export async function createInstance(input: CreateInstanceInput): Promise<Instan
     source: { type: 'manual', projectId: null, versionId: id },
     // Modded versions keep their files inside `versions/<id>`, exactly like the
     // official launcher keeps vanilla versions shared in `.minecraft`.
-    isolation: input.isolation ?? loader.type !== 'vanilla'
+    isolation: input.isolation ?? loader.type !== 'vanilla',
+    // null = follow the global window setting (see versionDetail.ts).
+    window: input.window ?? null
   }
   await writeJson(metaPath(id), meta)
   return meta
