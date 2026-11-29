@@ -85,7 +85,7 @@ import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, sear
 import { installContentPlan } from './core/modInstall'
 import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
-import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
+import { applySkin, clearSkin, readSkin, savePresetSkin, saveSkin, skinFile } from './core/skins'
 import { exportModpack } from './core/modpackExport'
 import { metaPath, readInstance } from './store/instances'
 import { readJson, writeJson } from './util/fsx'
@@ -779,6 +779,21 @@ export function registerIpc(): void {
       return ok(await readSkin(accountId))
     } catch (error) {
       return fail('INTERNAL', `皮肤读取失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.versionSkinPreset, async (_e, accountId: string, preset: string) => {
+    if (typeof accountId !== 'string' || accountId === '') return fail('INVALID_ARG', '账户 id 不能为空')
+    if (preset !== 'steve' && preset !== 'alex' && preset !== 'random') {
+      return fail('INVALID_ARG', '未知的内置皮肤')
+    }
+    const picked = preset === 'random' ? (Math.random() < 0.5 ? 'steve' : 'alex') : preset
+    try {
+      await savePresetSkin(accountId, picked)
+      log('system', `builtin skin ${picked} applied to account ${accountId}`)
+      return ok(await readSkin(accountId))
+    } catch (error) {
+      return fail('INTERNAL', `内置皮肤写入失败：${String(error)}`)
     }
   })
 

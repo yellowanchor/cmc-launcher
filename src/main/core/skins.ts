@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { nativeImage } from 'electron'
 import { getPaths } from '../paths'
+import { BUILTIN_SKINS, type BuiltinSkin } from './builtinSkins'
 import { createArchive } from './archive'
 
 /**
@@ -42,11 +43,31 @@ export async function saveSkin(accountId: string, sourcePath: string): Promise<s
   return target
 }
 
-export async function readSkin(accountId: string): Promise<{ file: string; dataUrl: string } | null> {
+/** Which built-in preset a skin file came from, if it is one of ours. */
+export function presetOf(bytes: Buffer): BuiltinSkin | null {
+  for (const [name, base64] of Object.entries(BUILTIN_SKINS) as Array<[BuiltinSkin, string]>) {
+    if (Buffer.from(base64, 'base64').equals(bytes)) return name
+  }
+  return null
+}
+
+/**
+ * Write one of the bundled textures (Steve classic / Alex slim) as this
+ * account's skin. Kept in memory as base64 so picking a preset never needs a
+ * dialog or a network round trip.
+ */
+export async function savePresetSkin(accountId: string, preset: BuiltinSkin): Promise<string> {
+  const target = skinFile(accountId)
+  await mkdir(join(target, '..'), { recursive: true })
+  await writeFile(target, Buffer.from(BUILTIN_SKINS[preset], 'base64'))
+  return target
+}
+
+export async function readSkin(accountId: string): Promise<{ file: string; dataUrl: string; preset: BuiltinSkin | null } | null> {
   const file = skinFile(accountId)
   if (!existsSync(file)) return null
   const bytes = await readFile(file)
-  return { file, dataUrl: `data:image/png;base64,${bytes.toString('base64')}` }
+  return { file, dataUrl: `data:image/png;base64,${bytes.toString('base64')}`, preset: presetOf(bytes) }
 }
 
 export async function clearSkin(accountId: string): Promise<void> {

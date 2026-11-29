@@ -106,6 +106,7 @@ interface Bridge {
     serversWrite: (id: string, list: ServerEntry[]) => Promise<unknown>
     serversPing: (ip: string) => Promise<unknown>
     skinGet: (accountId: string) => Promise<unknown>
+    skinPreset: (accountId: string, preset: string) => Promise<unknown>
     skinChoose: (accountId: string) => Promise<unknown>
     skinClear: (accountId: string) => Promise<unknown>
     skinApply: (id: string, accountId: string) => Promise<unknown>
@@ -300,12 +301,17 @@ export const pingServer = (ip: string): Promise<ServerPing> =>
   unwrap<ServerPing>(bridge.versions.serversPing(ip))
 
 /** Cached offline skin of an account, as a data URL for the preview. */
-export const getSkin = (accountId: string): Promise<{ file: string; dataUrl: string } | null> =>
-  unwrap<{ file: string; dataUrl: string } | null>(bridge.versions.skinGet(accountId))
+export type SkinView = { file: string; dataUrl: string; preset: 'steve' | 'alex' | null }
+
+export const getSkin = (accountId: string): Promise<SkinView | null> =>
+  unwrap<SkinView | null>(bridge.versions.skinGet(accountId))
+
+export const presetSkin = (accountId: string, preset: 'steve' | 'alex' | 'random'): Promise<SkinView | null> =>
+  unwrap<SkinView | null>(bridge.versions.skinPreset(accountId, preset))
 
 /** Native picker; returns the cached skin or null when the user cancelled. */
-export const chooseSkin = (accountId: string): Promise<{ file: string; dataUrl: string } | null> =>
-  unwrap<{ file: string; dataUrl: string } | null>(bridge.versions.skinChoose(accountId))
+export const chooseSkin = (accountId: string): Promise<SkinView | null> =>
+  unwrap<SkinView | null>(bridge.versions.skinChoose(accountId))
 
 export const clearSkin = (accountId: string): Promise<null> =>
   unwrap<null>(bridge.versions.skinClear(accountId))

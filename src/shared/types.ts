@@ -626,6 +626,7 @@ export const CH = {
   versionServersWrite: 'version:servers:write',
   versionServersPing: 'version:servers:ping',
   versionSkinGet: 'version:skin:get',
+  versionSkinPreset: 'version:skin:preset',
   versionSkinChoose: 'version:skin:choose',
   versionSkinClear: 'version:skin:clear',
   versionSkinApply: 'version:skin:apply',

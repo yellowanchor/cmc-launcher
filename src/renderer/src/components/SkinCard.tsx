@@ -1,8 +1,60 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as cmc from '../lib/api'
 
+type PresetChoice = 'random' | 'steve' | 'alex' | 'custom'
+
+const PRESETS: Array<{ id: PresetChoice; label: string }> = [
+  { id: 'random', label: '随机' },
+  { id: 'steve', label: 'Steve' },
+  { id: 'alex', label: 'Alex' },
+  { id: 'custom', label: '自定义' }
+]
+
+
+/** Front-facing paper-doll render of a 64×64 skin: head, body, arms, legs. */
+function SkinPreview({ dataUrl }: { dataUrl: string | null }): React.JSX.Element {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    if (!dataUrl) return
+    const image = new Image()
+    image.onload = () => {
+      const scale = 6
+      // [sx, sy, sw, sh, dx, dy] — front faces of each body part in the 64×64 sheet.
+      const parts: Array<[number, number, number, number, number, number]> = [
+        [8, 8, 8, 8, 40, 4], // head
+        [20, 20, 8, 12, 40, 52], // torso
+        [44, 20, 4, 12, 16, 52], // right arm
+        [36, 52, 4, 12, 88, 52], // left arm
+        [4, 20, 4, 12, 40, 124], // right leg
+        [20, 52, 4, 12, 64, 124] // left leg
+      ]
+      context.imageSmoothingEnabled = false
+      for (const [sx, sy, sw, sh, dx, dy] of parts) {
+        context.drawImage(image, sx, sy, sw, sh, dx, dy, sw * scale, sh * scale)
+      }
+    }
+    image.src = dataUrl
+  }, [dataUrl])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={128}
+      height={196}
+      className="h-24 w-20"
+      style={{ imageRendering: 'pixelated' }}
+    />
+  )
+}
+
 /**
- * 「离线皮肤」卡片：预览 / 选择 / 应用 / 清除。
+ * 「离线皮肤」卡片：内置 Steve / Alex 贴图 + 自定义 PNG。
  *
  * 离线账户没有皮肤服务器，只能改写默认皮肤贴图：这里把 PNG 装成资源包并写进
  * options.txt；如果版本里装有 CustomSkinLoader，再补一份 LocalSkin 副本。
@@ -17,6 +69,7 @@ export default function SkinCard({
   const [accountId, setAccountId] = useState<string | null>(null)
   const [accountName, setAccountName] = useState('')
   const [dataUrl, setDataUrl] = useState<string | null>(null)
+  const [preset, setPreset] = useState<'steve' | 'alex' | null>(null)
   const [busy, setBusy] = useState(false)
   const [applied, setApplied] = useState<string | null>(null)
 
@@ -29,8 +82,10 @@ export default function SkinCard({
       if (current) {
         const skin = await cmc.getSkin(current.id)
         setDataUrl(skin?.dataUrl ?? null)
+        setPreset(skin?.preset ?? null)
       } else {
         setDataUrl(null)
+        setPreset(null)
       }
     } catch (error) {
       onError(String(error))
@@ -41,15 +96,26 @@ export default function SkinCard({
     void load()
   }, [load])
 
-  const choose = async (): Promise<void> => {
+  const pick = async (choice: PresetChoice): Promise<void> => {
     if (!accountId) return
     setBusy(true)
     try {
-      const skin = await cmc.chooseSkin(accountId)
-      if (skin) {
-        setDataUrl(skin.dataUrl)
-        setApplied(null)
-        onError(null)
+      if (choice === 'custom') {
+        const skin = await cmc.chooseSkin(accountId)
+        if (skin) {
+          setDataUrl(skin.dataUrl)
+          setPreset(null)
+          setApplied(null)
+          onError(null)
+        }
+      } else {
+        const skin = await cmc.presetSkin(accountId, choice)
+        if (skin) {
+          setDataUrl(skin.dataUrl)
+          setPreset(skin.preset)
+          setApplied(null)
+          onError(null)
+        }
       }
     } catch (error) {
       onError(String(error))
@@ -82,6 +148,7 @@ export default function SkinCard({
     try {
       await cmc.clearSkin(accountId)
       setDataUrl(null)
+      setPreset(null)
       setApplied(null)
       onError(null)
     } catch (error) {
@@ -91,6 +158,8 @@ export default function SkinCard({
     }
   }
 
+  const active: PresetChoice | null = preset ?? (dataUrl ? 'custom' : null)
+
   return (
     <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -99,14 +168,9 @@ export default function SkinCard({
       </div>
 
       <div className="flex items-start gap-4">
-        <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
+        <div className="flex h-28 w-24 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
           {dataUrl ? (
-            <img
-              src={dataUrl}
-              alt="皮肤预览"
-              className="h-20 w-20 object-contain"
-              style={{ imageRendering: 'pixelated' }}
-            />
+            <SkinPreview dataUrl={dataUrl} />
           ) : (
             <span className="px-2 text-center text-[11px] text-slate-600">还没有选皮肤</span>
           )}
@@ -114,13 +178,28 @@ export default function SkinCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap gap-2">
-            <button
-              className="rounded-lg border border-ink-600 px-3 py-1.5 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent disabled:opacity-50"
-              disabled={busy || !accountId}
-              onClick={() => void choose()}
-            >
-              选择图片…
-            </button>
+            {PRESETS.map((item) => (
+              <button
+                key={item.id}
+                className={`rounded-lg border px-3 py-1.5 text-[11px] transition disabled:opacity-50 ${
+                  active === item.id
+                    ? 'border-accent-dim bg-accent/15 text-accent'
+                    : 'border-ink-600 text-slate-300 hover:border-accent-dim hover:text-accent'
+                }`}
+                disabled={busy || !accountId}
+                onClick={() => void pick(item.id)}
+                title={
+                  item.id === 'steve' || item.id === 'alex'
+                    ? '内置的官方默认皮肤，选中后立即写入本地皮肤文件'
+                    : undefined
+                }
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
             <button
               className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-medium text-ink-950 transition hover:bg-accent/90 disabled:opacity-50"
               disabled={busy || !accountId || !dataUrl}
@@ -136,9 +215,10 @@ export default function SkinCard({
               清除
             </button>
           </div>
+
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            需要 64×64（或旧版 64×32）PNG。离线账户只能改默认皮肤贴图：整合包自带 CustomSkinLoader
-            时会额外写一份 LocalSkin，效果更稳。
+            Steve / Alex 是内置的 64×64 官方贴图，不用自己找文件；自定义需要 64×64（或旧版 64×32）PNG。
+            离线账户只能改默认皮肤贴图：整合包自带 CustomSkinLoader 时会额外写一份 LocalSkin，效果更稳。
           </p>
           {applied && <p className="mt-1 text-[11px] text-emerald-400">{applied}</p>}
         </div>
