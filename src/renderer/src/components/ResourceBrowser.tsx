@@ -598,13 +598,6 @@ export default function ResourceBrowser({
           <button className="btn h-8 px-6" onClick={reset}>
             重置条件
           </button>
-          {target && (
-            <span className="text-[11px] text-slate-500" title="安装目标版本与加载器会自动带上">
-              安装到 <span className="text-slate-300">{target.name || target.id}</span>
-              {target.mcVersion ? ` · Minecraft ${target.mcVersion}` : ''}
-              {loader ? ` · ${LOADER_LABEL[loader] ?? loader}` : ''}
-            </span>
-          )}
           <span className="ml-auto text-[11px] text-slate-500">
             共 {total} 个结果 · 第 {page} / {pageCount} 页
           </span>
