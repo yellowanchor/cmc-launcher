@@ -129,11 +129,15 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 | 拼布（Quilt） | Modrinth CDN 的 QSL 项目图标 |
 | 铁砧（Forge） | `https://files.minecraftforge.net/static/images/logo.svg` |
 | 放大镜（OptiFine） | `https://optifine.net/favicon.ico`（官方站点图标，像素风放大显示） |
-| 狐狸（NeoForge） | **手绘 SVG**：`neoforged.net` 在本网络不可达，先用同色系狐狸顶替（换成官方图只需把 `CMC/icons/loaders/neoforge.png` 放进去） |
+| 狐狸（NeoForge） | **官方 128×128 图标**：`neoforged.net` 在本网络不可达，改从 NeoForge 仓库 `docs/assets/neoforged.ico`（固定 commit `100a9af5`）用 `gh api` 取回，再由内置 Python + Pillow 转 PNG |
 
 用法：**版本设置 → 概览 →「选择版本图标」** 打开九宫格面板（「自动」= 跟随加载器内置图标）；也可以「从文件选择…」直接挑自己的图。选中的图会复制进 `versions/<id>/CMC/icon.<ext>`，路径写进该版本的 `instance.json`，所以版本目录是自包含的（换机器 / 云同步都跟着走）。
 
 **装完自动带图标**：每次安装（原版或加载器）成功后，主进程会调 `applyDefaultIcon(versionId, loaderType)`——原版给草方块、Fabric 给布料、Forge 给铁砧、NeoForge 给狐狸……已有自定义图标的版本**不会被覆盖**（只填空）。下载页安装卡左上角会**实时预览**这次会用的图标（切加载器就换图），装完在启动页版本下拉里也能看到。
+
+## 删除版本
+
+启动页版本下拉里，每一行右侧都有垃圾桶按钮：点它会弹出**红色确认窗**（列出该版本的 ID、目录、加载器与 Minecraft 版本，提醒存档 / 模组 / 配置会一起删除），确认后才真正执行。两个保护：路径里出现 `/`、`\`、`.`、`..` 直接拒绝；正在运行的版本不允许删除（先点「结束游戏」）。删除只动 `versions/<id>` 一个目录，共享的 `libraries` / `assets` / `jdk` 不受影响。
 
 渲染层通过 `version:icon` 拿 `data:` URL（dev 页面是 http，读不了 `file://`）；原版 16×16 材质用 `image-rendering: pixelated` 放大，保持像素风。「恢复默认图标」把 `icon` 置回 `null`。
 

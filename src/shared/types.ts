@@ -362,6 +362,7 @@ export const CH = {
   versionDetail: 'version:detail',
   versionUpdate: 'version:update',
   versionToggleMod: 'version:toggleMod',
+  versionDelete: 'version:delete',
   versionPickIcon: 'version:pickIcon',
   versionIcon: 'version:icon',
   versionSetIcon: 'version:setIcon',

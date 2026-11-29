@@ -1,19 +1,21 @@
 /**
  * Builds the built-in icon library in `res/icons/`.
  *
- * Two sources, both official:
+ * Sources, all official:
  *   1. Minecraft block/item textures are extracted from the user's own client jar
  *      (`versions/<id>/<id>.jar`) — Mojang ships them inside the game, so this is
  *      the same art the game itself uses, and it works offline.
- *   2. Loader logos come from each project's official site (Fabric, Forge) or
- *      from Modrinth's CDN (Quilt). NeoForge's site is unreachable from this
- *      network, so its fox is hand-drawn in `res/icons/loaders/neoforge.svg`.
+ *   2. Loader logos come from each project's own site (Fabric, Forge, OptiFine),
+ *      from Modrinth's CDN (Quilt), or — for NeoForge — from the NeoForge repo
+ *      itself via `gh api` (github.com is not reachable with plain fetch here,
+ *      but the authenticated `gh` CLI works).
  *
- * Run: node scripts/fetch-icons.mjs
+ * Run: node scripts/fetch-icons.mjs   (or: pnpm icons)
  */
 import AdmZip from 'adm-zip'
+import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const ROOT = process.cwd()
@@ -35,12 +37,24 @@ const TEXTURES = {
   egg: 'assets/minecraft/textures/item/egg.png'
 }
 
-/** Loader logo sources: official sites first, CDN second. */
+/** Loader logo sources: official site first, CDN second. */
 const LOGOS = {
   fabric: 'https://fabricmc.net/assets/logo.png',
   quilt: 'https://cdn.modrinth.com/data/qvIfYCYJ/icon.png',
-  forge: 'https://files.minecraftforge.net/static/images/logo.svg'
+  forge: 'https://files.minecraftforge.net/static/images/logo.svg',
+  optifine: 'https://optifine.net/favicon.ico'
 }
+
+/** NeoForge ships its logo inside its own repo (docs/assets/neoforged.ico). */
+const NEOFORGE_REPO = 'neoforged/NeoForge'
+// Pinned commit instead of a branch: the default branch name keeps changing
+// (`main`, `1.21.x`, …), and `gh api … ?ref=main` answers 404 for `main` today.
+const NEOFORGE_REF = process.env['CMC_NEOFORGE_REF'] ?? '100a9af5bad8e4f0c3ffe5d549c6a16ab78870bc'
+const NEOFORGE_ICO = 'docs/assets/neoforged.ico'
+
+const PYTHON =
+  process.env['CMC_PYTHON'] ??
+  'C:\\Users\\djc\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe'
 
 /** Newest installed client jar, so the textures look like the version in use. */
 async function findJar() {
@@ -53,7 +67,6 @@ async function findJar() {
     if (existsSync(jar)) jars.push(jar)
   }
   if (jars.length === 0) return null
-  // `26.3` and `1.21.4` sort after `1.20.1` lexicographically for our purposes.
   return jars.sort((a, b) => b.length - a.length)[0] ?? jars[0]
 }
 
@@ -93,7 +106,7 @@ async function fetchLogos() {
         continue
       }
       const bytes = Buffer.from(await res.arrayBuffer())
-      const ext = url.endsWith('.svg') ? 'svg' : 'png'
+      const ext = url.endsWith('.svg') ? 'svg' : url.endsWith('.ico') ? 'ico' : 'png'
       await writeFile(join(LOADERS, `${id}.${ext}`), bytes)
       console.log('  ok', id, bytes.length, 'bytes')
       written += 1
@@ -104,6 +117,53 @@ async function fetchLogos() {
   return written
 }
 
+/**
+ * NeoForge: github.com rejects plain fetches from this network, but the `gh` CLI
+ * is authenticated. Grab the official 128x128 `.ico` and convert it to PNG so the
+ * picker shows one clean square tile.
+ */
+async function fetchNeoForgeLogo() {
+  const ico = join(LOADERS, 'neoforge.ico')
+  const png = join(LOADERS, 'neoforge.png')
+  await mkdir(LOADERS, { recursive: true })
+  const result = spawnSync(
+    'gh',
+    [
+      'api',
+      '-H',
+      'Accept: application/vnd.github.raw',
+      `repos/${NEOFORGE_REPO}/contents/${NEOFORGE_ICO}?ref=${NEOFORGE_REF}`
+    ],
+    { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 }
+  )
+  if (result.status !== 0 || !result.stdout || result.stdout.length === 0) {
+    console.log('  fail neoforge (gh api):', String(result.stderr ?? '').slice(0, 120))
+    return 0
+  }
+  await writeFile(ico, result.stdout)
+  const convert = spawnSync(
+    PYTHON,
+    [
+      '-c',
+      [
+        'from PIL import Image',
+        "im = Image.open(r'" + ico + "').convert('RGBA')",
+        "im = im.resize((128, 128), Image.LANCZOS)",
+        "im.save(r'" + png + "')"
+      ].join('\n')
+    ],
+    { encoding: 'utf8' }
+  )
+  if (convert.status !== 0) {
+    console.log('  ! Pillow unavailable, kept the .ico (set CMC_PYTHON to a python with Pillow)')
+    return 0
+  }
+  await rm(ico, { force: true })
+  console.log('  ok neoforge', result.stdout.length, 'bytes (ico) → png')
+  return 1
+}
+
 const blocks = await extractTextures()
 const logos = await fetchLogos()
-console.log(`done: ${blocks} textures, ${logos} logos → ${OUT}`)
+const neoforge = await fetchNeoForgeLogo()
+console.log(`done: ${blocks} textures, ${logos + neoforge} logos → ${OUT}`)

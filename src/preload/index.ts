@@ -22,6 +22,7 @@ const api = {
       ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled),
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
+    delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId)
   },
   icons: {

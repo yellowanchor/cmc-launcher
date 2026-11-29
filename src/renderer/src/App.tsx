@@ -5,6 +5,8 @@ import { MemoryCard } from './components/MemoryCard'
 import { IconCube, IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
 import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
+import { VersionPicker } from './components/VersionPicker'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { VersionIcon } from './components/LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
 import {
@@ -210,8 +212,11 @@ export default function App(): React.JSX.Element {
   }, [loaderType, targetVersion])
 
   const current = useMemo(() => local.find((v) => v.id === selectedLocal) ?? null, [local, selectedLocal])
-  const [versionIconUrl, setVersionIconUrl] = useState<string | null>(null)
+  const [versionIcons, setVersionIcons] = useState<Record<string, string | null>>({})
   const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
+  /** Version the player asked to delete — the red dialog is open while set. */
+  const [confirmDelete, setConfirmDelete] = useState<LocalVersionInfo | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -223,27 +228,28 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  // Custom icon of the selected version, as a data URL (the renderer is a web
+  // Custom icons of every installed version, as data URLs (the renderer is a web
   // page and cannot read `file://` paths). Re-fetched whenever the list changes
   // so a freshly picked icon shows up immediately.
   useEffect(() => {
     let cancelled = false
-    if (!current?.id) {
-      setVersionIconUrl(null)
+    if (local.length === 0) {
+      setVersionIcons({})
       return
     }
     void (async () => {
-      try {
-        const url = await cmc.versionIcon(current.id)
-        if (!cancelled) setVersionIconUrl(url)
-      } catch {
-        if (!cancelled) setVersionIconUrl(null)
-      }
+      const entries = await Promise.all(
+        local.map(async (version) => {
+          const url = await cmc.versionIcon(version.id).catch(() => null)
+          return [version.id, url ?? null] as const
+        })
+      )
+      if (!cancelled) setVersionIcons(Object.fromEntries(entries))
     })()
     return () => {
       cancelled = true
     }
-  }, [current?.id, local])
+  }, [local])
 
   // Downloads in flight drive the floating button; finished jobs stay listed on
   // the task page but must not keep the button around.
@@ -313,6 +319,28 @@ export default function App(): React.JSX.Element {
       setBusy(null)
     }
   }, [accountView, current, username])
+
+  const selectVersion = useCallback((id: string) => {
+    setSelectedLocal(id)
+    localStorage.setItem(LS_VERSION, id)
+  }, [])
+
+  const confirmDeleteVersion = useCallback(async () => {
+    if (!confirmDelete) return
+    setDeleting(true)
+    setError(null)
+    try {
+      await cmc.deleteVersion(confirmDelete.id)
+      const removedId = confirmDelete.id
+      setConfirmDelete(null)
+      if (selectedLocal === removedId) setSelectedLocal('')
+      await refreshLocal()
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setDeleting(false)
+    }
+  }, [confirmDelete, refreshLocal, selectedLocal])
 
   const onAddAccount = useCallback(async () => {
     try {
@@ -483,23 +511,20 @@ export default function App(): React.JSX.Element {
                     <div className="flex items-center gap-3">
                       <VersionIcon
                         type={current?.loader?.type ?? 'vanilla'}
-                        iconUrl={versionIconUrl ?? fallbackIconUrl(current?.loader?.type, builtinIcons)}
+                        iconUrl={
+                          (current ? versionIcons[current.id] : null) ??
+                          fallbackIconUrl(current?.loader?.type, builtinIcons)
+                        }
                         className="h-10 w-10 shrink-0"
                       />
-                      <select
-                        value={selectedLocal}
-                        onChange={(e) => {
-                          setSelectedLocal(e.target.value)
-                          localStorage.setItem(LS_VERSION, e.target.value)
-                        }}
-                        className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                      >
-                        {local.map((version) => (
-                          <option key={version.id} value={version.id}>
-                            {versionOptionLabel(version)}
-                          </option>
-                        ))}
-                      </select>
+                      <VersionPicker
+                        versions={local}
+                        current={current ?? undefined}
+                        icons={versionIcons}
+                        label={versionOptionLabel}
+                        onSelect={selectVersion}
+                        onDelete={setConfirmDelete}
+                      />
                     </div>
                     {current && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
@@ -1081,6 +1106,24 @@ export default function App(): React.JSX.Element {
             {activeTaskPercent === null ? `${runningTasks} 个任务` : `${activeTaskPercent.toFixed(1)}%`}
           </span>
         </button>
+      )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`删除版本「${confirmDelete.name || confirmDelete.id}」？`}
+          message="这个版本目录会被整个删除，里面的存档、模组、资源包与配置都会一起消失，无法恢复。"
+          detail={`版本 ID：${confirmDelete.id}\n目录：versions\\${confirmDelete.id}\n加载器：${
+            confirmDelete.loader
+              ? `${LOADER_LABEL[confirmDelete.loader.type] ?? confirmDelete.loader.type}${
+                  confirmDelete.loader.version ? ` ${confirmDelete.loader.version}` : ''
+                } · Minecraft ${confirmDelete.mcVersion}`
+              : `原版 · Minecraft ${confirmDelete.mcVersion}`
+          }`}
+          confirmText="删除版本"
+          busy={deleting}
+          onConfirm={() => void confirmDeleteVersion()}
+          onCancel={() => setConfirmDelete(null)}
+        />
       )}
     </div>
   )

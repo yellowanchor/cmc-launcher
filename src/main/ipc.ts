@@ -17,6 +17,7 @@ import {
   type VersionSettingPatch
 } from '@shared/types'
 import { getPaths, instanceGameDir } from './paths'
+import { exists } from './util/fsx'
 import { loadSettings, saveSettings } from './store/settings'
 import {
   addOfflineAccount,
@@ -391,6 +392,20 @@ export function registerIpc(): void {
     if (!mod) return fail('INVALID_ARG', `无法切换 ${file}（文件不存在或重名）`)
     const detail = await readVersionDetail(id)
     return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
+  })
+
+  // Delete a whole version folder (saves / mods / config included). The renderer
+  // asks for a red confirmation first; this handler only refuses unsafe ids and a
+  // version that is currently running.
+  ipcMain.handle(CH.versionDelete, async (_e, id: string) => {
+    if (typeof id !== 'string' || id.trim() === '') return fail('INVALID_ARG', '版本名不能为空')
+    if (/[\\/]/.test(id) || id === '.' || id === '..') return fail('INVALID_ARG', '版本名包含非法字符')
+    if (running?.instanceId === id) return fail('INVALID_ARG', '这个版本正在运行，先结束游戏再删除')
+    const dir = join(getPaths().versionsDir, id)
+    if (!exists(dir)) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    await rm(dir, { recursive: true, force: true })
+    log('install', `deleted version ${id} (${dir})`)
+    return ok(true)
   })
 
   // Per-version icon: copy the picked image into `versions/<id>/CMC/icon.<ext>`

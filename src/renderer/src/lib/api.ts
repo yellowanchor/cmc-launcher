@@ -66,6 +66,7 @@ interface Bridge {
     pickIcon: (id: string) => Promise<unknown>
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
+    delete: (id: string) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
@@ -140,6 +141,9 @@ export const toggleMod = (id: string, file: string, enabled: boolean): Promise<V
 /** Opens the file picker, copies the image into the version folder, returns the new detail. */
 export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
   unwrap<VersionDetailView>(bridge.versions.pickIcon(id))
+
+/** Deletes the whole version folder (saves, mods, config) — ask for confirmation first. */
+export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
 
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>

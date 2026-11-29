@@ -95,3 +95,28 @@ export function IconCube({ className }: IconProps): React.JSX.Element {
     className
   )
 }
+
+/** Trash can, used for the per-version delete button. */
+export function IconTrash({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V5h6v2" />
+      <path d="M6.5 7l.8 12.1a1.5 1.5 0 001.5 1.4h6.4a1.5 1.5 0 001.5-1.4L17.5 7" />
+      <path d="M10 11v6M14 11v6" />
+    </>,
+    className
+  )
+}
+
+/** Warning triangle, used by destructive confirmations. */
+export function IconWarning({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M12 4.5L3 19.5h18z" />
+      <path d="M12 10v4.5" />
+      <path d="M12 17.2v.1" />
+    </>,
+    className
+  )
+}
