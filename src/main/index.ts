@@ -45,7 +45,8 @@ function createWindow(): void {
     minWidth: 940,
     minHeight: 620,
     show: false,
-    backgroundColor: '#0b0f14',
+    // Fully transparent canvas: the painted panel inside #root carries the colour.
+    backgroundColor: '#00000000',
     title: 'CMC 启动器',
     // The default menu (File / Edit / View / Window) shows up whenever Alt is
     // pressed; a launcher never needs it, so drop it entirely.
@@ -60,6 +61,10 @@ function createWindow(): void {
     // stayed visible once a second instance took focus). Without the style
     // there is no border at all, and no native edge resizing either.
     thickFrame: false,
+    // The window itself is a transparent canvas with a fixed margin: the renderer
+    // paints the rounded panel and its drop shadow inside that margin, which is
+    // the only way to get a real shadow without a system frame.
+    transparent: true,
     // Always open at the same size; the user resizes by dragging the edges,
     // which ResizeHandles.tsx implements in the renderer.
     //

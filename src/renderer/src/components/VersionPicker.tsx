@@ -59,7 +59,7 @@ export function VersionPicker({ versions, current, label, onSelect, onDelete }: 
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-ink-600 bg-ink-900 p-1 shadow-xl shadow-black/40">
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-ink-600 bg-ink-900 p-1 float-shadow">
           {versions.map((version) => {
             const active = version.id === current?.id
             return (

@@ -637,7 +637,7 @@ export default function App(): React.JSX.Element {
   }, [])
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="app-frame relative flex h-full flex-col">
       {/* Drag the window edges to resize: there is no native frame to do it. */}
       <ResizeHandles />
       {wallpaper && (
@@ -1964,7 +1964,7 @@ export default function App(): React.JSX.Element {
       {/* Warnings / errors: a toast at the bottom centre that fades away by
           itself, instead of pushing the layout around with an inline banner. */}
       {error && (
-        <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[80vw] -translate-x-1/2 rounded-xl border border-rose-500/50 bg-rose-950/95 px-4 py-2.5 text-center text-xs leading-relaxed text-rose-200 shadow-lg shadow-black/60">
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[80vw] -translate-x-1/2 rounded-xl border border-rose-500/50 bg-rose-950/95 px-4 py-2.5 text-center text-xs leading-relaxed text-rose-200 float-shadow">
           {error}
         </div>
       )}

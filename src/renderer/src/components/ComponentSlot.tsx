@@ -10,7 +10,7 @@ import { IconCube } from './Icons'
 export function ComponentSlot({ onOpenLog }: { onOpenLog?: () => void }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4">
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-600/80 bg-ink-850/40 px-6 py-8 text-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ink-600/80 bg-ink-850/40 px-6 py-8 text-center shadow-[inset_0_1px_4px_rgba(0,0,0,0.45)]">
         <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-ink-700 bg-ink-900 text-slate-500">
           <IconCube className="h-5 w-5" />
         </span>
