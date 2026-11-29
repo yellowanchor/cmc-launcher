@@ -641,7 +641,11 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
     ...(descriptor.loader ? { loader: descriptor.loader } : {}),
     isolation: true
   })
-  const gameDir = request.destDir?.trim() || instanceGameDir({ id: versionId, isolation: true })
+  // Index packs (Modrinth / CurseForge / MultiMC / HMCL) are per-version bundles:
+  // their overrides must live next to the version, never in the shared game root,
+  // or two packs would overwrite each other's mods and configs. The destination
+  // picker only applies to fat packs (a whole .minecraft shipped as-is).
+  const gameDir = instanceGameDir({ id: versionId, isolation: true })
   await ensureDir(gameDir)
 
   const downloadTasks: DownloadTaskWithLabel[] = []
