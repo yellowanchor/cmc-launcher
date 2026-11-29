@@ -22,8 +22,11 @@ export interface Library {
   natives?: Record<string, string>
   rules?: Rule[]
   extract?: { exclude?: string[] }
-  /** Legacy maven base used by very old version JSONs. */
+  /** Legacy maven base used by very old version JSONs (also Fabric / Quilt). */
   url?: string
+  /** Legacy inline metadata: Fabric & Quilt put the hash next to the name. */
+  sha1?: string
+  size?: number
 }
 
 export type ResolvedLibrary =
@@ -54,10 +57,20 @@ export function mavenPath(m: MavenName): string {
   return `${groupPath}/${m.artifact}/${m.version}/${file}`
 }
 
-/** Library cache key used for de-duplication when merging inherited versions. */
+/**
+ * Library cache key used for de-duplication when merging inherited versions.
+ *
+ * The classifier **must** be part of the key: modern version JSONs ship the
+ * platform native as a separate entry with the same group/artifact as the jar
+ * (e.g. `org.lwjgl:lwjgl:3.3.3` and `org.lwjgl:lwjgl:3.3.3:natives-windows`).
+ * Keying by `group:artifact` alone made the merge drop every native, which is
+ * why older builds needed a pre-extracted natives folder to boot at all.
+ */
 export function libraryKey(name: string): string {
   const m = parseMavenName(name)
-  return m ? `${m.group}:${m.artifact}` : name
+  if (!m) return name
+  const classifier = m.classifier ? `:${m.classifier}` : ''
+  return `${m.group}:${m.artifact}${classifier}:${m.ext}`
 }
 
 /**
@@ -91,8 +104,9 @@ function legacyDownload(lib: Library, baseUrl: string): LibraryDownload | null {
   if (!m) return null
   return {
     path: mavenPath(m),
-    sha1: '',
-    size: 0,
+    // Fabric / Quilt ship the hash inline; keeping it lets repeat installs skip.
+    sha1: lib.sha1 ?? '',
+    size: lib.size ?? 0,
     url: `${baseUrl.replace(/\/+$/, '')}/${mavenPath(m)}`
   }
 }

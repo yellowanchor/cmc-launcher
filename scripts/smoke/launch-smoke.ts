@@ -98,17 +98,40 @@ async function main(): Promise<void> {
   const report: Record<string, unknown> = { version: VERSION, username: USERNAME }
 
   try {
-    const install = await installVanilla(VERSION, {
-      onProgress: (p) => {
-        if (p.done === p.total || p.done % 50 === 0) {
-          console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)
+    // `CMC_SMOKE_LOADER=fabric:0.19.3` installs a loader on top of VERSION and
+    // launches the merged version instead — the P2-b end-to-end check.
+    const loaderSpec = process.env['CMC_SMOKE_LOADER'] ?? ''
+    const [loaderType, loaderVersion] = loaderSpec.split(':')
+    let targetVersion = VERSION
+    let install: unknown
+    if (loaderType && loaderVersion) {
+      const { installLoader } = await import('../../src/main/core/install')
+      install = await installLoader({
+        mcVersion: VERSION,
+        type: loaderType as 'fabric' | 'quilt',
+        version: loaderVersion,
+        onProgress: (p) => {
+          if (p.done === p.total || p.done % 50 === 0) {
+            console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)
+          }
         }
-      }
-    })
+      })
+      targetVersion = (install as { versionId: string }).versionId
+      console.log(`REPORT-INSTALL-LOADER ${loaderSpec} -> ${targetVersion}`)
+    } else {
+      install = await installVanilla(VERSION, {
+        onProgress: (p) => {
+          if (p.done === p.total || p.done % 50 === 0) {
+            console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)
+          }
+        }
+      })
+    }
     report.install = install
+    report.version = targetVersion
     console.log(`REPORT-INSTALL ${JSON.stringify(install)}`)
 
-    const json = await resolveVersion(VERSION, 'official-first')
+    const json = await resolveVersion(targetVersion, 'official-first')
     const requiredMajor = json.javaVersion?.majorVersion ?? 8
     report.requiredJavaMajor = requiredMajor
 
@@ -122,7 +145,7 @@ async function main(): Promise<void> {
     // Mirror the real launcher: a fresh game folder inside .minecraft, so the
     // smoke run never overwrites the player's own worlds.
     const gameDir = join(paths.minecraftDir, 'smoke-game')
-    await ensureNativesExtracted(VERSION, json)
+    await ensureNativesExtracted(targetVersion, json)
     // `CMC_SMOKE_WINDOW=default|fullscreen|launcher|custom:1024x600|maximized`
     // exercises the window-size pipeline without opening the launcher UI.
     const rawWindow = process.env['CMC_SMOKE_WINDOW'] ?? 'default'
@@ -148,7 +171,7 @@ async function main(): Promise<void> {
     console.log(`GC-MODE ${gcMode} -> ${gcPresetArgs.join(' ') || '(none)'}`)
     const plan = buildLaunchPlan({
       instanceId: 'smoke',
-      versionId: VERSION,
+      versionId: targetVersion,
       json,
       account: offlineAccount(USERNAME),
       gameDir,

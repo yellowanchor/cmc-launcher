@@ -31,7 +31,7 @@ import { fetchManifest } from './core/version'
 import { ensureJava, scanJava } from './core/java'
 import { buildLaunchPlan, spawnGame, type LaunchAccount, type RunningGame } from './core/launch'
 import { resolveVersion } from './core/version'
-import { ensureNativesExtracted, installVanilla } from './core/install'
+import { ensureNativesExtracted, installLoader, installVanilla } from './core/install'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
@@ -376,6 +376,37 @@ export function registerIpc(): void {
         bytesDone: 0,
         bytesTotal: 0,
         current: versionId,
+        message: String(error)
+      })
+      return fail('INTERNAL', String(error))
+    }
+  })
+
+  ipcMain.handle(CH.installLoader, async (_e, input: { mcVersion: string; type: LoaderType; version: string }) => {
+    try {
+      launchController?.abort()
+      launchController = new AbortController()
+      const result = await installLoader({
+        ...input,
+        onProgress: emitProgress,
+        signal: launchController.signal
+      })
+      // Record loader info right away so the version list shows the badge
+      // before the first launch creates the instance metadata.
+      await ensureInstance({
+        versionId: result.versionId,
+        mcVersion: input.mcVersion,
+        loader: { type: input.type, version: input.version }
+      })
+      return ok(result)
+    } catch (error) {
+      emitProgress({
+        phase: 'error',
+        done: 0,
+        total: 0,
+        bytesDone: 0,
+        bytesTotal: 0,
+        current: `${input.mcVersion} + ${input.type}`,
         message: String(error)
       })
       return fail('INTERNAL', String(error))

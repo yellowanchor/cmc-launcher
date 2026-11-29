@@ -2,7 +2,7 @@
 
 一个对标 PCL 的 **Minecraft Java 版启动器**，核心差异化能力是**通过个人云盘（夸克 / 百度 / 迅雷 / WebDAV）同步每个整合包的设置与存档**。
 
-当前进度：**P0 脚手架 + P1 原版下载与启动已跑通**（1.21.4 / 26.3 可下载、校验、自动装 Java、离线账户进主菜单），**P2 起步**（加载器版本列表、版本即实例、账户与背景的本地存储、三页签 UI）。后续阶段的规划见文末路线图。
+当前进度：**P0 脚手架 + P1 原版下载与启动已跑通**（1.21.4 / 26.3 可下载、校验、自动装 Java、离线账户进主菜单），**P2 进行中**（Fabric / Quilt 一键安装已跑通；Forge / NeoForge 安装器、模组静默更新待接入）。PCL 的四项通用设置（进程优先级 / 窗口大小 / 启动器可见性 / 内存管理 GC）已对齐。后续阶段的规划见文末路线图。
 
 ---
 
@@ -82,6 +82,21 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 * **Java**：**清华 TUNA Adoptium 镜像优先**（`mirrors.tuna.tsinghua.edu.cn/Adoptium/{major}/jdk/x64/windows/`，解析目录页取最新 zip），官网 Adoptium API 仅作兜底（其二进制重定向到 GitHub，国内常不可达）。
 * **模组 / 资源包 / 光影 / 整合包**：固定 **Modrinth + CurseForge**（P3 实现）。
 * **加载器版本列表**：Fabric / Quilt 用各自 meta（`meta.fabricmc.net`、`meta.quiltmc.org`）；Forge / NeoForge 读 `maven-metadata.xml`（**BMCLAPI maven 镜像优先，官方 maven 兜底**）。注意 BMCLAPI 的旧接口 `/forge/minecraft/{mc}` 现在返回 500，已不再使用。
+
+## 加载器一键安装（P2-b：Fabric / Quilt）
+
+下载页选好「游戏版本 → 加载器 → 加载器版本」后点「下载 / 校验文件」，加载器版本会以一条独立版本记录落盘，之后和原版一样出现在启动页的版本下拉里。
+
+流程（`install.ts` 的 `installLoader()`）：
+
+1. `loaderVersionId()` 拼出 id，例如 `fabric-loader-0.19.3-1.21.4`（PCL / 官方启动器同名）。
+2. 先把父版本（如 `1.21.4`）的版本 JSON 下载并保存到本地——加载器 profile 里的 `inheritsFrom` 才能被解析。
+3. 拉加载器 profile（`meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json`，Quilt 用 `meta.quiltmc.org/v3/...`），写入 `versions/<id>/<id>.json`。
+4. 复用原版安装流水线跑一遍：库、客户端 jar（从父版本继承）、资源、原生库、`install.json` 标记（带 `mcVersion` 与 `loader` 字段，版本列表据此显示加载器徽标）。
+
+一个容易踩的坑（已修）：**库去重键必须包含 classifier**。1.21.4 起原生库是「与 jar 同 group:artifact、不同 classifier」的独立条目（`org.lwjgl:lwjgl:3.3.3` 与 `org.lwjgl:lwjgl:3.3.3:natives-windows`），早先按 `group:artifact` 去重会把 25 个原生库全丢掉——表现是启动即 `Failed to locate library: lwjgl.dll`。
+
+验证（`CMC_SMOKE_LOADER=fabric:0.19.3`）：Fabric 1.21.4 全流程安装 → 启动 → 进主菜单，命中 `Setting user / Backend library / OpenAL initialized / Sound engine started / Created:`；同时原版 1.21.4 回归通过。
 
 ## 已知环境坑（都在代码里做了规避）
 

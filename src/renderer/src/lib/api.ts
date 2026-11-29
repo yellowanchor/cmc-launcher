@@ -4,6 +4,7 @@ import type {
   ApiResult,
   Instance,
   JavaCandidate,
+  LoaderType,
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
@@ -63,6 +64,7 @@ interface Bridge {
   }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
   installVanilla: (versionId: string) => Promise<unknown>
+  installLoader: (input: unknown) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
   system: {
@@ -141,6 +143,13 @@ export const instances = {
 export const installVanilla = (versionId: string): Promise<InstallSummary> =>
   unwrap<InstallSummary>(bridge.installVanilla(versionId))
 
+/** One-click Fabric / Quilt install for mcVersion. */
+export const installLoader = (input: {
+  mcVersion: string
+  type: LoaderType
+  version: string
+}): Promise<InstallSummary> => unwrap<InstallSummary>(bridge.installLoader(input))
+
 export const launch = {
   start: (input: {
     instanceId?: string
@@ -186,6 +195,7 @@ export type {
   ApiResult,
   Instance,
   JavaCandidate,
+  LoaderType,
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,

@@ -68,8 +68,15 @@ describe('maven', () => {
     expect(mavenPath(natives)).toBe('org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-windows.jar')
   })
 
-  it('de-duplicates by group:artifact so child versions win', () => {
-    expect(libraryKey('net.lwjgl:lwjgl:3.3.3')).toBe('net.lwjgl:lwjgl')
-    expect(libraryKey('net.lwjgl:lwjgl:3.3.9:natives-windows')).toBe('net.lwjgl:lwjgl')
+  it('de-duplicates by group:artifact:classifier so child versions win', () => {
+    expect(libraryKey('net.lwjgl:lwjgl:3.3.3')).toBe('net.lwjgl:lwjgl:jar')
+    // Different classifiers must stay distinct, otherwise the merge would drop
+    // every platform native (the bug that broke the Fabric profile below).
+    expect(libraryKey('net.lwjgl:lwjgl:3.3.9:natives-windows')).toBe(
+      'net.lwjgl:lwjgl:natives-windows:jar'
+    )
+    expect(libraryKey('net.lwjgl:lwjgl:3.3.9:natives-windows')).not.toBe(
+      libraryKey('net.lwjgl:lwjgl:3.3.9')
+    )
   })
 })

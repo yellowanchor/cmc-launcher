@@ -316,6 +316,7 @@ export const CH = {
   openInstanceFolder: 'shell:openInstanceFolder',
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',
+  installLoader: 'install:loader',
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
   javaList: 'java:list',

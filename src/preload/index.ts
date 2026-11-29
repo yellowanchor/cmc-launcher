@@ -25,6 +25,7 @@ const api = {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)
   },
   installVanilla: (versionId: string) => ipcRenderer.invoke(CH.installVanilla, versionId),
+  installLoader: (input: unknown) => ipcRenderer.invoke(CH.installLoader, input),
   launch: {
     start: (input: unknown) => ipcRenderer.invoke(CH.launchStart, input),
     stop: () => ipcRenderer.invoke(CH.launchStop)

@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Progress, ProgressPhase } from '@shared/types'
+import type { LoaderType, Progress, ProgressPhase } from '@shared/types'
 import { getPaths } from '../paths'
 import { downloadMany, type DownloadTask } from '../net/download'
 import { SourceMode, vanillaCandidates } from '../net/urls'
@@ -9,6 +9,7 @@ import { resolveLibraries, type ResolvedLibrary } from './maven'
 import { resolveVersion, saveVersionJson, type VersionJson } from './version'
 import { downloadAssets, ensureAssetIndex } from './assets'
 import { extractNativeBinaries, extractNativeJar } from './natives'
+import { loaderProfile, loaderVersionId } from './loader'
 import { ensureDir, exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 import { log } from '../util/log'
 
@@ -274,7 +275,54 @@ export async function readMarker(id: string): Promise<InstalledMarker | null> {
   return readJson<InstalledMarker | null>(markerFile(id), null)
 }
 
-function libExcludes(lib: ResolvedLibrary): string[] | undefined {
+export interface LoaderInstallRequest {
+  /** Vanilla version the loader is attached to. */
+  mcVersion: string
+  type: LoaderType
+  /** Loader build, e.g. `0.19.3` for Fabric. */
+  version: string
+  mode?: SourceMode
+  onProgress?: (p: Progress) => void
+  signal?: AbortSignal
+}
+
+/**
+ * One-click Fabric / Quilt install.
+ *
+ * Their metadata service hands back an already merged version JSON that only
+ * *inherits* the vanilla one (`inheritsFrom`), so the launcher writes both files
+ * and then runs the normal vanilla pipeline against the combined document:
+ * client jar, shared libraries (Fabric's maven artifacts included), natives and
+ * assets. Forge / NeoForge ship an installer jar instead and need P2-c.
+ */
+export async function installLoader(request: LoaderInstallRequest): Promise<InstallResult> {
+  const { mcVersion, type, version } = request
+  if (type !== 'fabric' && type !== 'quilt') {
+    throw new Error(`${type} 需要运行官方 installer，P2-c 接入`)
+  }
+  const mode: SourceMode = request.mode ?? 'official-first'
+  const id = loaderVersionId(type, mcVersion, version)
+
+  // The loader JSON inherits from vanilla: persist the parent so `inheritsFrom`
+  // resolves locally instead of hitting the network on every launch.
+  emit(request.onProgress, 'version', 0, 2, `Minecraft ${mcVersion}`)
+  const parent = await resolveVersion(mcVersion, mode)
+  await saveVersionJson({ ...parent, id: mcVersion })
+  emit(request.onProgress, 'version', 1, 2, id)
+
+  const profile = await loaderProfile(type, mcVersion, version)
+  await ensureDir(versionDir(id))
+  await writeJson(join(versionDir(id), `${id}.json`), { ...profile, id })
+  log('install', `loader profile ${type}:${version} on ${mcVersion} -> ${id}`)
+
+  return installVanilla(id, {
+    mode,
+    onProgress: request.onProgress,
+    signal: request.signal,
+    mcVersion,
+    loader: { type, version }
+  })
+}function libExcludes(lib: ResolvedLibrary): string[] | undefined {
   return lib.kind === 'native' ? lib.excludes : undefined
 }
 

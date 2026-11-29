@@ -14,6 +14,7 @@ import type {
   AccountsView,
   JavaCandidate,
   LaunchStateView,
+  LoaderType,
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
@@ -187,22 +188,34 @@ export default function App(): React.JSX.Element {
   const onInstall = useCallback(async () => {
     if (!targetVersion) return
     setError(null)
-    if (loaderType !== 'vanilla') {
-      setError('加载器安装正在接入（P2-b / P2-c），当前请先装原版，再在下次更新里选加载器。')
+    if (loaderType !== 'vanilla' && !selectedLoader) {
+      setError('请先选择加载器版本。')
       return
     }
     setBusy('install')
     try {
-      await cmc.installVanilla(targetVersion)
+      if (loaderType === 'forge' || loaderType === 'neoforge') {
+        // P2-c: Forge / NeoForge ship an installer jar that has to be run.
+        setError(`${loaderType === 'forge' ? 'Forge' : 'NeoForge'} 安装器正在接入（P2-c），先用 Fabric / Quilt 或原版。`)
+        return
+      }
+      const summary =
+        loaderType === 'vanilla'
+          ? await cmc.installVanilla(targetVersion)
+          : await cmc.installLoader({
+              mcVersion: targetVersion,
+              type: loaderType as LoaderType,
+              version: selectedLoader
+            })
       await refreshLocal()
-      setSelectedLocal(targetVersion)
+      setSelectedLocal(summary.versionId)
       setTab('play')
     } catch (e) {
       setError(errText(e))
     } finally {
       setBusy(null)
     }
-  }, [loaderType, refreshLocal, targetVersion])
+  }, [loaderType, refreshLocal, selectedLoader, targetVersion])
 
   const onPlay = useCallback(async () => {
     if (!current) return
