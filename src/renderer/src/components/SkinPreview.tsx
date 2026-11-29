@@ -17,8 +17,8 @@ const FRONT: Part[] = [
   [20, 20, 8, 12, 40, 58], // torso
   [44, 20, 4, 12, 16, 58], // right arm (classic)
   [36, 52, 4, 12, 88, 58], // left arm (classic)
-  [4, 20, 4, 12, 34, 130], // right leg (gap keeps the two legs readable)
-  [20, 52, 4, 12, 70, 130] // left leg
+  [4, 20, 4, 12, 40, 130], // right leg
+  [20, 52, 4, 12, 64, 130] // left leg
 ]
 
 /** Slim arms are one pixel narrower and sit one pixel closer to the body. */
@@ -27,8 +27,8 @@ const SLIM_FRONT: Part[] = [
   [20, 20, 8, 12, 40, 58],
   [44, 20, 3, 12, 22, 58],
   [36, 52, 3, 12, 88, 58],
-  [4, 20, 4, 12, 34, 130],
-  [20, 52, 4, 12, 70, 130]
+  [4, 20, 4, 12, 40, 130],
+  [20, 52, 4, 12, 64, 130]
 ]
 
 const BACK: Part[] = [
@@ -36,8 +36,8 @@ const BACK: Part[] = [
   [32, 20, 8, 12, 40, 58], // torso
   [52, 20, 4, 12, 16, 58], // right arm
   [44, 52, 4, 12, 88, 58], // left arm
-  [12, 20, 4, 12, 34, 130], // right leg
-  [28, 52, 4, 12, 70, 130] // left leg
+  [12, 20, 4, 12, 40, 130], // right leg
+  [28, 52, 4, 12, 64, 130] // left leg
 ]
 
 const SLIM_BACK: Part[] = [
@@ -45,8 +45,8 @@ const SLIM_BACK: Part[] = [
   [32, 20, 8, 12, 40, 58],
   [52, 20, 3, 12, 22, 58],
   [44, 52, 3, 12, 88, 58],
-  [12, 20, 4, 12, 34, 130],
-  [28, 52, 4, 12, 70, 130]
+  [12, 20, 4, 12, 40, 130],
+  [28, 52, 4, 12, 64, 130]
 ]
 
 /** Hat / jacket layers mirror the matching body part. */
@@ -92,6 +92,9 @@ export default function SkinPreview({
       for (const [sx, sy, sw, sh, dx, dy] of parts) {
         context.drawImage(image, sx, sy, sw, sh, dx, dy, sw * SCALE, sh * SCALE)
       }
+      // Legs touch (like in game); a soft seam keeps them from reading as a skirt.
+      context.fillStyle = 'rgba(0,0,0,0.28)'
+      context.fillRect(63, 130, 2, 12 * SCALE)
       // Outer head layer: transparent for plain skins, but hoods and hats live here.
       const [hatX, hatY] = HATS[back ? 'back' : 'front']
       context.drawImage(image, hatX, hatY, 8, 8, 40, 10, 8 * SCALE, 8 * SCALE)
