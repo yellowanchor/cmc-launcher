@@ -75,12 +75,12 @@ const SETTINGS_TABS = [
   { id: 'misc', label: '其他', icon: IconMore }
 ] as const
 
-const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
+const COMMUNITY_CATEGORIES: Array<{ id: ContentKind; label: string }> = [
   { id: 'mod', label: 'Mod' },
   { id: 'modpack', label: '整合包' },
   { id: 'datapack', label: '数据包' },
   { id: 'resourcepack', label: '资源包' },
-  { id: 'shaderpack', label: '光影包' }
+  { id: 'shader', label: '光影包' }
 ]
 
 const LOADER_LABEL: Record<string, string> = LOADER_LABELS
@@ -122,7 +122,10 @@ export default function App(): React.JSX.Element {
   /** Download page: left column is one button, the right area shows the form. */
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
-  const [downloadCategory, setDownloadCategory] = useState('vanilla')
+  /** `vanilla` is the installer page; everything else renders the resource browser. */
+  const [downloadCategory, setDownloadCategory] = useState<'vanilla' | ContentKind>('vanilla')
+  /** Only the version-settings shortcuts prefill MC version / loader filters. */
+  const [resourcePrefill, setResourcePrefill] = useState(false)
   const [settingsSection, setSettingsSection] = useState<'start' | 'look' | 'download' | 'network' | 'misc'>('start')
   /** A pack archive dropped onto the window, handed to the import dialog. */
   const [pendingPack, setPendingPack] = useState<string | ModpackInfo | null>(null)
@@ -487,7 +490,8 @@ export default function App(): React.JSX.Element {
   const openResource = useCallback((kind: ContentKind) => {
     setVersionView(null)
     setTab('download')
-    setDownloadCategory(kind === 'shader' ? 'shaderpack' : kind)
+    setDownloadCategory(kind)
+    setResourcePrefill(true)
     setDownloadOpen(true)
     setDownloadView('form')
   }, [])
@@ -1095,6 +1099,7 @@ export default function App(): React.JSX.Element {
               <button
                 onClick={() => {
                   setDownloadCategory('vanilla')
+                  setResourcePrefill(false)
                   setDownloadOpen(true)
                   setDownloadView('form')
                 }}
@@ -1117,6 +1122,7 @@ export default function App(): React.JSX.Element {
                   key={category.id}
                   onClick={() => {
                     setDownloadCategory(category.id)
+                    setResourcePrefill(false)
                     setDownloadOpen(true)
                     setDownloadView('form')
                   }}
@@ -1851,7 +1857,8 @@ export default function App(): React.JSX.Element {
                     {downloadCategory !== 'vanilla' ? (
                       <div className="flex min-h-0 flex-1 flex-col p-4">
                         <ResourceBrowser
-                          kind={downloadCategory as ContentKind}
+                          kind={downloadCategory}
+                          prefill={resourcePrefill}
                           target={current ?? null}
                           onError={setError}
                           pendingPack={pendingPack}

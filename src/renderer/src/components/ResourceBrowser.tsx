@@ -176,6 +176,8 @@ function tagLabel(tag: string): string {
 interface ResourceBrowserProps {
   kind: ContentKind
   target: LocalVersionInfo | null
+  /** Prefill the MC version / loader filters from `target` (version-settings entry). */
+  prefill?: boolean
   onError: (message: string) => void
   /** Path of a pack archive dropped on the window, inspected on arrival. */
   pendingPack?: string | ModpackInfo | null
@@ -187,6 +189,7 @@ interface ResourceBrowserProps {
 export default function ResourceBrowser({
   kind,
   target,
+  prefill = false,
   onError,
   pendingPack,
   onPendingPackHandled,
@@ -235,8 +238,9 @@ export default function ResourceBrowser({
   // Defaults come from the version the user came from (version settings →
   // “下载 Mod”): the matching MC version and loader are preselected, and
   // “重置条件” returns to exactly these instead of to an empty search.
-  const defaultMc = target?.mcVersion ?? ''
-  const defaultLoader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
+  const defaultMc = prefill ? target?.mcVersion ?? '' : ''
+  const defaultLoader =
+    prefill && target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
   const loader = loaderDraft
 
   // Fill the version dropdown from the game's own manifest (same list as the
@@ -297,7 +301,7 @@ export default function ResourceBrowser({
     void runSearch(nameDraft, category, sort, defaultMc)
     // Intentionally only re-run for kind/target: the search button drives the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, target?.id, target?.mcVersion])
+  }, [kind, target?.id, target?.mcVersion, prefill])
 
   const reset = () => {
     setNameDraft('')
@@ -413,7 +417,7 @@ export default function ResourceBrowser({
     }
   }
 
-  const categories = CATEGORY_OPTIONS[kind]
+  const categories = CATEGORY_OPTIONS[kind] ?? []
 
   /** Pick a pack archive; inspection decides whether it can be imported. */
   async function onPickPack(folder = false): Promise<void> {
