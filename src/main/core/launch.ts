@@ -10,6 +10,7 @@ import { clientJarFor, libraryPath, versionNativesDir } from './install'
 import { getPaths } from '../paths'
 import { log } from '../util/log'
 import { applyProcessPriority } from '../util/processPriority'
+import { windowArgs, type GameWindowSize } from './windowSize'
 
 export interface LaunchAccount {
   name: string
@@ -44,6 +45,8 @@ export interface LaunchRequest {
   jvmArgs: string[]
   ctx: RuleContext
   extraGameArgs?: string[]
+  /** Resolved game window (see core/windowSize.ts); omitted → launcher defaults. */
+  windowSize?: GameWindowSize
   /** Windows priority class applied right after spawn; omitted → untouched. */
   processPriority?: ProcessPriority
 }
@@ -158,7 +161,11 @@ export function buildLaunchPlan(request: LaunchRequest): LaunchPlan {
     launcher_version: '0.1.0',
     classpath,
     classpath_separator: process.platform === 'win32' ? ';' : ':',
-    library_directory: paths.librariesDir
+    library_directory: paths.librariesDir,
+    // Some version JSONs carry ${resolution_width}/${resolution_height}; PCL
+    // fills them with the resolved window size (ModLaunch.vb:1537-1538).
+    resolution_width: String(request.windowSize?.width ?? 854),
+    resolution_height: String(request.windowSize?.height ?? 480)
   }
 
   const fromJson = collectArgs(request.json.arguments?.jvm, ctx).map((arg) => substitute(arg, values))
@@ -180,7 +187,8 @@ export function buildLaunchPlan(request: LaunchRequest): LaunchPlan {
     : collectArgs(request.json.arguments?.game, ctx).map((arg) => substitute(arg, values))
 
   const mainClass = request.json.mainClass ?? 'net.minecraft.client.main.Main'
-  const args = [...jvm, mainClass, ...rawGame, ...(request.extraGameArgs ?? [])]
+  const sizeArgs = request.windowSize ? windowArgs(request.windowSize) : []
+  const args = [...jvm, mainClass, ...rawGame, ...sizeArgs, ...(request.extraGameArgs ?? [])]
 
   return {
     javaPath: request.javaPath,

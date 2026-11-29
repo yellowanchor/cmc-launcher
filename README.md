@@ -153,7 +153,7 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 * **启动**：只列*本地*游戏版本（扫描 `<启动器目录>/.minecraft/versions`，PCL 风格），下拉选中即启动；「版本设置」按钮进入该版本独立的设置页；「账户」卡片管理离线账户（正版 / 皮肤站登录在 P5 接入，数据结构已按三种类型预留），右上角 `+` 添加账户。
 * **版本设置**（针对当前选中的版本）：概览（改版本名 / 描述、打开版本文件夹）、设置（单版本内存、Java 运行时、附加 JVM 参数、版本隔离）、Mod 管理（列出 `mods/` 并可用勾选启用/停用，本质是 `.jar` ↔ `.jar.disabled` 改名）、快捷方式（版本 / 存档 / Mod / 日志文件夹）。改动写回 `versions/<id>/CMC/instance.json`。
 * **下载**：游戏本体（原版 / 加载器组合，含「将安装：」摘要）、资源中心（P3）、整合包导入（P3）。
-* **设置**：进程优先级、内存分配（自动 / 自定义 + 启动前内存优化）、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
+* **设置**：进程优先级、窗口大小、内存分配（自动 / 自定义 + 启动前内存优化）、Java 运行时列表、启动器背景（图片存 `CMC/background/`）、目录（`.minecraft` / 启动器目录 / 日志）。
 * **更多**：常用目录入口、重新扫描 Java、功能进度（P0–P5）与关于信息。
 
 ## 进程优先级（对齐 PCL）
@@ -167,6 +167,20 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 | 低 | `BelowNormal` | 优先保证其他程序，适合挂机 |
 
 启动器在游戏进程创建**之后**用一条 PowerShell：`$p.PriorityClass = '<class>'` 设置，并开启 `PriorityBoostEnabled`（窗口获得焦点时仍会提升）。设置完会**回读**一次 `PriorityClass` 做校验——因为 PowerShell 对「访问被拒绝」这类错误仍返回退出码 0，只看退出码会把失败当成功。任何失败都只写日志、绝不影响启动（`src/main/util/processPriority.ts`）。
+
+## 窗口大小（对齐 PCL）
+
+设置页「窗口大小」五档，取值与 PCL `LaunchArgumentWindowType`（`PageSetupLaunch.xaml:77-89`）一致，解析规则移植自 `ModLaunch.vb:1517-1538`：
+
+| 选项 | 传给游戏的参数 | 说明 |
+| --- | --- | --- |
+| 全屏 | `--fullscreen` | 只传全屏开关，不传宽高 |
+| 默认（PCL 默认） | `--width 854 --height 480` | 原版启动器的默认尺寸 |
+| 与启动器尺寸一致 | `--width <窗口内容区宽> --height <窗口内容区高>` | 用 `BrowserWindow.getContentSize()`，已排除标题栏；拿不到窗口（CLI 冒烟）时回退 854×480 |
+| 自定义尺寸 | `--width <宽> --height <高>` | 100–99999 夹取取整（PCL 的 `Math.Max(100, …)`）；个别老版本如 Forge 1.12.2 可能忽略高度 |
+| 最大化 | `--width <主屏工作区宽> --height <主屏工作区高>` | 用 `screen.getPrimaryDisplay().workAreaSize`（不含任务栏） |
+
+另外版本 JSON 里的 `${resolution_width}` / `${resolution_height}` 占位符也会被替换成解析后的尺寸（与 PCL 的 `Yield("${resolution_width}", …)` 相同）。启动日志会打印一行 `window size = 1280 × 720 (custom)` 便于排查。
 
 ## 内存分配（对齐 PCL）
 

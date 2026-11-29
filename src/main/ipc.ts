@@ -1,4 +1,4 @@
-import { ipcMain, shell, app, dialog } from 'electron'
+import { ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
@@ -45,10 +45,33 @@ import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from './core/m
 import { optimizeSystemMemory } from './util/memoryOptimize'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
+import { describeWindowSize, resolveWindowSize } from './core/windowSize'
 
 let mainWindow: Electron.BrowserWindow | null = null
 let running: { game: RunningGame; instanceId: string } | null = null
 let launchController: AbortController | null = null
+
+/**
+ * Client area of the launcher window, used by the "与启动器尺寸一致" window mode.
+ * Returns `null` outside Electron (CLI smoke runs) so the caller falls back to
+ * the vanilla 854×480 default.
+ */
+function launcherContentSize(): { width: number; height: number } | null {
+  const win = mainWindow
+  if (!win || win.isDestroyed()) return null
+  const [width, height] = win.getContentSize()
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
+/** Primary screen work area (excludes the taskbar), used by "最大化". */
+function primaryWorkArea(): { width: number; height: number } | null {
+  try {
+    const { width, height } = screen.getPrimaryDisplay().workAreaSize
+    return width > 0 && height > 0 ? { width, height } : null
+  } catch {
+    return null
+  }
+}
 
 export function setMainWindow(win: Electron.BrowserWindow): void {
   mainWindow = win
@@ -145,6 +168,16 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const globalMemoryMB = await globalMemoryMBFor(modable, gameDir)
   const memoryMB = input.memoryMB ?? instance?.memoryMB ?? globalMemoryMB
 
+  // Window size: PCL's five modes, resolved against the live launcher window and
+  // the primary screen (see core/windowSize.ts).
+  const windowSize = resolveWindowSize({
+    mode: settings.windowMode,
+    width: settings.windowWidth,
+    height: settings.windowHeight,
+    launcherSize: launcherContentSize() ?? undefined,
+    workArea: primaryWorkArea() ?? undefined
+  })
+
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',
     versionId,
@@ -156,9 +189,10 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     memoryMB,
     jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
     ctx: currentContext(),
-    extraGameArgs: ['--width', '1280', '--height', '720'],
+    windowSize,
     processPriority: settings.processPriority
   })
+  log('launch', `window size = ${describeWindowSize(windowSize)} (${windowSize.mode})`)
 
   const game = spawnGame(plan, {
     onLog: (stream, text) => log(stream === 'system' ? 'stdout' : stream, text),

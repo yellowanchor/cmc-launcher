@@ -12,6 +12,7 @@
  *   CMC_SMOKE_RUN_MS  how long to keep the game alive (default 150000)
  *   CMC_SMOKE_REPORT  report path (default .cache/smoke/report.json)
  *   CMC_SMOKE_PRIORITY  high | normal | low — Windows priority class for the game
+ *   CMC_SMOKE_WINDOW    default | fullscreen | launcher | maximized | custom:1024x600
  */
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
   const { ensureNativesExtracted } = await import('../../src/main/core/install')
   const { currentContext } = await import('../../src/main/core/rules')
   const { offlineAccount } = await import('../../src/main/auth/offline')
+  const { resolveWindowSize } = await import('../../src/main/core/windowSize')
 
   if (process.env['CMC_SMOKE_MODE'] === 'java') {
     const paths = getPaths()
@@ -99,6 +101,18 @@ async function main(): Promise<void> {
     // smoke run never overwrites the player's own worlds.
     const gameDir = join(paths.minecraftDir, 'smoke-game')
     await ensureNativesExtracted(VERSION, json)
+    // `CMC_SMOKE_WINDOW=default|fullscreen|launcher|custom:1024x600|maximized`
+    // exercises the window-size pipeline without opening the launcher UI.
+    const rawWindow = process.env['CMC_SMOKE_WINDOW'] ?? 'default'
+    const [windowModeRaw, windowDims] = rawWindow.split(':')
+    const [dimsW, dimsH] = (windowDims ?? '').split('x').map((v) => Number(v))
+    const windowSize = resolveWindowSize({
+      mode: windowModeRaw as 'default',
+      width: Number.isFinite(dimsW) ? dimsW : 854,
+      height: Number.isFinite(dimsH) ? dimsH : 480,
+      launcherSize: { width: 1180, height: 712 },
+      workArea: { width: 1920, height: 1032 }
+    })
     const plan = buildLaunchPlan({
       instanceId: 'smoke',
       versionId: VERSION,
@@ -110,7 +124,7 @@ async function main(): Promise<void> {
       memoryMB: 2048,
       jvmArgs: [],
       ctx: currentContext(),
-      extraGameArgs: ['--width', '1280', '--height', '720'],
+      windowSize,
       // `CMC_SMOKE_PRIORITY=high|normal|low` lets the smoke run prove that the
       // priority helper really reaches the live game process.
       processPriority: (process.env['CMC_SMOKE_PRIORITY'] as ProcessPriority | undefined) ?? undefined

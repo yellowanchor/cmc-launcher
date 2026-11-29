@@ -4,6 +4,12 @@ import type { ProcessPriority, Settings } from '@shared/types'
 import { getPaths } from '../paths'
 import { readJson, writeJson } from '../util/fsx'
 import { clampMemoryMB } from '../core/memory'
+import {
+  DEFAULT_WINDOW_HEIGHT,
+  DEFAULT_WINDOW_WIDTH,
+  clampWindowSize,
+  normalizeWindowMode
+} from '../core/windowSize'
 
 const DEFAULT_JVM_ARGS = [
   '-XX:+UseG1GC',
@@ -57,6 +63,10 @@ export function defaultSettings(): Settings {
     memoryOptimize: false,
     // PCL's own default is 中 (Normal); see Settings.vb"LaunchArgumentPriority".
     processPriority: 'normal',
+    // PCL's default window size is "默认" = 854×480.
+    windowMode: 'default',
+    windowWidth: DEFAULT_WINDOW_WIDTH,
+    windowHeight: DEFAULT_WINDOW_HEIGHT,
     javaPath: null,
     jvmArgs: [...DEFAULT_JVM_ARGS],
     download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
@@ -81,6 +91,9 @@ export async function loadSettings(): Promise<Settings> {
     memoryMB: clampMemoryMB(typeof stored.memoryMB === 'number' ? stored.memoryMB : base.memoryMB),
     memoryOptimize: stored.memoryOptimize === true,
     processPriority: normalizePriority(stored.processPriority),
+    windowMode: normalizeWindowMode(stored.windowMode),
+    windowWidth: clampWindowSize(stored.windowWidth, base.windowWidth),
+    windowHeight: clampWindowSize(stored.windowHeight, base.windowHeight),
     jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
     backgroundImage:
       typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
@@ -98,6 +111,9 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     memoryMB: clampMemoryMB(next.memoryMB),
     memoryOptimize: next.memoryOptimize === true,
     processPriority: normalizePriority(next.processPriority),
+    windowMode: normalizeWindowMode(next.windowMode),
+    windowWidth: clampWindowSize(next.windowWidth, DEFAULT_WINDOW_WIDTH),
+    windowHeight: clampWindowSize(next.windowHeight, DEFAULT_WINDOW_HEIGHT),
     jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
   }
   await writeJson(getPaths().settingsFile, merged)

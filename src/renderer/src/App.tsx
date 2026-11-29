@@ -664,6 +664,49 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">窗口大小</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={settings?.windowMode ?? 'default'}
+                    onChange={(e) =>
+                      void patchSettings({ windowMode: e.target.value as Settings['windowMode'] })
+                    }
+                    className="min-w-56 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                  >
+                    <option value="fullscreen">全屏</option>
+                    <option value="default">默认（854 × 480）</option>
+                    <option value="launcher">与启动器尺寸一致</option>
+                    <option value="custom">自定义尺寸</option>
+                    <option value="maximized">最大化</option>
+                  </select>
+                  {settings?.windowMode === 'custom' && (
+                    <>
+                      <input
+                        type="number"
+                        min={100}
+                        max={99999}
+                        value={settings.windowWidth}
+                        onChange={(e) => void patchSettings({ windowWidth: Number(e.target.value) })}
+                        className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-2 text-center text-sm text-slate-100 outline-none focus:border-accent-dim"
+                      />
+                      <span className="text-slate-500">×</span>
+                      <input
+                        type="number"
+                        min={100}
+                        max={99999}
+                        value={settings.windowHeight}
+                        onChange={(e) => void patchSettings({ windowHeight: Number(e.target.value) })}
+                        className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-2 text-center text-sm text-slate-100 outline-none focus:border-accent-dim"
+                      />
+                    </>
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  全屏会传 <code>--fullscreen</code>；「与启动器尺寸一致」取启动器窗口内容区大小（已排除标题栏）；「最大化」用主显示器工作区大小。个别老版本（如 Forge 1.12.2）可能忽略自定义高度。
+                </p>
+              </div>
+
               <MemoryCard
                 settings={settings}
                 versionId={current?.id}

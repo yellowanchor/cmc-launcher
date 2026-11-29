@@ -37,6 +37,14 @@ export interface JavaCandidate {
 
 export type ProcessPriority = 'high' | 'normal' | 'low'
 
+/**
+ * Window size handed to the game (PCL's `LaunchArgumentWindowType`):
+ * `fullscreen` → `--fullscreen`, `default` → 854×480, `launcher` → same client
+ * area as the launcher window, `custom` → width/height, `maximized` → the
+ * primary screen's work area.
+ */
+export type WindowSizeMode = 'fullscreen' | 'default' | 'launcher' | 'custom' | 'maximized'
+
 export interface Settings {
   /**
    * `auto` sizes the heap from free physical memory (and the version's mod
@@ -53,6 +61,12 @@ export interface Settings {
    * mapping PCL uses); `normal` is PCL's own default.
    */
   processPriority: ProcessPriority
+  /** How big the game window should be (see {@link WindowSizeMode}). */
+  windowMode: WindowSizeMode
+  /** Custom window width in pixels; only used when `windowMode === 'custom'`. */
+  windowWidth: number
+  /** Custom window height in pixels; only used when `windowMode === 'custom'`. */
+  windowHeight: number
   javaPath: string | null
   jvmArgs: string[]
   download: {
