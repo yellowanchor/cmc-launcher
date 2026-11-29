@@ -52,6 +52,7 @@ export default function AccountDialog({
   const [busy, setBusy] = useState<SkinChoice | 'apply' | 'rename' | 'custom' | null>(null)
   const [name, setName] = useState(accountName)
   const [status, setStatus] = useState<string | null>(null)
+  const [back, setBack] = useState(false)
 
   const reloadSkin = useCallback(async () => {
     if (!accountId) {
@@ -154,7 +155,7 @@ export default function AccountDialog({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="w-[420px] max-w-full rounded-xl border border-ink-700 bg-ink-900 p-4 shadow-float">
+      <div className="w-[500px] max-w-full rounded-xl border border-ink-700 bg-ink-900 p-4 shadow-float">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-200">
             {mode === 'skin' ? '皮肤与披风' : mode === 'rename' ? '修改信息' : '切换账户'}
@@ -167,12 +168,28 @@ export default function AccountDialog({
         {mode === 'skin' && (
           <div className="space-y-3">
             <div className="flex items-start gap-3">
-              <div className="flex h-[184px] w-[116px] shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
-                {skin?.dataUrl ? (
-                  <SkinPreview dataUrl={skin.dataUrl} slim={skin.preset === 'alex'} className="h-[176px] w-[108px]" />
-                ) : (
-                  <span className="px-2 text-center text-[11px] text-slate-600">还没有皮肤</span>
-                )}
+              <div className="flex shrink-0 flex-col items-center gap-1.5">
+                <div className="flex h-[248px] w-[172px] items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
+                  {skin?.dataUrl ? (
+                    <SkinPreview
+                      key={back ? 'back' : 'front'}
+                      dataUrl={skin.dataUrl}
+                      slim={skin.preset === 'alex'}
+                      back={back}
+                      className="skin-flip h-[240px] w-[163px]"
+                    />
+                  ) : (
+                    <span className="px-2 text-center text-[11px] text-slate-600">还没有皮肤</span>
+                  )}
+                </div>
+                <button
+                  className="w-full rounded-lg border border-ink-600 px-2 py-1 text-[11px] text-slate-400 transition hover:border-accent-dim hover:text-accent disabled:opacity-40"
+                  disabled={!skin?.dataUrl}
+                  onClick={() => setBack((value) => !value)}
+                  title="正面 / 背面切换"
+                >
+                  {back ? '看正面' : '旋转看背面'}
+                </button>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-slate-100">{accountName}</div>

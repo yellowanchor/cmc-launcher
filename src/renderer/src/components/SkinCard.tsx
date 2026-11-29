@@ -31,6 +31,7 @@ export default function SkinCard({
   const [preset, setPreset] = useState<'steve' | 'alex' | null>(null)
   const [busy, setBusy] = useState(false)
   const [applied, setApplied] = useState<string | null>(null)
+  const [back, setBack] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -127,12 +128,28 @@ export default function SkinCard({
       </div>
 
       <div className="flex items-start gap-4">
-        <div className="flex h-[184px] w-[120px] shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
-          {dataUrl ? (
-            <SkinPreview dataUrl={dataUrl} slim={preset === 'alex'} className="h-[176px] w-[108px]" />
-          ) : (
-            <span className="px-2 text-center text-[11px] text-slate-600">还没有选皮肤</span>
-          )}
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
+          <div className="flex h-[232px] w-[160px] items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
+            {dataUrl ? (
+              <SkinPreview
+                key={back ? 'back' : 'front'}
+                dataUrl={dataUrl}
+                slim={preset === 'alex'}
+                back={back}
+                className="skin-flip h-[224px] w-[152px]"
+              />
+            ) : (
+              <span className="px-2 text-center text-[11px] text-slate-600">还没有选皮肤</span>
+            )}
+          </div>
+          <button
+            className="w-full rounded-lg border border-ink-600 px-2 py-1 text-[11px] text-slate-400 transition hover:border-accent-dim hover:text-accent disabled:opacity-40"
+            disabled={!dataUrl}
+            onClick={() => setBack((value) => !value)}
+            title="正面 / 背面切换"
+          >
+            {back ? '看正面' : '旋转看背面'}
+          </button>
         </div>
 
         <div className="min-w-0 flex-1">

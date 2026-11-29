@@ -535,3 +535,24 @@ html[data-anim='off'] .zombie-leg-front {
 .settings-body[data-active='misc'] > :not([data-sec='misc']) {
   display: none;
 }
+
+/* Skin paper-doll flip: a cheap half-turn reveal when switching front/back. */
+@keyframes skin-flip {
+  from {
+    transform: rotateY(-78deg);
+    opacity: 0.35;
+  }
+  to {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+.skin-flip {
+  transform-origin: 50% 45%;
+  animation: skin-flip var(--dur-2, 180ms) var(--ease-out, ease-out) both;
+}
+
+[data-anim='off'] .skin-flip {
+  animation: none;
+}
