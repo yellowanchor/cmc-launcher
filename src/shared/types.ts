@@ -548,6 +548,8 @@ export const CH = {
   openInstanceFolder: 'shell:openInstanceFolder',
   openUrl: 'shell:openUrl',
   clientLog: 'log:client',
+  /** Save the log panel contents to a file the user picks. */
+  logExport: 'log:export',
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',
   installLoader: 'install:loader',

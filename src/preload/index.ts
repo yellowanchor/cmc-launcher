@@ -99,6 +99,7 @@ const api = {
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),
   clientLog: (text: string, stream?: string) => ipcRenderer.invoke(CH.clientLog, { text, stream }),
+  exportLog: (text: string, name?: string) => ipcRenderer.invoke(CH.logExport, { text, name }),
   modpack: {
     pick: () => ipcRenderer.invoke(CH.modpackPick),
     pickFolder: () => ipcRenderer.invoke(CH.modpackPickFolder),

@@ -247,12 +247,19 @@ async function runInstallerProcess(options: RunOnceOptions): Promise<number | nu
   const outFd = openSync(options.logPath, 'w')
   const errFd = openSync(errPath, 'w')
 
+  // The installer unpacks its processors into `java.io.tmpdir`, which is `%TEMP%`
+  // by default. Electron's restricted token cannot create directories there
+  // (`AccessDeniedException: …\Temp\forge_installer…`), so point TMP/TEMP at a
+  // folder we own instead.
+  const scratch = join(getPaths().dataDir, 'tmp', 'proc')
+  await ensureDir(scratch)
+
   const child = spawn(
     options.javaPath,
     ['-jar', options.jar, '--installClient', options.gameDir, ...options.args],
     {
       cwd: options.gameDir,
-      env: { ...process.env },
+      env: { ...process.env, TEMP: scratch, TMP: scratch, TMPDIR: scratch },
       // Sandboxed Electron cannot use pipe stdio (spawn EPERM); files work.
       stdio: ['ignore', outFd, errFd],
       windowsHide: true

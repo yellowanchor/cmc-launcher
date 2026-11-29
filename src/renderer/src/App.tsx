@@ -108,6 +108,12 @@ export default function App(): React.JSX.Element {
   const [aiReports, setAiReports] = useState<AiReportMeta[]>([])
   const logRef = useRef<HTMLDivElement>(null)
 
+  /** Plain-text mirror of the log panel, for 复制 / 导出. */
+  const logText = useCallback(
+    (): string => logs.map((line) => `${(line.time ?? '').slice(11, 19)} ${line.text}`.trim()).join('\n'),
+    [logs]
+  )
+
   // Home screen: only what is installed locally (PCL-style), no remote list.
   const [local, setLocal] = useState<LocalVersionInfo[]>([])
   const [selectedLocal, setSelectedLocal] = useState(() => localStorage.getItem(LS_VERSION) ?? '')
@@ -1397,9 +1403,36 @@ export default function App(): React.JSX.Element {
             <>
               <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2">
                 <h2 className="text-sm font-semibold text-slate-200">运行日志</h2>
-                <button className="text-[11px] text-slate-500 hover:text-slate-300" onClick={() => setLogs([])}>
-                  清空
-                </button>
+                <div className="flex items-center gap-3 text-[11px]">
+                  <button
+                    className="text-slate-500 hover:text-slate-300"
+                    onClick={() => {
+                      const text = logText()
+                      if (!text) return
+                      void navigator.clipboard.writeText(text).then(
+                        () => cmc.clientLog(`已复制 ${logs.length} 行日志到剪贴板`),
+                        () => setError('复制失败，浏览器拒绝了剪贴板访问。')
+                      )
+                    }}
+                  >
+                    复制
+                  </button>
+                  <button
+                    className="text-slate-500 hover:text-slate-300"
+                    onClick={() => {
+                      const text = logText()
+                      if (!text) return
+                      void cmc.exportLog(text, `cmc-log-${new Date().toISOString().slice(0, 10)}.txt`).catch((error: unknown) =>
+                        setError(errText(error))
+                      )
+                    }}
+                  >
+                    导出
+                  </button>
+                  <button className="text-slate-500 hover:text-slate-300" onClick={() => setLogs([])}>
+                    清空
+                  </button>
+                </div>
               </div>
               {aiEnabled && aiEvent && (aiEvent.phase === 'context-ready' || aiRunning) ? (
                 <div className="flex flex-wrap items-center gap-2 border-b border-amber-900/60 bg-amber-950/30 px-4 py-2 text-[11.5px] text-amber-200">
@@ -1455,7 +1488,25 @@ export default function App(): React.JSX.Element {
                   ) : null}
                 </div>
               ) : null}
-              <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-2 font-mono text-[11.5px] leading-relaxed">
+              <div
+                ref={logRef}
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  // Ctrl+A inside the panel should select the log only, not the
+                  // whole page chrome around it.
+                  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+                    event.preventDefault()
+                    const element = logRef.current
+                    if (!element) return
+                    const range = document.createRange()
+                    range.selectNodeContents(element)
+                    const selection = window.getSelection()
+                    selection?.removeAllRanges()
+                    selection?.addRange(range)
+                  }
+                }}
+                className="flex-1 overflow-y-auto px-4 py-2 font-mono text-[11.5px] leading-relaxed focus:outline-none"
+              >
                 {logs.length === 0 && <p className="text-slate-600">等待操作…</p>}
                 {logs.map((line, i) => (
                   <div

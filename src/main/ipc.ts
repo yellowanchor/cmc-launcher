@@ -1,5 +1,5 @@
 import { ipcMain, shell, app, dialog, screen } from 'electron'
-import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
   CH,
@@ -733,6 +733,22 @@ export function registerIpc(): void {
     if (!text) return ok(false)
     log(input?.stream === 'stderr' ? 'stderr' : 'system', text)
     return ok(true)
+  })
+
+  ipcMain.handle(CH.logExport, async (_e, input: { text: string; name?: string }) => {
+    const text = String(input?.text ?? '')
+    if (!text.trim()) return fail('INVALID_ARG', '日志还是空的，没有可导出的内容。')
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
+    const suggested = String(input?.name ?? `cmc-log-${stamp}.txt`).replace(/[\\/:*?"<>|]/g, '_')
+    const pick = await dialog.showSaveDialog({
+      title: '导出运行日志',
+      defaultPath: join(getPaths().logsDir, suggested),
+      filters: [{ name: '文本文件', extensions: ['txt', 'log'] }]
+    })
+    if (pick.canceled || !pick.filePath) return ok(false)
+    await writeFile(pick.filePath, text, 'utf8')
+    log('system', `日志已导出到 ${pick.filePath}`)
+    return ok(pick.filePath)
   })
 
   ipcMain.handle(CH.loaderList, async (_e, type: LoaderType, mcVersion: string) => {

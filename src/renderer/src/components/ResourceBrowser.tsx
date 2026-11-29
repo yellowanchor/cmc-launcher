@@ -453,13 +453,18 @@ export default function ResourceBrowser({
 
   async function onImportPack(): Promise<void> {
     if (!packInfo) return
+    // Import runs as a background task (progress lives in the task panel), so the
+    // dialog closes right away instead of sitting there until everything is done.
+    const request = {
+      path: packInfo.path,
+      ...(packName.trim() ? { name: packName.trim() } : {}),
+      ...(packDest.trim() ? { destDir: packDest.trim() } : {})
+    }
+    setPackInfo(null)
+    setPackResult(null)
     setPackBusy(true)
     try {
-      const summary = await installModpack({
-        path: packInfo.path,
-        ...(packName.trim() ? { name: packName.trim() } : {}),
-        ...(packDest.trim() ? { destDir: packDest.trim() } : {})
-      })
+      const summary = await installModpack(request)
       setPackResult(summary)
       onImported?.(summary.versionId)
     } catch (error) {

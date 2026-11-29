@@ -151,6 +151,7 @@ interface Bridge {
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   openUrl: (url: string) => Promise<unknown>
   clientLog: (text: string, stream?: string) => Promise<unknown>
+  exportLog: (text: string, name?: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
     log: (cb: (line: LogLine) => void) => () => void
@@ -371,6 +372,10 @@ export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge
 export const clientLog = (text: string, stream?: string): void => {
   void bridge.clientLog(text, stream).catch(() => undefined)
 }
+
+/** Save the log panel contents through a native save dialog; resolves to the path. */
+export const exportLog = (text: string, name?: string): Promise<string | false> =>
+  unwrap<string | false>(bridge.exportLog(text, name))
 
 /** Path of a dropped File. Electron 32+ removed `File.path`, so ask the preload. */
 export const getPathForFile = (file: File): string => {
