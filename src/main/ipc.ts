@@ -391,6 +391,44 @@ export function registerIpc(): void {
     return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
   })
 
+  // Per-version icon: copy the picked image into `versions/<id>/CMC/icon.<ext>`
+  // so the version stays self-contained (moving the launcher folder keeps it).
+  ipcMain.handle(CH.versionPickIcon, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const result = await dialog.showOpenDialog({
+      title: '选择版本图标',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+    })
+    const source = result.filePaths[0]
+    if (result.canceled || !source) return ok(detail)
+
+    const dir = join(detail.versionDir, 'CMC')
+    await mkdir(dir, { recursive: true })
+    // Drop any previous icon first so `icon.png` and `icon.jpg` never coexist.
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (name.startsWith('icon.')) await rm(join(dir, name), { force: true })
+    }
+    const target = join(dir, `icon${extname(source).toLowerCase() || '.png'}`)
+    await copyFile(source, target)
+    const updated = await updateVersionSettings(id, { icon: target })
+    return updated ? ok(updated) : fail('INTERNAL', `无法保存 ${id} 的图标`)
+  })
+
+  ipcMain.handle(CH.versionIcon, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail?.icon) return ok<string | null>(null)
+    try {
+      const bytes = await readFile(detail.icon)
+      const ext = extname(detail.icon).slice(1).toLowerCase() || 'png'
+      const mime = ext === 'jpg' ? 'jpeg' : ext
+      return ok<string | null>(`data:image/${mime};base64,${bytes.toString('base64')}`)
+    } catch {
+      return ok<string | null>(null)
+    }
+  })
+
   // Per-version shortcuts (version folder / mods / saves / logs).
   ipcMain.handle(CH.openInstanceFolder, async (_e, id: string, kind: string) => {
     const detail = await readVersionDetail(id)

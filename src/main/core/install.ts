@@ -9,7 +9,8 @@ import { resolveLibraries, type ResolvedLibrary } from './maven'
 import { resolveVersion, saveVersionJson, type VersionJson } from './version'
 import { downloadAssets, ensureAssetIndex } from './assets'
 import { extractNativeBinaries, extractNativeJar } from './natives'
-import { loaderProfile, loaderVersionId } from './loader'
+import { loaderProfile } from './loader'
+import { defaultVersionName } from '@shared/loaders'
 import { ensureDir, exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 import { log } from '../util/log'
 
@@ -337,8 +338,12 @@ export async function installLoader(request: LoaderInstallRequest): Promise<Inst
     throw new Error(`${type} 需要运行官方 installer，P2-c 接入`)
   }
   const mode: SourceMode = request.mode ?? 'official-first'
-  const custom = request.name ? sanitizeVersionName(request.name) : ''
-  const id = custom ? uniqueVersionId(custom) : loaderVersionId(type, mcVersion, version)
+  // Empty name falls back to the PCL-style default (`26.3-Fabric 0.20.1`), which
+  // also keeps two loaders on one Minecraft version from overwriting each other.
+  const base = request.name
+    ? sanitizeVersionName(request.name)
+    : sanitizeVersionName(defaultVersionName(mcVersion, type, version))
+  const id = uniqueVersionId(base)
 
   // The loader JSON inherits from vanilla: persist the parent so `inheritsFrom`
   // resolves locally instead of hitting the network on every launch.

@@ -19,6 +19,8 @@ export interface LocalVersion {
   /** Client jar present on disk. */
   hasJar: boolean
   installedAt: string | null
+  /** Custom icon path from `<versions>/<id>/CMC/instance.json`, else `null`. */
+  icon: string | null
 }
 
 /** Detect the loader from an install marker, falling back to the id pattern. */
@@ -93,7 +95,10 @@ export async function listLocalVersions(): Promise<LocalVersion[]> {
     )
     // A version folder is also an instance, so its saved name wins (PCL shows
     // the pack name here too, e.g. "落幕曲 Minecraft 1.20.1").
-    const meta = await readJson<{ name?: string } | null>(join(dir, id, 'CMC', 'instance.json'), null)
+    const meta = await readJson<{ name?: string; icon?: string | null } | null>(
+      join(dir, id, 'CMC', 'instance.json'),
+      null
+    )
     versions.push({
       id,
       name: meta?.name?.trim() || id,
@@ -103,7 +108,8 @@ export async function listLocalVersions(): Promise<LocalVersion[]> {
       mcVersion: baseMcVersion(id, marker),
       loader: detectLoader(id, marker),
       hasJar: exists(join(dir, id, `${id}.jar`)),
-      installedAt: marker?.installedAt ?? null
+      installedAt: marker?.installedAt ?? null,
+      icon: meta?.icon ?? null
     })
   }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as cmc from '../lib/api'
 import type { JavaCandidate, VersionDetailView } from '../lib/api'
 import { IconBack, IconCube } from './Icons'
+import { VersionIcon } from './LoaderIcons'
 
 const LOADER_LABEL: Record<string, string> = {
   vanilla: '原版',
@@ -52,6 +53,7 @@ export default function VersionSettings({
   const [jvmDraft, setJvmDraft] = useState('')
   const [memoryDraft, setMemoryDraft] = useState(4096)
   const [windowDraft, setWindowDraft] = useState({ width: 854, height: 480 })
+  const [iconUrl, setIconUrl] = useState<string | null>(null)
 
   const apply = useCallback((next: VersionDetailView) => {
     setDetail(next)
@@ -97,8 +99,43 @@ export default function VersionSettings({
     [apply, onChanged, onError, versionId]
   )
 
-  const saveName = useCallback(async () => {
-    setEditingName(false)
+  // Custom icon as a data URL; re-read whenever the saved path changes.
+  useEffect(() => {
+    let cancelled = false
+    void cmc
+      .versionIcon(versionId)
+      .then((url) => {
+        if (!cancelled) setIconUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setIconUrl(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [versionId, detail?.icon])
+
+  const pickIcon = useCallback(async () => {
+    setBusy(true)
+    try {
+      const next = await cmc.pickVersionIcon(versionId)
+      apply(next)
+      setIconUrl(await cmc.versionIcon(versionId))
+      onError(null)
+      onChanged()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }, [apply, onChanged, onError, versionId])
+
+  const resetIcon = useCallback(async () => {
+    await save({ icon: null })
+    setIconUrl(null)
+  }, [save])
+
+  const saveName = useCallback(async () => {    setEditingName(false)
     const name = nameDraft.trim()
     if (!name || !detail || name === detail.name) {
       if (detail) setNameDraft(detail.name)
@@ -187,8 +224,12 @@ export default function VersionSettings({
           {/* 概览 */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850 text-accent">
-                <IconCube className="h-7 w-7" />
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-ink-700 bg-ink-850 text-accent">
+                <VersionIcon
+                  type={detail.loader.type}
+                  iconUrl={iconUrl}
+                  className="h-full w-full"
+                />
               </div>
               <div className="min-w-0 flex-1">
                 {editingName ? (
@@ -234,6 +275,8 @@ export default function VersionSettings({
             <div className="mt-3 flex flex-wrap gap-2">
               <GhostButton onClick={() => setEditingName(true)}>修改版本名</GhostButton>
               <GhostButton onClick={() => setEditingDescription(true)}>修改版本描述</GhostButton>
+              <GhostButton onClick={() => void pickIcon()}>选择版本图标</GhostButton>
+              {detail.icon && <GhostButton onClick={() => void resetIcon()}>恢复默认图标</GhostButton>}
               <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
                 打开版本文件夹
               </GhostButton>

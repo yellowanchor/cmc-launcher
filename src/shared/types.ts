@@ -28,6 +28,11 @@ export interface Instance {
    * window setting"; the version-level choice always wins over the global one.
    */
   window?: WindowPreference | null
+  /**
+   * Custom version icon: absolute path to a copied image inside
+   * `versions/<id>/CMC/`. Missing or `null` falls back to the built-in loader icon.
+   */
+  icon?: string | null
 }
 
 /** One saved game-window choice (global setting and per-version override share it). */
@@ -214,6 +219,8 @@ export interface LocalVersionInfo {
   loader: { type: string; version: string | null } | null
   hasJar: boolean
   installedAt: string | null
+  /** Custom icon path saved in `versions/<id>/CMC/instance.json`, else `null`. */
+  icon: string | null
 }
 
 export interface LoaderVersionInfo {
@@ -257,6 +264,8 @@ export interface VersionDetailView {
   windowFollowsGlobal: boolean
   /** The global window setting, shown in the "跟随全局" label. */
   globalWindow: WindowPreference
+  /** Absolute path of a custom icon, or `null` when the built-in loader icon is used. */
+  icon: string | null
   versionDir: string
   gameDir: string
   mods: ModFileInfo[]
@@ -273,6 +282,8 @@ export interface VersionSettingPatch {
   isolation?: boolean
   /** `null` clears the override and follows the global window setting. */
   window?: WindowPreference | null
+  /** `null` removes the custom icon and falls back to the built-in loader icon. */
+  icon?: string | null
 }
 
 /** System memory picture behind the "内存分配" card. */
@@ -341,6 +352,8 @@ export const CH = {
   versionDetail: 'version:detail',
   versionUpdate: 'version:update',
   versionToggleMod: 'version:toggleMod',
+  versionPickIcon: 'version:pickIcon',
+  versionIcon: 'version:icon',
   openInstanceFolder: 'shell:openInstanceFolder',
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',

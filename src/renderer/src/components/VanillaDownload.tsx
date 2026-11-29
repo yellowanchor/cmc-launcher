@@ -1,4 +1,5 @@
-import type { LoaderVersionInfo, VersionSummary } from '@shared/types'
+import type { LoaderType, LoaderVersionInfo, VersionSummary } from '@shared/types'
+import { defaultVersionName } from '@shared/loaders'
 import { useMemo } from 'react'
 import { IconCube } from './Icons'
 
@@ -93,6 +94,11 @@ export function VanillaDownload({
     [versions]
   )
   const picked = useMemo(() => versions.find((v) => v.id === target), [target, versions])
+
+  // PCL-style default name shown before the user types anything (`26.3-Fabric 0.20.1`).
+  const resolvedName = versionName.trim()
+    ? versionName.trim()
+    : defaultVersionName(target, loaderType as LoaderType, selectedLoader)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -229,9 +235,7 @@ export function VanillaDownload({
             版本名称（可选）
             <input
               className="mt-1 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-              placeholder={
-                loaderType === 'vanilla' ? `例如：原版 ${target}` : `例如：${target} - ${loaderLabels[loaderType]}`
-              }
+              placeholder={`留空则用 ${resolvedName}`}
               value={versionName}
               maxLength={64}
               onChange={(e) => onVersionName(e.target.value)}
@@ -245,7 +249,7 @@ export function VanillaDownload({
                 ? `Minecraft ${target}`
                 : `${loaderLabels[loaderType] ?? loaderType} ${target} ${selectedLoader || '…'}`}
             </span>
-            {versionName.trim() && <span className="ml-2 text-accent">→ 版本名「{versionName.trim()}」</span>}
+            {versionName.trim() && <span className="ml-2 text-accent">→ 版本名「{resolvedName}」</span>}
           </div>
 
           <div className="mt-4 flex items-center gap-3">

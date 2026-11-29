@@ -100,7 +100,7 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 
 ## 自定义版本名（对齐 PCL）
 
-下载页的「版本名称（可选）」留空时用默认名（原版＝MC 版本号，加载器＝`fabric-loader-0.19.3-1.21.4` 这类）。填了就变成文件夹名与启动页显示名，例如填「落幕曲」→ `versions/落幕曲/`：
+下载页的「版本名称（可选）」留空时用默认名：**原版＝MC 版本号**（如 `1.20.1`），**加载器＝`<MC版本>-<加载器> <加载器版本>`**（如 `26.3-Fabric 0.20.1`、`1.20.1-Forge 47.4.29`），由 `src/shared/loaders.ts` 的 `defaultVersionName()` 生成 —— 与 PCL 的整合包命名习惯一致，启动页一眼就能看出这个版本是什么组合。填了就覆盖默认名，例如填「落幕曲」→ `versions/落幕曲/`：
 
 - `install.ts` 的 `sanitizeVersionName()` 把 `<>:"/\|?*` 和控制字符换成 `_`，去掉尾部点与空格，再截到 64 字。
 - `uniqueVersionId()` 冲突时自动加后缀（`落幕曲 (2)`、`落幕曲 (3)`），不会覆盖已有整合包。
@@ -114,7 +114,13 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 - 没有记录时取「`installed` 中 `installedAt` 最新」的那条；
 - 安装完成后自动选中并记住刚装的那条。
 
-验证：`game-stdout.log` 里若有 `Loading Minecraft 26.3 with Fabric Loader 0.20.1`，就说明确实加载了 Fabric（无 mod 时游戏画面与纯原版一致，只能靠这行日志区分）。
+验证：`game-stdout.log` 里若有 `Loading Minecraft 26.3 with Fabric Loader 0.20.1`，就说明确实加载了 Fabric（无 mod 时游戏画面与纯原版一致，只能靠这行日志区分）。启动器也会在运行日志里打一行 `已加载 Fabric 0.20.1（Minecraft 26.3）`。
+
+## 版本图标（内置 + 自定义）
+
+`src/renderer/src/components/LoaderIcons.tsx` 内置了 6 个手绘 64×64 SVG 图标：**原版（草方块）/ Fabric（编织针脚）/ Quilt（拼布）/ Forge（蓝铁砧）/ NeoForge（橙铁砧 + 火花）/ OptiFine（放大镜 + 叶片）**，全内联、无图片文件、随容器缩放。启动页版本下拉左侧、版本设置页概览卡都会显示它。
+
+想换成自己的图：**版本设置 → 概览 →「选择版本图标」**（`version:pickIcon`）。图片会被复制进 `versions/<id>/CMC/icon.<ext>`，路径写进 `versions/<id>/CMC/instance.json` 的 `icon` 字段——所以整个版本目录自包含，挪机器/云同步都跟着走。渲染层通过 `version:icon` 拿到 `data:` URL（dev 页面是 http，读不了 `file://`）。「恢复默认图标」把 `icon` 置回 `null`。
 
 ## 已知环境坑（都在代码里做了规避）
 

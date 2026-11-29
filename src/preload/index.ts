@@ -19,7 +19,9 @@ const api = {
     detail: (id: string) => ipcRenderer.invoke(CH.versionDetail, id),
     update: (id: string, patch: unknown) => ipcRenderer.invoke(CH.versionUpdate, id, patch),
     toggleMod: (id: string, file: string, enabled: boolean) =>
-      ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled)
+      ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled),
+    pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
+    icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id)
   },
   loaders: {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)

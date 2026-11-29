@@ -120,6 +120,7 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
     window: windowOverride ?? globalWindow,
     windowFollowsGlobal: windowOverride === null,
     globalWindow,
+    icon: meta?.icon && exists(meta.icon) ? meta.icon : null,
     versionDir: versionDirOf(id),
     gameDir,
     mods
@@ -193,6 +194,8 @@ export async function updateVersionSettings(
   if (typeof patch.isolation === 'boolean') update['isolation'] = patch.isolation
   if (patch.window === null) update['window'] = null
   else if (patch.window) update['window'] = normalizeWindowPreference(patch.window)
+  if (patch.icon === null) update['icon'] = null
+  else if (typeof patch.icon === 'string' && patch.icon.trim()) update['icon'] = patch.icon.trim()
 
   if (Object.keys(update).length > 0) await updateInstance(id, update)
   return readVersionDetail(id)

@@ -5,6 +5,7 @@ import { MemoryCard } from './components/MemoryCard'
 import { IconCube, IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
 import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
+import { VersionIcon } from './components/LoaderIcons'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -12,6 +13,7 @@ import {
   describeGcEngine,
   pickGcEngine
 } from '@shared/gc'
+import { LOADER_LABELS } from '@shared/loaders'
 import type {
   AccountsView,
   JavaCandidate,
@@ -40,13 +42,7 @@ const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'shaderpack', label: '光影包' }
 ]
 
-const LOADER_LABEL: Record<string, string> = {
-  vanilla: '原版',
-  fabric: 'Fabric',
-  quilt: 'Quilt',
-  forge: 'Forge',
-  neoforge: 'NeoForge'
-}
+const LOADER_LABEL: Record<string, string> = LOADER_LABELS
 
 const ACCOUNT_LABEL: Record<string, string> = {
   offline: '离线',
@@ -213,6 +209,29 @@ export default function App(): React.JSX.Element {
   }, [loaderType, targetVersion])
 
   const current = useMemo(() => local.find((v) => v.id === selectedLocal) ?? null, [local, selectedLocal])
+  const [versionIconUrl, setVersionIconUrl] = useState<string | null>(null)
+
+  // Custom icon of the selected version, as a data URL (the renderer is a web
+  // page and cannot read `file://` paths). Re-fetched whenever the list changes
+  // so a freshly picked icon shows up immediately.
+  useEffect(() => {
+    let cancelled = false
+    if (!current?.id) {
+      setVersionIconUrl(null)
+      return
+    }
+    void (async () => {
+      try {
+        const url = await cmc.versionIcon(current.id)
+        if (!cancelled) setVersionIconUrl(url)
+      } catch {
+        if (!cancelled) setVersionIconUrl(null)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [current?.id, local])
 
   // Downloads in flight drive the floating button; finished jobs stay listed on
   // the task page but must not keep the button around.
@@ -449,20 +468,27 @@ export default function App(): React.JSX.Element {
                   </p>
                 ) : (
                   <>
-                    <select
-                      value={selectedLocal}
-                      onChange={(e) => {
-                  setSelectedLocal(e.target.value)
-                  localStorage.setItem(LS_VERSION, e.target.value)
-                }}
-                      className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    >
-                      {local.map((version) => (
-                        <option key={version.id} value={version.id}>
-                          {versionOptionLabel(version)}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-3">
+                      <VersionIcon
+                        type={current?.loader?.type ?? 'vanilla'}
+                        iconUrl={versionIconUrl}
+                        className="h-10 w-10 shrink-0"
+                      />
+                      <select
+                        value={selectedLocal}
+                        onChange={(e) => {
+                          setSelectedLocal(e.target.value)
+                          localStorage.setItem(LS_VERSION, e.target.value)
+                        }}
+                        className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                      >
+                        {local.map((version) => (
+                          <option key={version.id} value={version.id}>
+                            {versionOptionLabel(version)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     {current && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>

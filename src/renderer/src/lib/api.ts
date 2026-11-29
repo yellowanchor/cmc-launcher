@@ -62,6 +62,8 @@ interface Bridge {
     detail: (id: string) => Promise<unknown>
     update: (id: string, patch: VersionSettingPatch) => Promise<unknown>
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
+    pickIcon: (id: string) => Promise<unknown>
+    icon: (id: string) => Promise<unknown>
   }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
   installVanilla: (input: unknown) => Promise<unknown>
@@ -131,6 +133,14 @@ export const updateVersion = (id: string, patch: VersionSettingPatch): Promise<V
 
 export const toggleMod = (id: string, file: string, enabled: boolean): Promise<VersionDetailView> =>
   unwrap<VersionDetailView>(bridge.versions.toggleMod(id, file, enabled))
+
+/** Opens the file picker, copies the image into the version folder, returns the new detail. */
+export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.pickIcon(id))
+
+/** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
+export const versionIcon = (id: string): Promise<string | null> =>
+  unwrap<string | null>(bridge.versions.icon(id))
 
 export const loaderVersions = (type: string, mcVersion: string): Promise<LoaderVersionInfo[]> =>
   unwrap<LoaderVersionInfo[]>(bridge.loaders.list(type, mcVersion))
