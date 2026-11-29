@@ -15,6 +15,7 @@
     "smoke:build": "vite build --config scripts/smoke/vite.smoke.config.ts",
     "smoke": "npm run smoke:build && node .cache/smoke/launch-smoke.js",
     "smoke:ui": "node scripts/smoke/ui-shot.mjs",
+    "smoke:ai": "vite build --config scripts/smoke/vite.ai-smoke.config.ts && node .cache/ai-smoke/ai-smoke.js",
     "icons": "node scripts/fetch-icons.mjs"
   },
   "dependencies": {

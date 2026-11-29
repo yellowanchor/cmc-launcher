@@ -173,15 +173,32 @@ src/main/
 │   ├── memory.ts       内存分配（PCL 四阶段自动 / 夹取 / 分段条数据）
 │   └── launch.ts       参数拼装与进程管理
 ├── net/{urls,download}.ts   多源候选、断点续传、并发与校验
-├── store/{settings,accounts,instances,versionDetail}.ts
+├── store/{settings,accounts,instances,versionDetail,tasks,icons}.ts
+├── ai/                  AI 崩溃分析（可选，默认关闭）
+│   ├── config.ts        配置与密钥（DPAPI 加密）、Agent 预设落盘
+│   ├── context.ts       退出分类 + 崩溃上下文采集 + 脱敏 + 体积裁剪
+│   ├── reports.ts       报告落盘 / 列表 / 读取 / 删除 / 裁剪
+│   ├── provider.ts      三种提供方的公共接口与 SSE 解析
+│   ├── providers/       http（OpenAI 兼容）/ anthropic / agent
+│   ├── bridge.ts        onExit → 分类 → 落盘 → 自动分析（含 2 分钟冷却）
+│   └── index.ts         配置视图、测试连接、分析编排
 ├── auth/offline.ts
-└── util/{fsx,log,proc,memoryOptimize}.ts
+└── util/{fsx,log,proc,memoryOptimize,processPriority,visibility}.ts
 src/renderer/            React UI（启动 / 下载 / 设置 / 更多 四页签 + 版本设置页 + 日志面板）
-├── components/Icons.tsx          内联 SVG 图标（启动/下载/设置/更多/返回/方块）
+├── components/Icons.tsx          内联 SVG 图标（启动/下载/设置/更多/返回/方块/垃圾桶/警告）
 ├── components/MemoryCard.tsx     内存分配卡（自动/自定义 + 已用/分配/空闲分段条）
+├── components/VersionPicker.tsx  版本下拉（图标 + 每行删除按钮）
+├── components/ConfirmDialog.tsx  红色确认窗（删除等破坏性操作）
+├── components/TaskCenter.tsx     PCL2 风格任务页（总进度/速度/剩余 + 阶段列表）
+├── components/AiSettingsCard.tsx AI 分析设置卡（总开关/提供方/Key/采集项/预览）
+├── components/AiReportDialog.tsx 崩溃报告对话框（六节渲染 + 复制/重分析/删除）
+├── components/VanillaDownload.tsx 下载页：最新版本卡 + 正式/预览/远古/特殊分组 + 安装卡
 └── components/VersionSettings.tsx 版本设置页（概览 / 设置 / Mod 管理 / 快捷方式）
 src/preload/index.ts     contextBridge 暴露 `window.cmc`
-src/shared/types.ts      跨进程类型与 IPC 通道常量
+src/shared/{types,ai,gc,loaders}.ts  跨进程类型、IPC 通道常量与纯逻辑
+res/icons/**             内置图标（原版材质 + 加载器官方 logo），首次运行拷进 `CMC/icons/`
+res/agents/*.json        本地 agent 预设，首次运行拷进 `CMC/ai/agents/`
+docs/ai-analysis.md      AI 分析的完整说明（触发条件/提供方/脱敏/报告结构/排错）
 ```
 
 ## 排错：窗口闪一下就没
@@ -312,6 +329,26 @@ Minecraft 把 `fullscreen:` 存进 `options.txt`，之后每次启动都以存�
 * **ZGC 有版本/系统门槛**：Java 15 起才有 ZGC，Java 21 起才有分代 ZGC，且需要 Windows 10 1809（build 17763）以上；不满足时自动回落到 G1GC，而不是启动失败。
 * **预设会覆盖「附加 JVM 参数」里的 GC 参数**（`stripGcArgs()` 用 PCL 同款正则剔除 `-XX:*GC`、`G1*Percent`、`(Max|Min)GCPauseMillis` 等），只有「自定义」档才原样使用你填的参数。启动日志会打印 `GC 设置：<档位>（Java N）→ <实际用的 GC>`。
 * 实测覆盖 Java 8 / 17 / 21 / 25 × 四个预设 = 16 种组合全部被 JVM 接受（`scripts/smoke/launch-smoke.ts` 的 `CMC_SMOKE_MODE=gc` 探针），并真机启动了 1.21.4（调优 G1GC）与 26.3（ZGC）到主菜单。
+
+## AI 崩溃分析（可选）
+
+**默认关闭**。打开后，游戏异常退出时启动器会把这次崩溃的日志整理成一份脱敏上下文，交给你**自己配置**的模型接口（OpenAI 兼容 / Anthropic）或本地 agent（codex / kimi / ollama），换回一份固定六节格式的中文报告，落盘在 `CMC/ai/reports/`。启动器不内置任何 API Key，也不会上传到 CMC 自己的服务器。
+
+* 触发条件：退出码非 0、进程没起来、或退出码 0 但没打印 `Stopping!` 且存活 < 15 秒（典型「窗口一闪而过」）。玩家主动结束游戏不触发。
+* 三种提供方：`http`（`/chat/completions`，SSE 流式）、`anthropic`（`/v1/messages`）、`agent`（本机 CLI，数组传参不走 shell，首次使用需勾选风险确认）。
+* 八项内容可逐项开关，总量上限默认 96 KB，超限按 stderr → latest.log → stdout → 启动器日志 → 崩溃报告 的顺序裁剪。
+* 脱敏：`--accessToken` / `--uuid` / JSON 里的 token / UUID / `C:\Users\<name>` 都会替换掉；发送前可在设置页**预览**完整 JSON。
+* Key 用 `safeStorage`（DPAPI）加密存进 `CMC/ai/keys.json`；系统不支持 DPAPI 时拒绝明文落盘，除非显式确认。
+* 「自动分析」默认也关着；开着时崩溃后自动分析，并带 2 分钟冷却。关着时日志区会出现黄色提示条，点「让 AI 分析」才发送。
+
+报告结构（固定六节，缺节会在报告头部标出）：
+
+```
+### 一、结论   ### 二、直接原因   ### 三、证据
+### 四、修复步骤   ### 五、还需要的信息   ### 六、本次上下文清单
+```
+
+目录布局与排错详见 [docs/ai-analysis.md](docs/ai-analysis.md)；端到端自测用 `pnpm run smoke:ai`（配一个本机 mock 服务即可，见该文档第 8 节）。
 
 ## 云存档思路（P4）
 

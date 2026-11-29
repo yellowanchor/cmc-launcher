@@ -16,6 +16,7 @@ import {
   type LoaderType,
   type VersionSettingPatch
 } from '@shared/types'
+import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
 import { exists } from './util/fsx'
 import { loadSettings, saveSettings } from './store/settings'
@@ -70,10 +71,24 @@ import { gcArgs, stripGcArgs } from './core/gc'
 import { GC_MODE_LABELS, describeGcEngine, pickGcEngine } from '@shared/gc'
 import { normalizeWindowPreference } from './store/versionDetail'
 import { describeVisibility, visibilityPlan, type VisibilityStep } from './util/visibility'
+import { handleGameExit, previewContext, type GameSessionSnapshot } from './ai/bridge'
+import {
+  aiConfigView,
+  aiOpenReportsFolder,
+  aiReportDelete,
+  aiReportList,
+  aiReportRead,
+  aiSaveConfig,
+  aiTest,
+  analyzeStoredReport,
+  type ConfigPatch
+} from './ai/index'
 
 let mainWindow: Electron.BrowserWindow | null = null
 let running: { game: RunningGame; instanceId: string } | null = null
 let launchController: AbortController | null = null
+/** Set while a game runs: the AI feature needs it when the process exits. */
+let launchSession: GameSessionSnapshot | null = null
 
 /**
  * Client area of the launcher window, used by the "与启动器尺寸一致" window mode.
@@ -146,6 +161,10 @@ function emitProgress(progress: Progress): void {
 
 function emitLaunch(state: unknown): void {
   mainWindow?.webContents.send(CH.eventLaunch, state)
+}
+
+function emitAi(event: AiEvent): void {
+  mainWindow?.webContents.send(CH.eventAi, event)
 }
 
 function accountsView(file: AccountsFile): AccountsView {
@@ -285,6 +304,25 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const visibility = visibilityPlan(settings.launcherVisibility)
   log('launch', `启动器可见性：${describeVisibility(settings.launcherVisibility)}`)
 
+  // Everything the AI feature needs after an abnormal exit. The tail is kept in
+  // memory because the on-disk log is buffered and may lag by a few lines.
+  const session: GameSessionSnapshot = {
+    versionId,
+    instanceId: instance?.id ?? 'default',
+    gameDir,
+    startedAt: Date.now(),
+    java: {
+      path: javaPath,
+      version: `Java ${requiredMajor}`,
+      vendor: 'unknown',
+      arch: process.arch
+    },
+    sawStopping: false,
+    stoppedByUser: false,
+    tail: []
+  }
+  launchSession = session
+
   // Fabric / Quilt / Forge all print `Loading Minecraft <mc> with <Loader> Loader <ver>`.
   // Surfacing that line makes it obvious whether a modded version really booted —
   // without it an empty Fabric pack looks exactly like vanilla.
@@ -297,13 +335,18 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
         loaderReported = true
         log('system', `已加载 ${match[2]} ${match[3]}（Minecraft ${match[1]}）`)
       }
+      if (!session.sawStopping && /Stopping!|Stopping server/.test(text)) session.sawStopping = true
+      session.tail.push(`[${stream}] ${text}`)
+      if (session.tail.length > 400) session.tail.splice(0, session.tail.length - 400)
       log(stream === 'system' ? 'stdout' : stream, text)
     },
     onExit: (code, error) => {
       running = null
+      launchSession = null
       if (error) {
         emitLaunch({ status: 'crashed', instanceId: instance?.id, exitMessage: error.message })
         log('system', `启动失败: ${error.message}`)
+        void handleGameExit(session, { code, error }, emitAi)
         return
       }
       emitLaunch({
@@ -312,6 +355,7 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
         code,
         exitMessage: code === 0 ? undefined : `游戏异常退出 (code ${code})`
       })
+      void handleGameExit(session, { code }, emitAi)
       if (visibility.afterExit.action !== 'none') applyWindowAction(visibility.afterExit)
     }
   })
@@ -639,6 +683,55 @@ export function registerIpc(): void {
 
   ipcMain.handle(CH.systemOptimizeMemory, async () => ok(await optimizeSystemMemory()))
 
+  ipcMain.handle(CH.aiConfigGet, async () => ok(await aiConfigView()))
+
+  ipcMain.handle(CH.aiConfigSet, async (_e, patch: ConfigPatch) => {
+    try {
+      return ok(await aiSaveConfig(patch))
+    } catch (error) {
+      return fail('INVALID_ARG', error instanceof Error ? error.message : String(error))
+    }
+  })
+
+  ipcMain.handle(CH.aiTest, async (_e, provider?: 'http' | 'anthropic' | 'agent') => {
+    return ok(await aiTest(provider))
+  })
+
+  ipcMain.handle(CH.aiAnalyze, async (_e, reportId: string) => {
+    if (typeof reportId !== 'string' || !reportId.trim()) {
+      return fail('INVALID_ARG', '缺少报告 id')
+    }
+    return ok(await analyzeStoredReport(reportId, emitAi))
+  })
+
+  ipcMain.handle(CH.aiReportsList, async () => ok(await aiReportList()))
+
+  ipcMain.handle(CH.aiReportRead, async (_e, id: string) => ok(await aiReportRead(id)))
+
+  ipcMain.handle(CH.aiReportDelete, async (_e, id: string) => ok(await aiReportDelete(id)))
+
+  ipcMain.handle(CH.aiReportsOpen, async () => ok(await aiOpenReportsFolder()))
+
+  ipcMain.handle(CH.aiContextPreview, async (_e, versionId: string) => {
+    const instance = versionId ? await ensureInstance({ versionId, name: versionId, mcVersion: versionId, javaPath: null }) : null
+    const gameDir = instance ? instanceGameDir(instance) : getPaths().gameDir
+    const json = versionId ? await resolveVersion(versionId, (await loadSettings()).download.source) : null
+    const requiredMajor = json?.javaVersion?.majorVersion ?? 21
+    return ok(
+      await previewContext({
+        versionId: versionId || '',
+        gameDir,
+        startedAt: Date.now() - 60_000,
+        java: {
+          path: '(预览)',
+          version: `Java ${requiredMajor}`,
+          vendor: 'unknown',
+          arch: process.arch
+        }
+      })
+    )
+  })
+
   ipcMain.handle(CH.accountsList, async () => ok(accountsView(await loadAccounts())))
 
   ipcMain.handle(CH.accountsAddOffline, async (_e, name: string) => {
@@ -714,6 +807,7 @@ export function registerIpc(): void {
 let keepGameOnQuit = false
 
 export function stopGame(): void {
+  if (launchSession) launchSession.stoppedByUser = true
   if (keepGameOnQuit) {
     log('launch', '启动器关闭，游戏继续运行')
     keepGameOnQuit = false

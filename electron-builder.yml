@@ -1,0 +1,27 @@
+appId: com.yellowanchor.cmc
+productName: CMC
+copyright: Copyright © 2026 yellowanchor
+
+directories:
+  output: dist
+  buildResources: build
+
+# `res/` must live inside the packaged app: the icon library and the agent
+# presets are read through `app.getAppPath()` at runtime.
+files:
+  - out/**
+  - res/**
+  - package.json
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: CMC 启动器

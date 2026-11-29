@@ -59,13 +59,25 @@ const api = {
     list: () => ipcRenderer.invoke(CH.tasksList),
     clear: () => ipcRenderer.invoke(CH.tasksClear)
   },
+  ai: {
+    config: () => ipcRenderer.invoke(CH.aiConfigGet),
+    save: (patch: unknown) => ipcRenderer.invoke(CH.aiConfigSet, patch),
+    test: (provider?: string) => ipcRenderer.invoke(CH.aiTest, provider),
+    analyze: (reportId: string) => ipcRenderer.invoke(CH.aiAnalyze, reportId),
+    reports: () => ipcRenderer.invoke(CH.aiReportsList),
+    report: (id: string) => ipcRenderer.invoke(CH.aiReportRead, id),
+    deleteReport: (id: string) => ipcRenderer.invoke(CH.aiReportDelete, id),
+    openReports: () => ipcRenderer.invoke(CH.aiReportsOpen),
+    preview: (versionId: string) => ipcRenderer.invoke(CH.aiContextPreview, versionId)
+  },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),
     launch: (cb: (state: unknown) => void) => subscribe(CH.eventLaunch, cb),
-    tasks: (cb: (tasks: unknown) => void) => subscribe(CH.eventTasks, cb)
+    tasks: (cb: (tasks: unknown) => void) => subscribe(CH.eventTasks, cb),
+    ai: (cb: (event: unknown) => void) => subscribe(CH.eventAi, cb)
   }
 }
 

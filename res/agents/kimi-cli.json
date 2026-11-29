@@ -1,0 +1,10 @@
+{
+  "id": "kimi-cli",
+  "label": "Kimi CLI（kimi -p）",
+  "detect": ["kimi", "--version"],
+  "command": ["kimi", "-p", "{prompt}"],
+  "promptMode": "arg",
+  "env": {},
+  "cwd": "launcher",
+  "notes": "把固定提示词作为 -p 的参数传入；agent 可以用 CMC_CONTEXT_FILE 指向的 JSON 读取完整日志。"
+}

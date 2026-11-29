@@ -1,0 +1,10 @@
+{
+  "id": "ollama",
+  "label": "Ollama（本地模型）",
+  "detect": ["ollama", "--version"],
+  "command": ["ollama", "run", "llama3.1"],
+  "promptMode": "stdin",
+  "env": {},
+  "cwd": "launcher",
+  "notes": "模型名可以改成你本地已 pull 的任何一个；提示词通过 stdin 传入。"
+}

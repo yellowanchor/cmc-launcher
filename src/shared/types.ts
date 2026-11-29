@@ -386,8 +386,18 @@ export const CH = {
   openFolder: 'shell:openFolder',
   tasksList: 'tasks:list',
   tasksClear: 'tasks:clear',
+  aiConfigGet: 'ai:config:get',
+  aiConfigSet: 'ai:config:set',
+  aiTest: 'ai:test',
+  aiAnalyze: 'ai:analyze',
+  aiReportsList: 'ai:reports:list',
+  aiReportRead: 'ai:reports:read',
+  aiReportDelete: 'ai:reports:delete',
+  aiReportsOpen: 'ai:reports:open',
+  aiContextPreview: 'ai:context:preview',
   eventProgress: 'cmc:progress',
   eventLog: 'cmc:log',
   eventLaunch: 'cmc:launch',
-  eventTasks: 'cmc:tasks'
+  eventTasks: 'cmc:tasks',
+  eventAi: 'cmc:ai'
 } as const

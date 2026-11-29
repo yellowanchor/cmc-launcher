@@ -1,0 +1,10 @@
+{
+  "id": "codex-cli",
+  "label": "Codex CLI（codex exec）",
+  "detect": ["codex", "--version"],
+  "command": ["codex", "exec", "--skip-git-repo-check", "-"],
+  "promptMode": "stdin",
+  "env": {},
+  "cwd": "launcher",
+  "notes": "把固定提示词通过 stdin 交给 codex exec；上下文 JSON 的路径同时放在 CMC_CONTEXT_FILE 环境变量里。"
+}

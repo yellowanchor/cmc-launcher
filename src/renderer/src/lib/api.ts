@@ -21,6 +21,14 @@ import type {
   WindowPreference,
   WindowSizeMode
 } from '@shared/types'
+import type {
+  AiConfig,
+  AiConfigView,
+  AiEvent,
+  AiReportMeta,
+  AiReportView,
+  AiTestResult
+} from '@shared/ai'
 
 export interface AppInfo {
   version: string
@@ -90,6 +98,17 @@ interface Bridge {
     backgroundData: () => Promise<unknown>
   }
   tasks: { list: () => Promise<unknown>; clear: () => Promise<unknown> }
+  ai: {
+    config: () => Promise<unknown>
+    save: (patch: unknown) => Promise<unknown>
+    test: (provider?: string) => Promise<unknown>
+    analyze: (reportId: string) => Promise<unknown>
+    reports: () => Promise<unknown>
+    report: (id: string) => Promise<unknown>
+    deleteReport: (id: string) => Promise<unknown>
+    openReports: () => Promise<unknown>
+    preview: (versionId: string) => Promise<unknown>
+  }
   openFolder: (target: string) => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   on: {
@@ -97,6 +116,7 @@ interface Bridge {
     log: (cb: (line: LogLine) => void) => () => void
     launch: (cb: (state: LaunchStateView) => void) => () => void
     tasks: (cb: (tasks: TaskView[]) => void) => () => void
+    ai: (cb: (event: AiEvent) => void) => () => void
   }
 }
 
@@ -192,6 +212,37 @@ export const launch = {
     memoryMB?: number
   }): Promise<{ pid: number | null }> => unwrap<{ pid: number | null }>(bridge.launch.start(input)),
   stop: (): Promise<boolean> => unwrap<boolean>(bridge.launch.stop())
+}
+
+export interface AiConfigPatch {
+  config?: Partial<AiConfig>
+  keys?: { http?: string; anthropic?: string; allowPlain?: boolean }
+}
+
+export interface AiAnalyzeOutcome {
+  ok: boolean
+  message?: string
+  markdown?: string
+}
+
+export interface AiPreview {
+  json: string
+  bytes: number
+  notes: string[]
+}
+
+export const ai = {
+  config: (): Promise<AiConfigView> => unwrap<AiConfigView>(bridge.ai.config()),
+  save: (patch: AiConfigPatch): Promise<AiConfigView> => unwrap<AiConfigView>(bridge.ai.save(patch)),
+  test: (provider?: 'http' | 'anthropic' | 'agent'): Promise<AiTestResult> =>
+    unwrap<AiTestResult>(bridge.ai.test(provider)),
+  analyze: (reportId: string): Promise<AiAnalyzeOutcome> =>
+    unwrap<AiAnalyzeOutcome>(bridge.ai.analyze(reportId)),
+  reports: (): Promise<AiReportMeta[]> => unwrap<AiReportMeta[]>(bridge.ai.reports()),
+  report: (id: string): Promise<AiReportView> => unwrap<AiReportView>(bridge.ai.report(id)),
+  deleteReport: (id: string): Promise<boolean> => unwrap<boolean>(bridge.ai.deleteReport(id)),
+  openReports: (): Promise<string> => unwrap<string>(bridge.ai.openReports()),
+  preview: (versionId: string): Promise<AiPreview> => unwrap<AiPreview>(bridge.ai.preview(versionId))
 }
 
 export const javaList = (force = false): Promise<JavaCandidate[]> =>

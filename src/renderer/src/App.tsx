@@ -7,6 +7,8 @@ import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { AiSettingsCard } from './components/AiSettingsCard'
+import { AiReportDialog } from './components/AiReportDialog'
 import { VersionIcon } from './components/LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
 import {
@@ -17,6 +19,7 @@ import {
   pickGcEngine
 } from '@shared/gc'
 import { LOADER_LABELS } from '@shared/loaders'
+import type { AiEvent } from '@shared/ai'
 import type {
   AccountsView,
   JavaCandidate,
@@ -78,6 +81,13 @@ export default function App(): React.JSX.Element {
   const [downloadCategory, setDownloadCategory] = useState('vanilla')
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
+  /** AI crash analysis: last event, live stream, open report, counters. */
+  const [aiEnabled, setAiEnabled] = useState(false)
+  const [aiReportCount, setAiReportCount] = useState(0)
+  const [aiEvent, setAiEvent] = useState<AiEvent | null>(null)
+  const [aiStream, setAiStream] = useState('')
+  const [aiReportId, setAiReportId] = useState<string | null>(null)
+  const [aiRunning, setAiRunning] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
 
   // Home screen: only what is installed locally (PCL-style), no remote list.
@@ -167,15 +177,41 @@ export default function App(): React.JSX.Element {
       if (state.status === 'exited' || state.status === 'crashed') void refreshLocal()
     })
     const offTasks = cmc.on.tasks((list) => setTasks(list))
+    const offAi = cmc.on.ai((event) => {
+      setAiEvent(event)
+      if (event.phase === 'sending') {
+        setAiRunning(true)
+        setAiStream('')
+      } else if (event.phase === 'receiving') {
+        setAiStream((prev) => prev + (event.chunk ?? ''))
+      } else if (event.phase === 'done') {
+        setAiRunning(false)
+        if (event.reportId) setAiReportId(event.reportId)
+        void cmc.ai.config().then((view) => {
+          setAiEnabled(view.config.enabled)
+          setAiReportCount(view.reports)
+        }).catch(() => undefined)
+      } else if (event.phase === 'failed') {
+        setAiRunning(false)
+      }
+    })
     void cmc.tasks
       .list()
       .then(setTasks)
+      .catch(() => undefined)
+    void cmc.ai
+      .config()
+      .then((view) => {
+        setAiEnabled(view.config.enabled)
+        setAiReportCount(view.reports)
+      })
       .catch(() => undefined)
     return () => {
       offProgress()
       offLog()
       offLaunch()
       offTasks()
+      offAi()
     }
   }, [refreshJavas, refreshLocal])
 
@@ -872,6 +908,20 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
+              <AiSettingsCard
+                versionId={current?.id}
+                onError={setError}
+                onReportsChanged={() => {
+                  void cmc.ai
+                    .config()
+                    .then((view) => {
+                      setAiEnabled(view.config.enabled)
+                      setAiReportCount(view.reports)
+                    })
+                    .catch(() => undefined)
+                }}
+              />
+
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">Java 运行时</h2>
@@ -942,6 +992,45 @@ export default function App(): React.JSX.Element {
                   <SmallButton onClick={() => void cmc.openFolder('root')}>打开启动器目录</SmallButton>
                   <SmallButton onClick={() => void cmc.openFolder('logs')}>打开启动器日志</SmallButton>
                   <SmallButton onClick={() => void refreshJavas(true)}>重新扫描 Java</SmallButton>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">AI 崩溃分析</h2>
+                  <span className={`text-[11px] ${aiEnabled ? 'text-accent' : 'text-slate-500'}`}>
+                    {aiEnabled ? '已开启' : '已关闭'}
+                  </span>
+                </div>
+                <p className="mb-2 text-[11px] text-slate-500">
+                  {aiReportCount > 0 ? `已经保存 ${aiReportCount} 份分析报告。` : '还没有分析报告。'}
+                  {aiEnabled ? '' : ' 想用的时候在「设置 → AI 崩溃分析」里打开。'}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <SmallButton
+                    onClick={() => {
+                      void cmc.ai
+                        .reports()
+                        .then((reports) => {
+                          if (reports.length === 0) {
+                            setError('还没有报告，等游戏异常退出一次再来看看。')
+                            return
+                          }
+                          setAiStream('')
+                          setAiReportId(reports[0].id)
+                        })
+                        .catch((e: unknown) => setError(errText(e)))
+                    }}
+                  >
+                    查看最近报告
+                  </SmallButton>
+                  <SmallButton
+                    onClick={() => {
+                      void cmc.ai.openReports().catch((e: unknown) => setError(errText(e)))
+                    }}
+                  >
+                    打开报告文件夹
+                  </SmallButton>
                 </div>
               </div>
 
@@ -1067,6 +1156,60 @@ export default function App(): React.JSX.Element {
                   清空
                 </button>
               </div>
+              {aiEnabled && aiEvent && (aiEvent.phase === 'context-ready' || aiRunning) ? (
+                <div className="flex flex-wrap items-center gap-2 border-b border-amber-900/60 bg-amber-950/30 px-4 py-2 text-[11.5px] text-amber-200">
+                  <span className="min-w-0 flex-1">
+                    {aiEvent.phase === 'context-ready'
+                      ? aiEvent.message ?? '检测到游戏异常退出，日志已经收集好了。'
+                      : aiEvent.message ?? '正在分析…'}
+                  </span>
+                  {aiEvent.phase === 'context-ready' && aiEvent.reportId ? (
+                    <>
+                      <button
+                        type="button"
+                        className="rounded border border-amber-700 px-2 py-0.5 hover:bg-amber-900/40"
+                        onClick={() => {
+                          const id = aiEvent.reportId
+                          if (!id) return
+                          setAiRunning(true)
+                          setAiStream('')
+                          setAiReportId(id)
+                          void cmc.ai
+                            .analyze(id)
+                            .then((outcome) => {
+                              if (!outcome.ok) setError(outcome.message ?? '分析失败')
+                            })
+                            .catch((e: unknown) => setError(errText(e)))
+                            .finally(() => {
+                              setAiRunning(false)
+                              void cmc.ai
+                                .config()
+                                .then((view) => setAiReportCount(view.reports))
+                                .catch(() => undefined)
+                            })
+                        }}
+                      >
+                        让 AI 分析
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-transparent px-2 py-0.5 text-amber-300/70 hover:text-amber-200"
+                        onClick={() => setAiEvent(null)}
+                      >
+                        忽略
+                      </button>
+                    </>
+                  ) : aiRunning ? (
+                    <button
+                      type="button"
+                      className="rounded border border-amber-700 px-2 py-0.5 hover:bg-amber-900/40"
+                      onClick={() => aiEvent.reportId && setAiReportId(aiEvent.reportId)}
+                    >
+                      查看进度
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-2 font-mono text-[11.5px] leading-relaxed">
                 {logs.length === 0 && <p className="text-slate-600">等待操作…</p>}
                 {logs.map((line, i) => (
@@ -1123,6 +1266,25 @@ export default function App(): React.JSX.Element {
           busy={deleting}
           onConfirm={() => void confirmDeleteVersion()}
           onCancel={() => setConfirmDelete(null)}
+        />
+      )}
+
+      {aiReportId && (
+        <AiReportDialog
+          reportId={aiReportId}
+          streaming={aiStream}
+          running={aiRunning}
+          onError={setError}
+          onChanged={() => {
+            void cmc.ai
+              .config()
+              .then((view) => setAiReportCount(view.reports))
+              .catch(() => undefined)
+          }}
+          onClose={() => {
+            setAiReportId(null)
+            setAiStream('')
+          }}
         />
       )}
     </div>
