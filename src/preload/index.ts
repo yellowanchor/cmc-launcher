@@ -43,6 +43,10 @@ const api = {
     serversRead: (id: string) => ipcRenderer.invoke(CH.versionServersRead, id),
     serversWrite: (id: string, list: unknown) => ipcRenderer.invoke(CH.versionServersWrite, id, list),
     serversPing: (ip: string) => ipcRenderer.invoke(CH.versionServersPing, ip),
+    skinGet: (accountId: string) => ipcRenderer.invoke(CH.versionSkinGet, accountId),
+    skinChoose: (accountId: string) => ipcRenderer.invoke(CH.versionSkinChoose, accountId),
+    skinClear: (accountId: string) => ipcRenderer.invoke(CH.versionSkinClear, accountId),
+    skinApply: (id: string, accountId: string) => ipcRenderer.invoke(CH.versionSkinApply, id, accountId),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
     checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id)
   },

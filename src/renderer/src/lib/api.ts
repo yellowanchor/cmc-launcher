@@ -100,6 +100,10 @@ interface Bridge {
     serversRead: (id: string) => Promise<unknown>
     serversWrite: (id: string, list: ServerEntry[]) => Promise<unknown>
     serversPing: (ip: string) => Promise<unknown>
+    skinGet: (accountId: string) => Promise<unknown>
+    skinChoose: (accountId: string) => Promise<unknown>
+    skinClear: (accountId: string) => Promise<unknown>
+    skinApply: (id: string, accountId: string) => Promise<unknown>
     checkModUpdates: (id: string) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
@@ -249,6 +253,23 @@ export const writeServers = (id: string, list: ServerEntry[]): Promise<ServerEnt
 /** TCP reachability probe used for the latency badge. */
 export const pingServer = (ip: string): Promise<ServerPing> =>
   unwrap<ServerPing>(bridge.versions.serversPing(ip))
+
+/** Cached offline skin of an account, as a data URL for the preview. */
+export const getSkin = (accountId: string): Promise<{ file: string; dataUrl: string } | null> =>
+  unwrap<{ file: string; dataUrl: string } | null>(bridge.versions.skinGet(accountId))
+
+/** Native picker; returns the cached skin or null when the user cancelled. */
+export const chooseSkin = (accountId: string): Promise<{ file: string; dataUrl: string } | null> =>
+  unwrap<{ file: string; dataUrl: string } | null>(bridge.versions.skinChoose(accountId))
+
+export const clearSkin = (accountId: string): Promise<null> =>
+  unwrap<null>(bridge.versions.skinClear(accountId))
+
+export const applySkin = (
+  id: string,
+  accountId: string
+): Promise<{ pack: string | null; csl: string | null }> =>
+  unwrap<{ pack: string | null; csl: string | null }>(bridge.versions.skinApply(id, accountId))
 
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>

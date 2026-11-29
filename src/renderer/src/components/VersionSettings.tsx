@@ -7,6 +7,7 @@ import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 import VersionFolderPanel from './VersionFolderPanel'
 import ServerListCard from './ServerListCard'
+import SkinCard from './SkinCard'
 import ScreenshotPanel from './ScreenshotPanel'
 import { cn } from '../lib/cn'
 
@@ -584,6 +585,7 @@ export default function VersionSettings({
             </label>
           </div>
 
+          <SkinCard versionId={versionId} onError={onError} />
           <ServerListCard versionId={versionId} onError={onError} />
           </>
           )}

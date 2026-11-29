@@ -82,6 +82,7 @@ import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, sear
 import { installContentPlan } from './core/modInstall'
 import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
+import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -606,6 +607,53 @@ export function registerIpc(): void {
   ipcMain.handle(CH.versionServersPing, async (_e, ip: string) => {
     if (typeof ip !== 'string' || ip.trim() === '') return fail('INVALID_ARG', '服务器地址不能为空')
     return ok({ ip, ms: await pingServer(ip) })
+  })
+
+  ipcMain.handle(CH.versionSkinGet, async (_e, accountId: string) => {
+    if (typeof accountId !== 'string' || accountId === '') return fail('INVALID_ARG', '账户 id 不能为空')
+    try {
+      return ok(await readSkin(accountId))
+    } catch (error) {
+      return fail('INTERNAL', `皮肤读取失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.versionSkinChoose, async (_e, accountId: string) => {
+    if (typeof accountId !== 'string' || accountId === '') return fail('INVALID_ARG', '账户 id 不能为空')
+    const picked = await dialog.showOpenDialog({
+      title: '选择皮肤 PNG（64×64 或旧版 64×32）',
+      properties: ['openFile'],
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }]
+    })
+    if (picked.canceled || !picked.filePaths[0]) return ok(null)
+    try {
+      const file = await saveSkin(accountId, picked.filePaths[0])
+      log('system', `skin saved for account ${accountId}: ${file}`)
+      return ok(await readSkin(accountId))
+    } catch (error) {
+      return fail('INVALID_ARG', String(error instanceof Error ? error.message : error))
+    }
+  })
+
+  ipcMain.handle(CH.versionSkinClear, async (_e, accountId: string) => {
+    if (typeof accountId !== 'string' || accountId === '') return fail('INVALID_ARG', '账户 id 不能为空')
+    await clearSkin(accountId)
+    return ok(null)
+  })
+
+  ipcMain.handle(CH.versionSkinApply, async (_e, id: string, accountId: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const accounts = await loadAccounts()
+    const account = accounts.accounts.find((item) => item.id === accountId)
+    if (!account) return fail('NOT_FOUND', '找不到这个账户')
+    try {
+      const applied = await applySkin(detail.gameDir, account.name, skinFile(accountId), detail.mcVersion)
+      log('system', `skin applied to version ${id} for ${account.name}: ${JSON.stringify(applied)}`)
+      return ok(applied)
+    } catch (error) {
+      return fail('INTERNAL', `皮肤应用失败：${String(error)}`)
+    }
   })
 
   // Per-version icon: copy the picked image into `versions/<id>/CMC/icon.<ext>`
