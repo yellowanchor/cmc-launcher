@@ -49,6 +49,10 @@ function createWindow(): void {
     // Frameless: the system title strip is gone and the renderer draws its own
     // minimise / maximise / close buttons inside the header (see App.tsx).
     frame: false,
+    // Windows paints a 1px accent-coloured non-client border around a framed or
+    // thick-framed window (that blue outline). Dropping WS_THICKFRAME removes it;
+    // sizing is then done by the maximise button instead of edge dragging.
+    thickFrame: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
