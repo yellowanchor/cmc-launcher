@@ -241,6 +241,33 @@ export interface ModFileInfo {
   enabled: boolean
 }
 
+/** One jar that has a newer build on Modrinth (silent hint, never auto-applied). */
+export interface ModUpdate {
+  file: string
+  name: string
+  iconUrl: string | null
+  currentVersion: string
+  latestVersion: string
+  /** Modrinth release channel: release / beta / alpha. */
+  releaseType: string
+  projectId: string
+  slug: string | null
+  pageUrl: string
+  changelog: string | null
+}
+
+export interface ModUpdateReport {
+  checkedAt: string
+  mcVersion: string
+  loader: LoaderType
+  /** Jars scanned in `mods/`. */
+  total: number
+  /** Jars Modrinth recognised (the rest are local or unpublished). */
+  known: number
+  updates: ModUpdate[]
+  error: string | null
+}
+
 /** Everything the per-version settings page needs, in one round trip. */
 export interface VersionDetailView {
   id: string
@@ -365,6 +392,7 @@ export const CH = {
   versionToggleMod: 'version:toggleMod',
   versionDelete: 'version:delete',
   versionPickIcon: 'version:pickIcon',
+  modsCheckUpdates: 'mods:checkUpdates',
   versionIcon: 'version:icon',
   versionSetIcon: 'version:setIcon',
   iconList: 'icons:list',

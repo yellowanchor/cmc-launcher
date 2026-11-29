@@ -23,7 +23,8 @@ const api = {
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
     delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),
-    setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId)
+    setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
+    checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id)
   },
   icons: {
     list: () => ipcRenderer.invoke(CH.iconList)

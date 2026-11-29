@@ -10,6 +10,8 @@ import type {
   LogLine,
   MemoryOptimizeResult,
   ModFileInfo,
+  ModUpdate,
+  ModUpdateReport,
   Progress,
   Settings,
   SystemMemoryView,
@@ -75,6 +77,7 @@ interface Bridge {
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
     delete: (id: string) => Promise<unknown>
+    checkModUpdates: (id: string) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
@@ -168,6 +171,10 @@ export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(b
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>
   unwrap<string | null>(bridge.versions.icon(id))
+
+/** Silent mod update check against Modrinth; nothing is downloaded or replaced. */
+export const checkModUpdates = (id: string): Promise<ModUpdateReport> =>
+  unwrap<ModUpdateReport>(bridge.versions.checkModUpdates(id))
 
 /** Built-in icon library (shipped art plus anything dropped into `CMC/icons/`). */
 export const iconList = (): Promise<PickerIcon[]> => unwrap<PickerIcon[]>(bridge.icons.list())
@@ -287,6 +294,8 @@ export type {
   LogLine,
   MemoryOptimizeResult,
   ModFileInfo,
+  ModUpdate,
+  ModUpdateReport,
   Progress,
   Settings,
   SystemMemoryView,

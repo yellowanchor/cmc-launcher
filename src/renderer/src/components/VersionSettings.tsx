@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as cmc from '../lib/api'
-import type { JavaCandidate, PickerIcon, VersionDetailView } from '../lib/api'
+import type { JavaCandidate, ModUpdateReport, PickerIcon, VersionDetailView } from '../lib/api'
 import { IconBack, IconCube } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
@@ -58,6 +58,20 @@ export default function VersionSettings({
   const [iconPanelOpen, setIconPanelOpen] = useState(false)
   const [iconOptions, setIconOptions] = useState<PickerIcon[]>([])
   const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
+  const [updateReport, setUpdateReport] = useState<ModUpdateReport | null>(null)
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
+
+  // Silent by design: the result stays inside this card, nothing pops up.
+  const onCheckUpdates = useCallback(async () => {
+    setCheckingUpdates(true)
+    try {
+      setUpdateReport(await cmc.checkModUpdates(versionId))
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCheckingUpdates(false)
+    }
+  }, [onError, versionId])
 
   useEffect(() => {
     let cancelled = false
@@ -508,13 +522,64 @@ export default function VersionSettings({
               <h2 className="text-sm font-semibold text-slate-200">
                 Mod 管理 <span className="text-[11px] text-slate-500">({detail.mods.length})</span>
               </h2>
-              <button
-                className="text-[11px] text-slate-500 hover:text-slate-300"
-                onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}
-              >
-                打开 mods 文件夹
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  className="text-[11px] text-slate-500 hover:text-slate-300 disabled:opacity-50"
+                  disabled={checkingUpdates || detail.mods.length === 0}
+                  onClick={() => void onCheckUpdates()}
+                >
+                  {checkingUpdates ? '检查中…' : '检查更新'}
+                </button>
+                <button
+                  className="text-[11px] text-slate-500 hover:text-slate-300"
+                  onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}
+                >
+                  打开 mods 文件夹
+                </button>
+              </div>
             </div>
+            {updateReport && (
+              <div className="mb-2 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[11px]">
+                {updateReport.error ? (
+                  <span className="text-red-400">检查失败：{updateReport.error}</span>
+                ) : updateReport.updates.length === 0 ? (
+                  <span className="text-slate-500">
+                    已检查 {updateReport.known}/{updateReport.total} 个模组，都是最新版本。
+                  </span>
+                ) : (
+                  <>
+                    <div className="mb-1 text-accent">
+                      {updateReport.updates.length} 个模组有新版（不会自动替换，点开自行下载）
+                    </div>
+                    <ul className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                      {updateReport.updates.map((update) => (
+                        <li key={update.file} className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-slate-300" title={update.file}>
+                            {update.name}
+                          </span>
+                          <span className="shrink-0 text-slate-500">
+                            {update.currentVersion} → {update.latestVersion}
+                          </span>
+                          {update.releaseType !== 'release' && (
+                            <span className="shrink-0 rounded bg-amber-950 px-1 text-[10px] text-amber-400">
+                              {update.releaseType === 'beta' ? '测试版' : '内测版'}
+                            </span>
+                          )}
+                          <a
+                            className="shrink-0 text-accent hover:underline"
+                            href={update.pageUrl}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            Modrinth
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
             {detail.mods.length === 0 ? (
               <p className="text-[11px] text-slate-500">
                 这个版本还没有模组。把 .jar 拖进 mods 文件夹，或等资源中心（P3）接入后一键安装。

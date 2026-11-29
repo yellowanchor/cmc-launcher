@@ -59,6 +59,7 @@ import {
   toggleMod,
   updateVersionSettings
 } from './store/versionDetail'
+import { checkModUpdates } from './core/modUpdates'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { currentContext } from './core/rules'
@@ -512,9 +513,25 @@ export function registerIpc(): void {
     }
   })
 
+  // Silent mod update check (P2-d): never opens a dialog, the renderer decides
+  // how loud to be. Only Modrinth is queried because it needs no API key.
+  ipcMain.handle(CH.modsCheckUpdates, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    try {
+      const report = await checkModUpdates({
+        gameDir: detail.gameDir,
+        mcVersion: detail.mcVersion,
+        loader: detail.loader.type
+      })
+      return ok(report)
+    } catch (error) {
+      return fail('NETWORK', `检查模组更新失败：${String(error)}`)
+    }
+  })
+
   // Built-in icon library (shipped art + files dropped into CMC/icons/).
-  ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))
-  // Pick one of the built-in icons for a version; `null` clears it again.
+  ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))  // Pick one of the built-in icons for a version; `null` clears it again.
   ipcMain.handle(CH.versionSetIcon, async (_e, id: string, iconId: string | null) => {
     const detail = await readVersionDetail(id)
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)

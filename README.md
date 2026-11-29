@@ -168,6 +168,16 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 
 `src/renderer/src/components/LoaderIcons.tsx` 仍保留 6 个手绘 SVG 作为**兜底**（图标库不可用时使用，例如打包时忘了带 `res/icons`）；平时界面显示的是真实素材。
 
+## 模组更新提示（P2-d，静默）
+
+「版本设置 → Mod 管理」右上角有个不起眼的「检查更新」链接，点它才会发请求，**不会主动弹窗、不会自动替换任何文件**——结果只在这张卡片里出现一行文字。
+
+- 数据来源只有 Modrinth（不需要 API Key；CurseForge 需要企业 Key，P3 再接）。两个批量接口：`POST /v2/version_files` 用 jar 的 SHA1 查出「装的是哪个版本」，`POST /v2/version_files/update` 带上本版本的 `loaders` + `game_versions` 查出「当前 MC 版本下最新的兼容版本」；200 个模组也只有 2 次请求。
+- 只有 `版本 id 不同` 才算有更新；每条显示 `旧版本号 → 新版本号`、非正式版会标「测试版 / 内测版」，右侧是 Modrinth 版本页链接，自行决定下不下。
+- jar 里的元数据优先读 `fabric.mod.json`，其次 `META-INF/neoforge.mods.toml` / `META-INF/mods.toml`；`.disabled` 的模组与坏 jar 会被跳过（坏 jar 只记日志）。
+- 返回 `{total, known, updates, error}`：`known` 是 Modrinth 认识的 jar 数（本地自制 / 未发布的模组不算），网络失败时 `error` 有值而界面不崩。
+- 单测覆盖：元数据解析（Fabric/Forge 两种）、跳过 `.disabled` 与非 jar、只报告有更新的 jar、网络错误不抛。
+
 ## 已知环境坑（都在代码里做了规避）
 
 1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。
