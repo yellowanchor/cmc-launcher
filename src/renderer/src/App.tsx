@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as cmc from './lib/api'
 import VersionSettings from './components/VersionSettings'
 import { MemoryCard } from './components/MemoryCard'
-import { IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
+import { IconCube, IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
 import { TaskCenter, taskPercent } from './components/TaskCenter'
+import { VanillaDownload } from './components/VanillaDownload'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -30,6 +31,14 @@ const LS_USER = 'cmc.username'
 const LS_VERSION = 'cmc.versionId'
 
 type Tab = 'play' | 'download' | 'settings' | 'more'
+
+const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'mod', label: 'Mod' },
+  { id: 'modpack', label: '整合包' },
+  { id: 'datapack', label: '数据包' },
+  { id: 'resourcepack', label: '资源包' },
+  { id: 'shaderpack', label: '光影包' }
+]
 
 const LOADER_LABEL: Record<string, string> = {
   vanilla: '原版',
@@ -67,6 +76,7 @@ export default function App(): React.JSX.Element {
   /** Download page: left column is one button, the right area shows the form. */
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
+  const [downloadCategory, setDownloadCategory] = useState('vanilla')
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
@@ -77,7 +87,6 @@ export default function App(): React.JSX.Element {
 
   // Download page: remote vanilla versions + loader choice.
   const [remote, setRemote] = useState<VersionSummary[]>([])
-  const [snapshots, setSnapshots] = useState(false)
   const [targetVersion, setTargetVersion] = useState('')
   const [loaderType, setLoaderType] = useState('vanilla')
   const [loaderList, setLoaderList] = useState<LoaderVersionInfo[]>([])
@@ -141,7 +150,7 @@ export default function App(): React.JSX.Element {
         /* accounts are optional at boot */
       }
       try {
-        setRemote(await cmc.versions(false))
+        setRemote(await cmc.versions(true))
       } catch (e) {
         setError(errText(e))
       }
@@ -376,6 +385,9 @@ export default function App(): React.JSX.Element {
                   onClick={() => {
                     setVersionView(null)
                     setTab(key)
+                    // Opening the download tab shows the vanilla page immediately,
+                    // mirroring PCL where the category list is always paired with content.
+                    if (key === 'download') setDownloadOpen(true)
                   }}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition ${
                     active
@@ -610,28 +622,50 @@ export default function App(): React.JSX.Element {
           )}
 
           {tab === 'download' && (
-            <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-              <h2 className="mb-1 text-sm font-semibold text-slate-200">下载 / 安装</h2>
-              <p className="mb-3 text-[11px] text-slate-500">
-                选好 Minecraft 版本、加载器与版本名，右侧会展开完整安装页。
-              </p>
+            <div className="rounded-xl border border-ink-700 bg-ink-900 p-3">
+              <div className="px-1 pb-2 text-[11px] text-slate-500">下载 / 安装</div>
               <button
                 onClick={() => {
+                  setDownloadCategory('vanilla')
                   setDownloadOpen(true)
                   setDownloadView('form')
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition ${
-                  downloadOpen
+                  downloadCategory === 'vanilla'
                     ? 'border-accent-dim bg-ink-800 text-accent'
-                    : 'border-ink-600 text-slate-200 hover:border-accent-dim hover:text-accent'
+                    : 'border-transparent text-slate-200 hover:border-ink-600 hover:text-accent'
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <IconDownload className="h-4 w-4" />
-                  游戏本体
+                  <IconCube className="h-4 w-4" />
+                  原版游戏
                 </span>
                 <span className="text-[11px] text-slate-500">›</span>
               </button>
+
+              <div className="mt-3 px-1 pb-1 text-[11px] text-slate-500">社区资源</div>
+              {COMMUNITY_CATEGORIES.map((category) => (
+                <button
+                  key={category.id}
+                  onClick={() => {
+                    setDownloadCategory(category.id)
+                    setDownloadOpen(true)
+                    setDownloadView('form')
+                  }}
+                  className={`mb-1 flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[12.5px] transition ${
+                    downloadCategory === category.id
+                      ? 'border-accent-dim bg-ink-800 text-accent'
+                      : 'border-transparent text-slate-300 hover:border-ink-600 hover:text-accent'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <IconMore className="h-4 w-4" />
+                    {category.label}
+                  </span>
+                  <span className="text-[10.5px] text-slate-600">P3</span>
+                </button>
+              ))}
+
               {runningTasks > 0 && (
                 <button
                   onClick={() => {
@@ -648,9 +682,6 @@ export default function App(): React.JSX.Element {
                   <span className="text-[11px] text-slate-500">{runningTasks} 个进行中</span>
                 </button>
               )}
-              <p className="mt-3 text-[11px] text-slate-500">
-                资源中心（模组 / 资源包 / 光影 / 投影）在 P3 接入。
-              </p>
             </div>
           )}
           {tab === 'settings' && (
@@ -934,121 +965,35 @@ export default function App(): React.JSX.Element {
                   )}
                 </div>
       
-                    <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                      <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-sm font-semibold text-slate-200">游戏本体</h2>
-                        <label className="flex items-center gap-1 text-[11px] text-slate-400">
-                          <input
-                            type="checkbox"
-                            checked={snapshots}
-                            onChange={() => {
-                              const next = !snapshots
-                              setSnapshots(next)
-                              void cmc
-                                .versions(next)
-                                .then(setRemote)
-                                .catch((e) => setError(errText(e)))
-                            }}
-                          />
-                          含快照
-                        </label>
+                    {downloadCategory !== 'vanilla' ? (
+                      <div className="flex min-h-0 flex-1 flex-col p-5">
+                        <h2 className="text-sm font-semibold text-slate-200">
+                          {COMMUNITY_CATEGORIES.find((c) => c.id === downloadCategory)?.label}
+                        </h2>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                          社区资源下载（Modrinth + CurseForge）在 P3 接入：会按所选版本与加载器过滤，
+                          自动带上前置依赖，并给出模组的静默更新提示。
+                        </p>
                       </div>
-                      <select
-                        className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                        value={targetVersion}
-                        onChange={(e) => setTargetVersion(e.target.value)}
-                      >
-                        {remote.length === 0 && <option value="">正在获取版本列表…</option>}
-                        {remote.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.id}
-                            {v.type !== 'release' ? ` (${v.type})` : ''}
-                          </option>
-                        ))}
-                      </select>
-      
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <select
-                          className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                          value={loaderType}
-                          onChange={(e) => setLoaderType(e.target.value)}
-                        >
-                          {Object.entries(LOADER_LABEL).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          disabled={loaderType === 'vanilla'}
-                          className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
-                          value={selectedLoader}
-                          onChange={(e) => setSelectedLoader(e.target.value)}
-                        >
-                          {loaderType === 'vanilla' && <option value="">不需要加载器</option>}
-                          {loaderType !== 'vanilla' && loaderList.length === 0 && (
-                            <option value="">正在获取加载器版本…</option>
-                          )}
-                          {loaderList.map((l) => (
-                            <option key={l.version} value={l.version}>
-                              {l.version}
-                              {l.stable ? '' : ' (beta)'}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-      
-                      {/* Optional pack name: PCL lets you name a version (e.g. 落幕曲)
-                          and uses it as the folder name, so keep that here. */}
-                      <label className="mt-3 block text-[12px] text-slate-500">
-                        版本名称（可选）
-                        <input
-                          className="mt-1 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                          placeholder={versionNamePlaceholder(loaderType, targetVersion, selectedLoader)}
-                          value={versionName}
-                          maxLength={64}
-                          onChange={(e) => setVersionName(e.target.value)}
+                    ) : (
+                      <div className="flex min-h-0 flex-1 flex-col p-4">
+                        <VanillaDownload
+                          versions={remote}
+                          target={targetVersion}
+                          loaderType={loaderType}
+                          loaderLabels={LOADER_LABEL}
+                          loaderList={loaderList}
+                          selectedLoader={selectedLoader}
+                          versionName={versionName}
+                          busy={busy === 'install'}
+                          onPick={setTargetVersion}
+                          onLoaderType={setLoaderType}
+                          onLoaderVersion={setSelectedLoader}
+                          onVersionName={setVersionName}
+                          onInstall={() => void onInstall()}
                         />
-                      </label>
-      
-                      {/* Full build label, so the target is never ambiguous:
-                          `Forge 1.20.1 47.2.0` instead of just `47.2.0`. */}
-                      <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[12px]">
-                        <span className="text-slate-500">将安装：</span>
-                        <span className="text-slate-100">
-                          {loaderType === 'vanilla'
-                            ? `Minecraft ${targetVersion || '…'}`
-                            : `${LOADER_LABEL[loaderType] ?? loaderType} ${targetVersion || '…'} ${
-                                selectedLoader || '…'
-                              }`}
-                        </span>
-                        {versionName.trim() && (
-                          <span className="ml-2 text-accent">→ 版本名「{versionName.trim()}」</span>
-                        )}
                       </div>
-      
-                      <div className="mt-4 flex items-center gap-3">
-                        <button
-                          disabled={!targetVersion || busy === 'install'}
-                          onClick={() => void onInstall()}
-                          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          {busy === 'install' ? '下载中…' : '下载 / 校验文件'}
-                        </button>
-                        <span className="text-[11px] text-slate-500">
-                          原版优先官网、镜像兜底；Java 优先清华镜像
-                        </span>
-                      </div>
-                    </div>
-      
-                    <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                      <h2 className="mb-2 text-sm font-semibold text-slate-200">资源中心</h2>
-                      <p className="text-xs text-slate-500">
-                        模组 / 资源包 / 光影 / 投影（Modrinth + CurseForge）与整合包导入在 P3 接入。
-                      </p>
-                    </div>
-      
-                    <ProgressCard progress={progress} percent={percent} />
+                    )}
               </div>
             )
           ) : (
@@ -1124,12 +1069,6 @@ function versionOptionLabel(version: LocalVersionInfo): string {
 }
 
 /** Ghost text for the name input: what the launcher would name this version. */
-function versionNamePlaceholder(type: string, mc: string, loaderVersion: string): string {
-  if (type === 'vanilla') return `例如：原版 ${mc || '1.21.4'}`
-  const label = LOADER_LABEL[type] ?? type
-  return `例如：${label} ${loaderVersion || '…'} 整合包（留空则用 ${label} ${loaderVersion || '…'} ${mc || ''}）`.trim()
-}
-
 function ProgressCard({ progress, percent }: { progress: Progress | null; percent: number }): React.JSX.Element {  return (
     <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
       <h2 className="mb-2 text-sm font-semibold text-slate-200">进度</h2>
