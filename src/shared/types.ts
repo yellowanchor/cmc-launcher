@@ -139,7 +139,8 @@ export interface Settings {
   /** Resource-centre naming preferences. */
   community: {
     /** How a downloaded mod / pack file is named on disk. */
-    fileNameFormat: 'name-version' | 'original' | 'version-name' | 'name'
+    /** PCL2-style file naming for downloaded content. */
+    fileNameFormat: 'bracket-full' | 'bracket' | 'name-first' | 'name-last' | 'original'
     /** Which string leads the Mod management row: the jar name or the file name. */
     modStyle: 'name-first' | 'file-first'
   }

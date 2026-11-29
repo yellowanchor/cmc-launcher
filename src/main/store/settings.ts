@@ -88,7 +88,7 @@ export function defaultSettings(): Settings {
       speedLimitKb: 0
     },
     verifySsl: true,
-    community: { fileNameFormat: 'original', modStyle: 'name-first' },
+    community: { fileNameFormat: 'bracket', modStyle: 'name-first' },
     languageAutoZh: true,
     network: { retries: 2, proxy: '' },
     interface: { animations: true, animSpeed: 1 },
@@ -101,6 +101,23 @@ export function defaultSettings(): Settings {
   }
 }
 
+const LEGACY_FILE_NAME_FORMAT: Record<string, Settings['community']['fileNameFormat']> = {
+  'name-version': 'name-last',
+  'version-name': 'name-first',
+  name: 'bracket'
+}
+
+export function normalizeFileNameFormat(
+  value: unknown
+): Settings['community']['fileNameFormat'] {
+  const allowed = new Set(['bracket-full', 'bracket', 'name-first', 'name-last', 'original'])
+  if (typeof value === 'string') {
+    if (allowed.has(value)) return value as Settings['community']['fileNameFormat']
+    return LEGACY_FILE_NAME_FORMAT[value] ?? 'bracket'
+  }
+  return 'bracket'
+}
+
 export async function loadSettings(): Promise<Settings> {
   const stored = await readJson<Partial<Settings> | null>(getPaths().settingsFile, null)
   const base = defaultSettings()
@@ -110,7 +127,13 @@ export async function loadSettings(): Promise<Settings> {
     ...stored,
     download: { ...base.download, ...(stored.download ?? {}) },
     network: { ...base.network, ...(stored.network ?? {}) },
-    community: { ...base.community, ...(stored.community ?? {}) },
+    // Older builds stored name-version / version-name / name; map them onto the
+    // PCL2-style formats so a saved preference keeps working.
+    community: {
+      ...base.community,
+      ...(stored.community ?? {}),
+      fileNameFormat: normalizeFileNameFormat(stored.community?.fileNameFormat)
+    },
     interface: { ...base.interface, ...(stored.interface ?? {}) },
     // Unknown or older values must not break the memory card.
     memoryMode: stored.memoryMode === 'custom' ? 'custom' : 'auto',

@@ -22,19 +22,28 @@ export const CONTENT_TARGET_DIR: Record<ContentTarget, string> = {
 }
 
 /** Apply the user's naming preference while keeping the original extension. */
-function targetFileName(
+export function targetFileName(
   original: string,
-  title: string,
-  version: string,
-  format: 'name-version' | 'original' | 'version-name' | 'name'
+  name: string,
+  format: 'bracket-full' | 'bracket' | 'name-first' | 'name-last' | 'original'
 ): string {
   if (format === 'original') return original
-  const ext = original.slice(original.lastIndexOf('.'))
+  const dot = original.lastIndexOf('.')
+  const stem = dot > 0 ? original.slice(0, dot) : original
+  const ext = dot > 0 ? original.slice(dot) : ''
+  // Bracket characters are legal on Windows; only the shell-hostile set is
+  // replaced so a Chinese title can never break the download path.
   const clean = (text: string): string => text.replace(/[\\/:*?"<>|]/g, '_').trim() || 'unnamed'
-  const name = clean(title)
-  const ver = clean(version)
-  const stem = format === 'name-version' ? `${name} ${ver}` : format === 'version-name' ? `${ver} ${name}` : name
-  return `${stem}${ext.startsWith('.') ? ext : '.jar'}`
+  const label = clean(name)
+  const body =
+    format === 'bracket-full'
+      ? `【${label}】${stem}`
+      : format === 'bracket'
+        ? `[${label}] ${stem}`
+        : format === 'name-first'
+          ? `${label}-${stem}`
+          : `${stem}-${label}`
+  return `${body}${ext || '.jar'}`
 }
 
 export async function installContentPlan(input: {
@@ -62,10 +71,7 @@ export async function installContentPlan(input: {
     .filter((item) => item.url)
     .map((item) => ({
       urls: [item.url],
-      dest: join(
-        dir,
-        targetFileName(item.fileName, zhNames.get(item.title) ?? item.title, item.versionNumber, format)
-      ),
+      dest: join(dir, targetFileName(item.fileName, zhNames.get(item.title) ?? item.title, format)),
       sha1: item.sha1 ?? undefined,
       size: item.size > 0 ? item.size : undefined,
       label: `${input.target}/${item.fileName}`

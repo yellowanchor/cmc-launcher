@@ -1427,7 +1427,7 @@ export default function App(): React.JSX.Element {
                     <dt className="text-[12px] text-slate-400">文件名格式</dt>
                     <dd>
                       <select
-                        value={settings?.community.fileNameFormat ?? 'original'}
+                        value={settings?.community.fileNameFormat ?? 'bracket'}
                         onChange={(event) =>
                           void patchSettings({
                             community: {
@@ -1438,16 +1438,17 @@ export default function App(): React.JSX.Element {
                         }
                         className="rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
                       >
+                        <option value="bracket-full">【名称】文件名.jar</option>
+                        <option value="bracket">[名称] 文件名.jar</option>
+                        <option value="name-first">名称-文件名.jar</option>
+                        <option value="name-last">文件名-名称.jar</option>
                         <option value="original">保留原文件名（最安全）</option>
-                        <option value="name-version">「名称 版本号」.jar</option>
-                        <option value="version-name">「版本号 名称」.jar</option>
-                        <option value="name">「名称」.jar</option>
                       </select>
                     </dd>
                   </div>
                   <p className="text-[10.5px] leading-relaxed text-slate-500">
-                                          中括号里的名称优先用 MC百科的译名（查不到才退回 Modrinth 的英文标题）。重命名只影响新下载
-                      的文件，已装的 Mod 不动。
+                                          名称优先用 MC百科的译名（查不到才退回 Modrinth 的英文标题）；「文件名」是 Modrinth/CurseForge 的原始 jar
+                      名，所以不会丢版本信息。重命名只影响新下载的文件，已装的 Mod 不动。
                   </p>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-[12px] text-slate-400">Mod 管理样式</dt>
