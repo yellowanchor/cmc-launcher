@@ -151,6 +151,8 @@ export interface Settings {
   interface: {
     /** Page/list transitions; turning it off also disables hover easing. */
     animations: boolean
+    /** Motion speed multiplier: 0.5 = half speed, 2 = twice as fast. */
+    animSpeed: number
   }
   curseForgeKey: string
   msClientId: string

@@ -171,9 +171,11 @@ select option {
    `data-anim="off"` flag (设置 → 界面) or the OS reduced-motion preference
    collapses every animation to zero. */
 :root {
-  --dur-1: 120ms;
-  --dur-2: 180ms;
-  --dur-3: 240ms;
+  /* 设置 → 界面 → 动画速度 writes --anim-scale (0.5–2). */
+  --anim-scale: 1;
+  --dur-1: calc(120ms / var(--anim-scale));
+  --dur-2: calc(180ms / var(--anim-scale));
+  --dur-3: calc(240ms / var(--anim-scale));
 }
 
 @keyframes cmc-fade-up {

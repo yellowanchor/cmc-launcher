@@ -588,8 +588,10 @@ export default function App(): React.JSX.Element {
   // 设置 → 界面 controls the motion system through a root attribute so CSS can
   // kill every transition in one place (see styles.css `data-anim`).
   useEffect(() => {
-    document.documentElement.dataset.anim = settings?.interface.animations === false ? 'off' : 'on'
-  }, [settings?.interface.animations])
+    const ui = settings?.interface
+    document.documentElement.dataset.anim = ui?.animations === false ? 'off' : 'on'
+    document.documentElement.style.setProperty('--anim-scale', String(ui?.animSpeed ?? 1))
+  }, [settings?.interface.animations, settings?.interface.animSpeed])
 
   /** Optimistic settings patch: the UI updates now, the main process confirms. */
   const patchSettings = useCallback(
@@ -1502,7 +1504,7 @@ export default function App(): React.JSX.Element {
                     onChange={(event) =>
                       void patchSettings({
                         interface: {
-                          ...(settings?.interface ?? { animations: true }),
+                          ...(settings?.interface ?? { animations: true, animSpeed: 1 }),
                           animations: event.target.checked
                         }
                       })
@@ -1515,6 +1517,28 @@ export default function App(): React.JSX.Element {
                     </span>
                   </span>
                 </label>
+                <div className="mt-3 flex items-center gap-3 text-[12px] text-slate-300">
+                  <span className="w-16 shrink-0 text-slate-400">动画速度</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2}
+                    step={0.1}
+                    value={settings?.interface.animSpeed ?? 1}
+                    onChange={(event) =>
+                      void patchSettings({
+                        interface: {
+                          ...(settings?.interface ?? { animations: true, animSpeed: 1 }),
+                          animSpeed: Number(event.target.value)
+                        }
+                      })
+                    }
+                    className="h-1 flex-1 accent-emerald-500"
+                  />
+                  <span className="w-12 text-right text-[11px] text-slate-400">
+                    {(settings?.interface.animSpeed ?? 1).toFixed(1)}×
+                  </span>
+                </div>
               </div>
             </>
           )}

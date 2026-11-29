@@ -91,7 +91,7 @@ export function defaultSettings(): Settings {
     community: { fileNameFormat: 'original', modStyle: 'name-first' },
     languageAutoZh: true,
     network: { retries: 2, proxy: '' },
-    interface: { animations: true },
+    interface: { animations: true, animSpeed: 1 },
     curseForgeKey: '',
     msClientId: '',
     closeToTray: true,
