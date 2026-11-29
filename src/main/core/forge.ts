@@ -216,9 +216,21 @@ export async function runInstaller(req: InstallerRequest): Promise<void> {
   }
 
   if (code !== 0) {
-    throw new Error(
-      `安装器退出码 ${code ?? 'null'}，详情见 ${logPath}（常见原因：网络中断或 Java 版本过低）`
-    )
+    // Turn the installer's common stack traces into something actionable.
+    let failureLog = ''
+    try {
+      failureLog = readFileSync(logPath, 'utf8')
+    } catch {
+      /* the log may not exist yet */
+    }
+    const hint = /AccessDeniedException|PermissionDenied/i.test(failureLog)
+      ? '安装器无法写入临时目录（权限被拒绝），请确认 CMC/tmp 目录可写'
+      : /SocketTimeoutException|Connect timed out|UnknownHostException/i.test(failureLog)
+        ? '安装器连不上下载服务器（网络超时），稍后重试或换镜像'
+        : /UnsupportedClassVersionError|Java version/i.test(failureLog)
+          ? 'Java 版本和这个加载器不匹配'
+          : '网络中断或 Java 版本过低'
+    throw new Error(`安装器退出码 ${code ?? 'null'}，详情见 ${logPath}（${hint}）`)
   }
   req.onProgress?.({
     phase: 'installer',
