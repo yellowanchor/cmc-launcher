@@ -5,19 +5,24 @@ import { log } from './log'
 import { runCapture } from './proc'
 
 /**
- * Windows 11 paints a 1px accent-coloured border around every window that still
- * carries WS_THICKFRAME (which a frameless, edge-resizable window needs). There
- * is no Electron API for that colour, so the DWM attribute is set through a
- * throw-away PowerShell P/Invoke: DWMWA_BORDER_COLOR (-2 = no border).
+ * Windows 11 paints a 1px light border around every window that still carries
+ * WS_THICKFRAME (which a frameless, edge-resizable window needs). There is no
+ * Electron API for that colour, so the DWM attribute is set through a
+ * throw-away PowerShell P/Invoke and painted with the page background.
  *
  * Best effort only — if the call is refused the launcher keeps the default
- * accent line but everything else (resizing, dragging) still works.
+ * light line but everything else (resizing, dragging) still works.
  */
 const DWMWA_BORDER_COLOR = 34
-/** `DwmSetWindowAttribute` rejects this on Windows 10; -2 is "no border". */
+/**
+ * The documented "no border" value (0xFFFFFFFE) does not remove the line on
+ * Windows 11 build 26300 — the window keeps a near-white 1px frame — so the
+ * border is painted with the page background instead, where it is invisible.
+ * COLORREF is 0x00BBGGRR: #070b10 (--color-ink-950) → B=0x10, G=0x0b, R=0x07.
+ */
+const BORDER_BACKGROUND = 0x00100b07
+/** Fallback for builds that refuse a custom colour but accept "none". */
 const BORDER_NONE = -2
-/** COLORREF 0x00BBGGRR of #0b0f14 — same as the window background colour. */
-const BORDER_BACKGROUND = 0x00140f0b
 
 function encodedScript(hwnd: bigint, value: number): string {
   const script = [
@@ -62,11 +67,11 @@ export function tintWindowsBorder(win: BrowserWindow): void {
   const succeeded = (text: string): boolean => /^ok$/m.test(text)
   void (async () => {
     try {
-      const first = await setBorder(win, BORDER_NONE)
+      const first = await setBorder(win, BORDER_BACKGROUND)
       if (succeeded(first)) return
-      // Older Windows 10 builds refuse DWMWA_BORDER_COLOR entirely; painting it
-      // with the background colour is the closest fallback there.
-      const second = await setBorder(win, BORDER_BACKGROUND)
+      // Windows 10 builds refuse DWMWA_BORDER_COLOR entirely, so this rarely
+      // helps there — but it is the only other value worth trying.
+      const second = await setBorder(win, BORDER_NONE)
       if (!succeeded(second)) {
         log('system', `窗口边框着色失败（无影响）：${first || second || 'no output'}`)
       }

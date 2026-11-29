@@ -15,10 +15,6 @@ export function ComponentSlot({ onOpenLog }: { onOpenLog?: () => void }) {
           <IconCube className="h-5 w-5" />
         </span>
         <h2 className="text-sm font-semibold text-slate-200">组件区域</h2>
-        <p className="max-w-[34em] text-xs leading-relaxed text-slate-500">
-          右侧这一列留给扩展组件：以后可以放云存档状态、下载队列、版本统计，或者你自己写的卡片。
-          运行日志已改成按需显示，需要排查时再打开。
-        </p>
         {onOpenLog && (
           <button
             type="button"

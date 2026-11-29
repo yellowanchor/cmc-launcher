@@ -437,7 +437,6 @@ export default function App(): React.JSX.Element {
   }, [tasks])
   const showingTasks = tab === 'download' && downloadOpen && downloadView === 'tasks'
 
-  const bestJavaMajor = javas.reduce((max, j) => Math.max(max, j.major), 0)
   const running = launch.status === 'running'
   const percent = progress && progress.total > 0 ? Math.min(100, (progress.done / progress.total) * 100) : 0
 
@@ -968,15 +967,11 @@ export default function App(): React.JSX.Element {
                       {busy === 'launch' ? '启动中…' : '启动游戏'}
                     </button>
                   )}
-                  <span className="text-[11px] text-slate-500">
-                    {running
-                      ? `运行中 (pid ${launch.pid ?? '?'})`
-                      : launch.status === 'crashed'
-                        ? (launch.exitMessage ?? '上次启动异常退出')
-                        : bestJavaMajor > 0
-                          ? `已检测到 Java ${bestJavaMajor}，版本不匹配时会自动下载`
-                          : '未检测到 Java，将自动从国内镜像下载'}
-                  </span>
+                  {(running || launch.status === 'crashed') && (
+                    <span className="text-[11px] text-slate-500">
+                      {running ? `运行中 (pid ${launch.pid ?? '?'})` : (launch.exitMessage ?? '上次启动异常退出')}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1061,9 +1056,6 @@ export default function App(): React.JSX.Element {
                   <option value="normal">中（平衡）</option>
                   <option value="low">低（优先保证其他程序运行，但可能让游戏卡顿，适合挂机时使用）</option>
                 </select>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  游戏启动后由启动器设置进程优先级（高 = 高于正常，低 = 低于正常），同时开启前台优先级提升。设置失败不会影响启动。
-                </p>
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
@@ -1104,9 +1096,6 @@ export default function App(): React.JSX.Element {
                     </>
                   )}
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  全屏会传 <code>--fullscreen</code>；「与启动器尺寸一致」取启动器窗口内容区大小（已排除标题栏）；「最大化」用主显示器工作区大小。个别老版本（如 Forge 1.12.2）可能忽略自定义高度。
-                </p>
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
@@ -1186,10 +1175,7 @@ export default function App(): React.JSX.Element {
                   onChange={(event) => void patchSettings({ javaPath: event.target.value || null })}
                   className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
                 >
-                  <option value="">
-                    自动选择（按版本要求，缺什么下什么
-                    {current?.requiredJavaMajor ? `，需要 Java ${current.requiredJavaMajor}` : ''}）
-                  </option>
+                  <option value="">自动选择</option>
                   {javas.map((java) => (
                     <option key={java.path} value={java.path}>
                       Java {java.major} · {java.version}（{java.source}）
@@ -1212,25 +1198,10 @@ export default function App(): React.JSX.Element {
                     alt="启动器背景"
                     className="mb-3 h-28 w-full rounded-lg border border-ink-700 object-cover"
                   />
-                ) : (
-                  <p className="mb-3 text-[11px] text-slate-500">当前使用默认深色背景。</p>
-                )}
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <SmallButton onClick={() => void onPickBackground()}>选择图片…</SmallButton>
                   <SmallButton onClick={() => void onClearBackground()}>恢复默认</SmallButton>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-2 text-sm font-semibold text-slate-200">目录</h2>
-                <p className="mb-1 text-[11px] text-slate-500">游戏目录（.minecraft，所有版本 / 存档 / 模组都在这里）</p>
-                <p className="mb-3 break-all text-[11px] text-slate-400">{minecraftDir}</p>
-                <p className="mb-1 text-[11px] text-slate-500">启动器目录（配置 / 实例元数据 / 日志）</p>
-                <p className="mb-3 break-all text-[11px] text-slate-400">{dataRoot}</p>
-                <div className="flex flex-wrap gap-2">
-                  <SmallButton onClick={() => void cmc.openFolder('minecraft')}>打开 .minecraft</SmallButton>
-                  <SmallButton onClick={() => void cmc.openFolder('root')}>打开启动器目录</SmallButton>
-                  <SmallButton onClick={() => void cmc.openFolder('logs')}>打开日志</SmallButton>
                 </div>
               </div>
             </>

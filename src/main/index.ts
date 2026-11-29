@@ -67,11 +67,17 @@ function createWindow(): void {
     }
   })
 
-  // Repaint the DWM resize border so the accent-coloured 1px outline Windows
-  // puts around frameless/thick-framed windows disappears (best effort, async).
-  tintWindowsBorder(window)
-
-  window.once('ready-to-show', () => window?.show())
+  // Repaint the DWM resize border so the light 1px outline Windows puts around
+  // frameless/thick-framed windows disappears (best effort, async). It has to
+  // run *after* the window is shown — Windows recreates the frame on show and
+  // silently drops an attribute set while the window is still hidden.
+  window.once('ready-to-show', () => {
+    window?.show()
+    if (window) tintWindowsBorder(window)
+  })
+  window.on('restore', () => {
+    if (window) tintWindowsBorder(window)
+  })
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)

@@ -490,10 +490,7 @@ export default function VersionSettings({
               onChange={(e) => void save({ javaPath: e.target.value || null })}
               className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
             >
-              <option value="">
-                自动选择（按版本要求，缺什么下什么
-                {detail.requiredJavaMajor ? `，需要 Java ${detail.requiredJavaMajor}` : ''}）
-              </option>
+              <option value="">自动选择</option>
               {javaCandidates.map((java) => (
                 <option key={java.path} value={java.path}>
                   Java {java.major} · {java.version} · {java.source}
