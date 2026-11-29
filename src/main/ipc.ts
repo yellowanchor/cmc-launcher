@@ -14,7 +14,8 @@ import {
   type Settings,
   type VersionSummary,
   type LoaderType,
-  type VersionSettingPatch
+  type VersionSettingPatch,
+  type ContentTarget
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
@@ -60,6 +61,8 @@ import {
   updateVersionSettings
 } from './store/versionDetail'
 import { checkModUpdates } from './core/modUpdates'
+import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, searchContent } from './core/modrinth'
+import { installContentPlan } from './core/modInstall'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { currentContext } from './core/rules'
@@ -530,8 +533,91 @@ export function registerIpc(): void {
     }
   })
 
+  // Resource centre (P3): Modrinth-only catalogue. Search / project / versions
+  // are read-only; `content:plan` resolves required dependencies and
+  // `content:install` downloads the plan into the local version's folder.
+  ipcMain.handle(CH.contentSearch, async (_e, input: unknown) => {
+    try {
+      return ok(await searchContent(input as Parameters<typeof searchContent>[0]))
+    } catch (error) {
+      return fail('NETWORK', `搜索失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.contentProject, async (_e, idOrSlug: string) => {
+    try {
+      return ok(await fetchProject(idOrSlug))
+    } catch (error) {
+      return fail('NETWORK', `读取项目失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.contentVersions, async (_e, projectId: string, filter: unknown) => {
+    try {
+      return ok(
+        await fetchVersions(projectId, (filter ?? {}) as { mcVersion?: string; loader?: string })
+      )
+    } catch (error) {
+      return fail('NETWORK', `读取版本列表失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.contentPlan, async (_e, input: { projectVersionId: string; mcVersion: string; loader: string }) => {
+    try {
+      const [version] = await fetchVersionsByIds([input.projectVersionId])
+      if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
+      return ok(await buildInstallPlan(version, { mcVersion: input.mcVersion, loader: input.loader }))
+    } catch (error) {
+      return fail('NETWORK', `解析依赖失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(
+    CH.contentInstall,
+    async (
+      _e,
+      input: {
+        versionId: string
+        projectVersionId: string
+        target: ContentTarget
+      }
+    ) => {
+      const detail = await readVersionDetail(input.versionId)
+      if (!detail) return fail('NOT_FOUND', `版本 ${input.versionId} 不在本地`)
+      try {
+        const [version] = await fetchVersionsByIds([input.projectVersionId])
+        if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
+        const plan = await buildInstallPlan(version, {
+          mcVersion: detail.mcVersion,
+          loader: detail.loader.type
+        })
+        await ensureInstance({ versionId: detail.id, mcVersion: detail.mcVersion })
+        const result = await installContentPlan({
+          versionId: detail.id,
+          gameDir: detail.gameDir,
+          target: input.target,
+          plan,
+          onProgress: (done, total, bytesDone, bytesTotal, label) =>
+            emitProgress({
+              phase: 'assets',
+              done,
+              total,
+              bytesDone,
+              bytesTotal,
+              current: label
+            })
+        })
+        return ok(result)
+      } catch (error) {
+        return fail('NETWORK', `安装失败：${String(error)}`)
+      }
+    }
+  )
+
   // Built-in icon library (shipped art + files dropped into CMC/icons/).
-  ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))  // Pick one of the built-in icons for a version; `null` clears it again.
+  ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))
+
+  // Pick one of the built-in icons for a version; `null` clears it again.
   ipcMain.handle(CH.versionSetIcon, async (_e, id: string, iconId: string | null) => {
     const detail = await readVersionDetail(id)
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)

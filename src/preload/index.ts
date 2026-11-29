@@ -32,6 +32,14 @@ const api = {
   loaders: {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)
   },
+  content: {
+    search: (input: unknown) => ipcRenderer.invoke(CH.contentSearch, input),
+    project: (idOrSlug: string) => ipcRenderer.invoke(CH.contentProject, idOrSlug),
+    versions: (projectId: string, filter: unknown) =>
+      ipcRenderer.invoke(CH.contentVersions, projectId, filter),
+    plan: (input: unknown) => ipcRenderer.invoke(CH.contentPlan, input),
+    install: (input: unknown) => ipcRenderer.invoke(CH.contentInstall, input)
+  },
   installVanilla: (input: unknown) => ipcRenderer.invoke(CH.installVanilla, input),
   installLoader: (input: unknown) => ipcRenderer.invoke(CH.installLoader, input),
   launch: {

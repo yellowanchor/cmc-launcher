@@ -14,6 +14,7 @@ import {
 import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
+import ResourceBrowser from './components/ResourceBrowser'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { AiSettingsCard } from './components/AiSettingsCard'
 import { AiReportDialog } from './components/AiReportDialog'
@@ -31,6 +32,7 @@ import type { AiEvent } from '@shared/ai'
 import type {
   AccountsView,
   AiReportMeta,
+  ContentKind,
   JavaCandidate,
   LaunchStateView,
   LoaderType,
@@ -1247,14 +1249,12 @@ export default function App(): React.JSX.Element {
                 </div>
       
                     {downloadCategory !== 'vanilla' ? (
-                      <div className="flex min-h-0 flex-1 flex-col p-5">
-                        <h2 className="text-sm font-semibold text-slate-200">
-                          {COMMUNITY_CATEGORIES.find((c) => c.id === downloadCategory)?.label}
-                        </h2>
-                        <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                          社区资源下载（Modrinth + CurseForge）在 P3 接入：会按所选版本与加载器过滤，
-                          自动带上前置依赖，并给出模组的静默更新提示。
-                        </p>
+                      <div className="flex min-h-0 flex-1 flex-col p-4">
+                        <ResourceBrowser
+                          kind={downloadCategory as ContentKind}
+                          target={current ?? null}
+                          onError={setError}
+                        />
                       </div>
                     ) : (
                       <div className="flex min-h-0 flex-1 flex-col p-4">

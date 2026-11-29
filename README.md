@@ -178,6 +178,17 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 - 返回 `{total, known, updates, error}`：`known` 是 Modrinth 认识的 jar 数（本地自制 / 未发布的模组不算），网络失败时 `error` 有值而界面不崩。
 - 单测覆盖：元数据解析（Fabric/Forge 两种）、跳过 `.disabled` 与非 jar、只报告有更新的 jar、网络错误不抛。
 
+## 资源中心（P3-1：Modrinth 浏览与一键安装）
+
+「下载 → 社区资源」里的 **Mod / 整合包 / 数据包 / 资源包 / 光影包** 现在都是真的浏览器（数据来自 Modrinth，无需 API Key）：
+
+- 左栏分类，右栏上方搜索框 + 排序（相关度 / 下载量 / 最新发布 / 最近更新）；搜索会自动带上**当前选中版本的 Minecraft 版本与加载器**作为 facets，也可以在最右侧输入框临时改 MC 版本（留空跟随启动页）。
+- 点条目看详情：图标、简介、**版本下拉**（已在主进程按 MC 版本 + 加载器过滤）、文件名与大小、`需要 N 个前置（会自动装上）`，右侧「安装到 <版本>」。
+- 安装会解析 `required` 依赖（`dependency_type: 'required'`，按 project 去重，能拿到 `version_id` 就用它，否则取该 MC 版本最新），一并下载到 `<gameDir>/<mods|resourcepacks|shaderpacks|datapacks>`；日志 `installed N/M file(s) into <dir>`，界面回显装好的文件名。
+- 实测例子：装 Iris Shaders（1.11.7+mc26.3）→ 自动带上 Sodium，`已安装 2 个文件到 mods/`。
+- 两个 Modrinth API 细节（踩过）：`/search` 的 `facets` 必须是**字符串数组的数组**（`[["project_type:mod"],["versions:1.21.4"]]`），多嵌套一层 JSON 会 `HTTP 400`；批量取版本要用 `GET /versions?ids=[...]`（不是 POST）。
+- 图标来自 `cdn.modrinth.com`，因此 `index.html` 的 CSP 从 `img-src 'self' data:` 放宽到 `img-src 'self' data: https:`（`connect-src` 不变，所有网络请求仍在主进程）。
+
 ## 已知环境坑（都在代码里做了规避）
 
 1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。

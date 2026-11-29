@@ -12,6 +12,14 @@ import type {
   ModFileInfo,
   ModUpdate,
   ModUpdateReport,
+  ContentHit,
+  ContentInstallPlan,
+  ContentInstallResult,
+  ContentKind,
+  ContentProject,
+  ContentSearchResult,
+  ContentTarget,
+  ContentVersion,
   Progress,
   Settings,
   SystemMemoryView,
@@ -81,6 +89,13 @@ interface Bridge {
   }
   icons: { list: () => Promise<unknown> }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
+  content: {
+    search: (input: unknown) => Promise<unknown>
+    project: (idOrSlug: string) => Promise<unknown>
+    versions: (projectId: string, filter: unknown) => Promise<unknown>
+    plan: (input: unknown) => Promise<unknown>
+    install: (input: unknown) => Promise<unknown>
+  }
   installVanilla: (input: unknown) => Promise<unknown>
   installLoader: (input: unknown) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
@@ -175,6 +190,37 @@ export const versionIcon = (id: string): Promise<string | null> =>
 /** Silent mod update check against Modrinth; nothing is downloaded or replaced. */
 export const checkModUpdates = (id: string): Promise<ModUpdateReport> =>
   unwrap<ModUpdateReport>(bridge.versions.checkModUpdates(id))
+
+/** Resource centre (Modrinth). */
+export const searchContent = (input: {
+  kind: ContentKind
+  query?: string
+  mcVersion?: string
+  loader?: string
+  limit?: number
+  offset?: number
+  sortBy?: string
+}): Promise<ContentSearchResult> => unwrap<ContentSearchResult>(bridge.content.search(input))
+
+export const contentProject = (idOrSlug: string): Promise<ContentProject> =>
+  unwrap<ContentProject>(bridge.content.project(idOrSlug))
+
+export const contentVersions = (
+  projectId: string,
+  filter: { mcVersion?: string; loader?: string }
+): Promise<ContentVersion[]> => unwrap<ContentVersion[]>(bridge.content.versions(projectId, filter))
+
+export const contentPlan = (input: {
+  projectVersionId: string
+  mcVersion: string
+  loader: string
+}): Promise<ContentInstallPlan> => unwrap<ContentInstallPlan>(bridge.content.plan(input))
+
+export const contentInstall = (input: {
+  versionId: string
+  projectVersionId: string
+  target: ContentTarget
+}): Promise<ContentInstallResult> => unwrap<ContentInstallResult>(bridge.content.install(input))
 
 /** Built-in icon library (shipped art plus anything dropped into `CMC/icons/`). */
 export const iconList = (): Promise<PickerIcon[]> => unwrap<PickerIcon[]>(bridge.icons.list())
@@ -286,6 +332,14 @@ export type {
   AccountsView,
   AiReportMeta,
   ApiResult,
+  ContentHit,
+  ContentInstallPlan,
+  ContentInstallResult,
+  ContentKind,
+  ContentProject,
+  ContentSearchResult,
+  ContentTarget,
+  ContentVersion,
   Instance,
   JavaCandidate,
   LoaderType,

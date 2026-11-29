@@ -1,0 +1,75 @@
+/**
+ * Downloads a resolved Modrinth install plan into a version's game directory.
+ *
+ * The plan is produced by `core/modrinth.ts` (root project + required
+ * dependencies); this module only knows how to place and verify files, so it
+ * stays usable for mods, resource packs, shaders and data packs alike.
+ */
+import { join } from 'node:path'
+import type { ContentInstallPlan, ContentInstallResult, ContentTarget } from '@shared/types'
+import { downloadMany, type DownloadTask } from '../net/download'
+import { ensureDir } from '../util/fsx'
+import { log } from '../util/log'
+
+/** Folder inside `<gameDir>` for each resource-centre category. */
+export const CONTENT_TARGET_DIR: Record<ContentTarget, string> = {
+  mods: 'mods',
+  resourcepacks: 'resourcepacks',
+  shaderpacks: 'shaderpacks',
+  datapacks: 'datapacks'
+}
+
+export async function installContentPlan(input: {
+  versionId: string
+  gameDir: string
+  target: ContentTarget
+  plan: ContentInstallPlan
+  onProgress?: (done: number, total: number, bytesDone: number, bytesTotal: number, label: string) => void
+  signal?: AbortSignal
+}): Promise<ContentInstallResult> {
+  const dir = join(input.gameDir, CONTENT_TARGET_DIR[input.target])
+  await ensureDir(dir)
+
+  const items = [input.plan.root, ...input.plan.dependencies]
+  const tasks: DownloadTask[] = items
+    .filter((item) => item.url)
+    .map((item) => ({
+      urls: [item.url],
+      dest: join(dir, item.fileName),
+      sha1: item.sha1 ?? undefined,
+      size: item.size > 0 ? item.size : undefined,
+      label: `${input.target}/${item.fileName}`
+    }))
+
+  const missing = items.filter((item) => !item.url).map((item) => item.fileName)
+  const result = await downloadMany(tasks, {
+    concurrency: 6,
+    onProgress: input.onProgress,
+    signal: input.signal
+  })
+
+  const failed: { file: string; reason: string }[] = [
+    ...result.failed.map((failure) => ({
+      file: failure.task.dest.split(/[\\/]/).pop() ?? failure.task.label,
+      reason: String(failure.error)
+    })),
+    ...missing.map((file) => ({ file, reason: '这个版本没有提供可下载的文件' }))
+  ]
+  const failedNames = new Set(failed.map((item) => item.file))
+  const installed = items
+    .map((item) => item.fileName)
+    .filter((fileName) => !failedNames.has(fileName))
+
+  log(
+    'mods',
+    `installed ${installed.length}/${items.length} file(s) into ${dir}` +
+      (failed.length > 0 ? ` (${failed.length} failed)` : '')
+  )
+
+  return {
+    versionId: input.versionId,
+    target: input.target,
+    installed,
+    failed
+  }
+}

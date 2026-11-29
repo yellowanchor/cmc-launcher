@@ -268,6 +268,87 @@ export interface ModUpdateReport {
   error: string | null
 }
 
+/** Resource-centre categories, mapped to Modrinth `project_type`. */
+export type ContentKind = 'mod' | 'modpack' | 'resourcepack' | 'shader' | 'datapack'
+
+/** Where a downloaded file lands inside the version's game directory. */
+export type ContentTarget = 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks'
+
+export interface ContentHit {
+  id: string
+  slug: string
+  title: string
+  description: string
+  iconUrl: string | null
+  downloads: number
+  follows: number
+  categories: string[]
+  kind: ContentKind
+}
+
+export interface ContentSearchResult {
+  hits: ContentHit[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface ContentDependency {
+  projectId: string | null
+  versionId: string | null
+  kind: 'required' | 'optional' | 'incompatible' | 'embedded'
+}
+
+export interface ContentVersion {
+  id: string
+  projectId: string
+  name: string
+  versionNumber: string
+  releaseType: string
+  gameVersions: string[]
+  loaders: string[]
+  downloads: number
+  datePublished: string
+  changelog: string | null
+  fileName: string
+  fileUrl: string
+  fileSize: number
+  sha1: string | null
+  dependencies: ContentDependency[]
+}
+
+export interface ContentProject extends ContentHit {
+  body: string
+  sourceUrl: string | null
+}
+
+/** One downloadable file of an install plan (root project or a required dependency). */
+export interface ContentPlanItem {
+  projectId: string
+  slug: string | null
+  title: string
+  versionId: string
+  versionNumber: string
+  fileName: string
+  url: string
+  size: number
+  sha1: string | null
+  dependency: boolean
+}
+
+export interface ContentInstallPlan {
+  root: ContentPlanItem
+  dependencies: ContentPlanItem[]
+  unresolved: { projectId: string; title: string; reason: string }[]
+}
+
+export interface ContentInstallResult {
+  versionId: string
+  target: ContentTarget
+  installed: string[]
+  failed: { file: string; reason: string }[]
+}
+
 /** Everything the per-version settings page needs, in one round trip. */
 export interface VersionDetailView {
   id: string
@@ -393,6 +474,11 @@ export const CH = {
   versionDelete: 'version:delete',
   versionPickIcon: 'version:pickIcon',
   modsCheckUpdates: 'mods:checkUpdates',
+  contentSearch: 'content:search',
+  contentProject: 'content:project',
+  contentVersions: 'content:versions',
+  contentPlan: 'content:plan',
+  contentInstall: 'content:install',
   versionIcon: 'version:icon',
   versionSetIcon: 'version:setIcon',
   iconList: 'icons:list',
