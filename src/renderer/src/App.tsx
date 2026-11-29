@@ -20,6 +20,7 @@ import { AiSettingsCard } from './components/AiSettingsCard'
 import { AiReportDialog } from './components/AiReportDialog'
 import { VersionIcon } from './components/LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
+import { faceAvatarDataUrl, remoteAvatarUrl } from './lib/avatar'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -104,6 +105,9 @@ export default function App(): React.JSX.Element {
    * when the log panel is switched on (更多 → 功能显示).
    */
   const showRight = tab === 'download' ? downloadOpen : showLog
+  /** Seed for the player head: real uuid when we have one, else the account id. */
+  const currentAccount = accountView?.accounts.find((entry) => entry.id === accountView.current) ?? null
+  const currentAccountKey = currentAccount?.uuid || currentAccount?.id || 'offline'
 
   // Errors are transient notifications here, not a state the user has to clear.
   useEffect(() => {
@@ -862,17 +866,19 @@ export default function App(): React.JSX.Element {
 
                 {accountView && accountView.accounts.length > 0 && (
                   <div className="mb-3 flex items-center gap-2">
-                    {/* Skin head: mc-heads renders any uuid, so offline accounts
-                        get their deterministic head too (no upload involved). */}
+                    {/* Skin head: real uuid → mc-heads (may be unreachable in CN),
+                        otherwise / on failure → locally drawn face so the slot is
+                        never empty. */}
                     <img
                       key={accountView.current ?? 'none'}
-                      src={`https://mc-heads.net/avatar/${
-                        accountView.accounts.find((a) => a.id === accountView.current)?.uuid ?? 'MHF_Steve'
-                      }/64`}
+                      src={remoteAvatarUrl(currentAccountKey, 64)}
                       alt=""
                       className="h-9 w-9 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
                       onError={(e) => {
-                        ;(e.target as HTMLImageElement).style.visibility = 'hidden'
+                        const img = e.target as HTMLImageElement
+                        if (img.dataset.fallback === '1') return
+                        img.dataset.fallback = '1'
+                        img.src = faceAvatarDataUrl(currentAccountKey)
                       }}
                     />
                     <select
