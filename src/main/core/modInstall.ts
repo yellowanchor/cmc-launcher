@@ -11,6 +11,7 @@ import { downloadMany, type DownloadTask } from '../net/download'
 import { ensureDir } from '../util/fsx'
 import { log } from '../util/log'
 import { loadSettings } from '../store/settings'
+import { lookupZhNames } from './modNamesZh'
 
 /** Folder inside `<gameDir>` for each resource-centre category. */
 export const CONTENT_TARGET_DIR: Record<ContentTarget, string> = {
@@ -51,11 +52,20 @@ export async function installContentPlan(input: {
   // 设置 → 社区资源 → 文件名格式. Renaming before download keeps the jar's
   // integrity hash intact (only the path changes).
   const format = (await loadSettings()).community?.fileNameFormat ?? 'original'
+  // PCL2-style names put the Chinese title in front of the bracket. Look it up
+  // on MC百科 once per install; a miss keeps the English title.
+  const zhNames =
+    format === 'original'
+      ? new Map<string, string>()
+      : await lookupZhNames(items.map((item) => item.title)).catch(() => new Map<string, string>())
   const tasks: DownloadTask[] = items
     .filter((item) => item.url)
     .map((item) => ({
       urls: [item.url],
-      dest: join(dir, targetFileName(item.fileName, item.title, item.versionNumber, format)),
+      dest: join(
+        dir,
+        targetFileName(item.fileName, zhNames.get(item.title) ?? item.title, item.versionNumber, format)
+      ),
       sha1: item.sha1 ?? undefined,
       size: item.size > 0 ? item.size : undefined,
       label: `${input.target}/${item.fileName}`

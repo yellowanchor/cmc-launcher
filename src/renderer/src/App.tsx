@@ -6,6 +6,7 @@ import {
   IconCloud,
   IconCube,
   IconDownload,
+  IconLayers,
   IconMore,
   IconPlay,
   IconSettings,
@@ -64,6 +65,14 @@ const DEFAULT_DOWNLOAD: Settings['download'] = {
   speedLimitKb: 0
 }
 
+const SETTINGS_TABS = [
+  { id: 'start', label: '启动', icon: IconPlay },
+  { id: 'look', label: '个性化', icon: IconLayers },
+  { id: 'download', label: '下载', icon: IconDownload },
+  { id: 'network', label: '网络', icon: IconCloud },
+  { id: 'misc', label: '其他', icon: IconMore }
+] as const
+
 const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'mod', label: 'Mod' },
   { id: 'modpack', label: '整合包' },
@@ -103,6 +112,7 @@ export default function App(): React.JSX.Element {
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
   const [downloadCategory, setDownloadCategory] = useState('vanilla')
+  const [settingsSection, setSettingsSection] = useState<'start' | 'look' | 'download' | 'network' | 'misc'>('start')
   /** A pack archive dropped onto the window, handed to the import dialog. */
   const [pendingPack, setPendingPack] = useState<string | ModpackInfo | null>(null)
   /** True while a file is being dragged over the window (shows the drop hint). */
@@ -771,9 +781,11 @@ export default function App(): React.JSX.Element {
 
       <main
         className={`grid flex-1 gap-4 overflow-hidden p-4 ${
-          tab === 'download'
-            ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
-            : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
+          tab === 'settings'
+            ? 'grid-cols-[minmax(0,1fr)]'
+            : tab === 'download'
+              ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
+              : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
         }`}
       >
         <section
@@ -1091,8 +1103,28 @@ export default function App(): React.JSX.Element {
             </div>
           )}
           {tab === 'settings' && (
-            <>
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <div className="flex min-h-0 flex-1 gap-4">
+              <nav className="flex w-[148px] shrink-0 flex-col gap-1.5">
+                {SETTINGS_TABS.map((item) => {
+                  const active = settingsSection === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setSettingsSection(item.id)}
+                      className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-[12.5px] transition ${
+                        active
+                          ? 'border-accent-dim bg-ink-800 text-accent'
+                          : 'border-transparent text-slate-300 hover:border-ink-600 hover:text-accent'
+                      }`}
+                    >
+                      <item.icon className="h-4 w-4" />
+                      {item.label}
+                    </button>
+                  )
+                })}
+              </nav>
+              <div className="settings-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1" data-active={settingsSection}>
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">进程优先级</h2>
                 <select
                   value={settings?.processPriority ?? 'normal'}
@@ -1107,7 +1139,7 @@ export default function App(): React.JSX.Element {
                 </select>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">窗口大小</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -1147,7 +1179,7 @@ export default function App(): React.JSX.Element {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">启动器可见性</h2>
                 <select
                   value={settings?.launcherVisibility ?? 'keep'}
@@ -1170,12 +1202,14 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
-              <MemoryCard
-                settings={settings}
-                versionId={current?.id}
-                onChange={setSettings}
-                onError={setError}
-              />
+              <div data-sec="start">
+                <MemoryCard
+                  settings={settings}
+                  versionId={current?.id}
+                  onChange={setSettings}
+                  onError={setError}
+                />
+              </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">内存管理（GC）</h2>
@@ -1209,7 +1243,7 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">本地 Java</h2>
                   <button
@@ -1236,7 +1270,7 @@ export default function App(): React.JSX.Element {
                 )}
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="look">
                 <h2 className="mb-2 text-sm font-semibold text-slate-200">启动器背景</h2>
                 <p className="mb-3 text-[11px] text-slate-500">
                   自定义图片保存在 <span className="text-slate-400">CMC/background/</span>
@@ -1254,7 +1288,7 @@ export default function App(): React.JSX.Element {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="download">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">下载</h2>
                 <dl className="grid gap-3">
                   <div className="flex items-center justify-between gap-3">
@@ -1386,7 +1420,7 @@ export default function App(): React.JSX.Element {
                 </dl>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="download">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">社区资源</h2>
                 <dl className="grid gap-3">
                   <div className="flex items-center justify-between gap-3">
@@ -1412,8 +1446,8 @@ export default function App(): React.JSX.Element {
                     </dd>
                   </div>
                   <p className="text-[10.5px] leading-relaxed text-slate-500">
-                    这里的「名称」来自 Modrinth 的项目标题（多为英文，暂无中文译名源）。
-                    重命名只影响新下载的文件，已装的 Mod 不动。
+                                          中括号里的名称优先用 MC百科的译名（查不到才退回 Modrinth 的英文标题）。重命名只影响新下载
+                      的文件，已装的 Mod 不动。
                   </p>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-[12px] text-slate-400">Mod 管理样式</dt>
@@ -1438,7 +1472,7 @@ export default function App(): React.JSX.Element {
                 </dl>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="network">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">网络</h2>
                 <div className="grid gap-3">
                   <div className="flex items-center justify-between gap-3">
@@ -1478,7 +1512,7 @@ export default function App(): React.JSX.Element {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="misc">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">辅助功能</h2>
                 <label className="flex items-start gap-2 text-[12px] text-slate-300">
                   <input
@@ -1497,7 +1531,7 @@ export default function App(): React.JSX.Element {
                 </label>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="look">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">界面</h2>
                 <label className="flex items-start gap-2 text-[12px] text-slate-300">
                   <input
@@ -1543,7 +1577,8 @@ export default function App(): React.JSX.Element {
                   </span>
                 </div>
               </div>
-            </>
+              </div>
+            </div>
           )}
 
           {tab === 'more' && (
@@ -1741,7 +1776,7 @@ export default function App(): React.JSX.Element {
 
         </section>
 
-        {(
+        {tab !== 'settings' && (
         <section className="flex min-h-0 flex-col rounded-xl border border-ink-700 bg-ink-900">
           {tab === 'download' && downloadOpen ? (
             downloadView === 'tasks' ? (

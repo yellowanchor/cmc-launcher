@@ -528,3 +528,13 @@ html[data-anim='off'] .zombie-leg-front {
     0 10px 24px rgba(0, 0, 0, 0.55),
     0 30px 60px -26px rgba(0, 0, 0, 0.95);
 }
+
+/* Settings page: left category rail, the right pane shows one group at a time. */
+.settings-body { scrollbar-gutter: stable; }
+.settings-body[data-active='start'] > :not([data-sec='start']),
+.settings-body[data-active='look'] > :not([data-sec='look']),
+.settings-body[data-active='download'] > :not([data-sec='download']),
+.settings-body[data-active='network'] > :not([data-sec='network']),
+.settings-body[data-active='misc'] > :not([data-sec='misc']) {
+  display: none;
+}
