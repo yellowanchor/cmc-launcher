@@ -669,6 +669,7 @@ export const CH = {
   accountsSelect: 'accounts:select',
   accountsRename: 'accounts:rename',
   accountsRemove: 'accounts:remove',
+  accountsSkins: 'accounts:skins',
   appearancePickBackground: 'appearance:pickBackground',
   appearanceClearBackground: 'appearance:clearBackground',
   appearanceBackgroundData: 'appearance:backgroundData',

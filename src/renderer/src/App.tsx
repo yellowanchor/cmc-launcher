@@ -26,7 +26,8 @@ import { HelpCard } from './components/HelpCard'
 import { AiReportDialog } from './components/AiReportDialog'
 import { VersionIcon } from './components/LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
-import { faceAvatarDataUrl, remoteAvatarUrl } from './lib/avatar'
+import { remoteAvatarUrl } from './lib/avatar'
+import SkinAvatar from './components/SkinAvatar'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -108,6 +109,8 @@ export default function App(): React.JSX.Element {
   const [appVersion, setAppVersion] = useState('')
   const [electronVersion, setElectronVersion] = useState('')
   const [accountView, setAccountView] = useState<AccountsView | null>(null)
+  /** Cached offline skins per account id, so the home avatar shows the real face. */
+  const [accountSkins, setAccountSkins] = useState<Record<string, string | null>>({})
   const [addingAccount, setAddingAccount] = useState(false)
   /** Which account type the home card is showing; the list under it is filtered by this. */
   const [accountTab, setAccountTab] = useState<'msa' | 'offline' | 'authlib'>('offline')
@@ -143,12 +146,25 @@ export default function App(): React.JSX.Element {
   const currentAccount = accountView?.accounts.find((entry) => entry.id === accountView.current) ?? null
   const currentAccountKey = currentAccount?.uuid || currentAccount?.id || 'offline'
   /**
-   * Offline accounts have no server-side skin at all, and mc-heads is often
-   * unreachable from mainland China — so draw the head locally straight away and
-   * only ask the network for real MSA accounts.
+   * Reload the cached skins whenever the account list or the skin popup changes;
+   * the avatar is drawn from the account's own texture instead of a hash.
    */
-  const currentAvatarSrc =
-    currentAccount?.type === 'msa' ? remoteAvatarUrl(currentAccountKey, 64) : faceAvatarDataUrl(currentAccountKey)
+  const accountDialogOpen = accountDialog
+  useEffect(() => {
+    if (!accountView) return
+    let alive = true
+    void cmc
+      .accountSkins()
+      .then((map) => {
+        if (alive) setAccountSkins(map)
+      })
+      .catch(() => {
+        /* skins are cosmetic; never block the home page */
+      })
+    return () => {
+      alive = false
+    }
+  }, [accountView, accountDialogOpen])
 
   /**
    * The account rendered by the home card: the current one when it matches the
@@ -981,22 +997,22 @@ export default function App(): React.JSX.Element {
 
                 {shownAccount ? (
                   <div className="mb-3 flex items-start gap-3">
-                    <img
-                      key={shownAccount.id}
-                      src={
-                        shownAccount.id === currentAccount?.id
-                          ? currentAvatarSrc
-                          : faceAvatarDataUrl(shownAccount.name)
-                      }
-                      alt=""
-                      className="h-12 w-12 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
-                      onError={(e) => {
-                        const img = e.target as HTMLImageElement
-                        if (img.dataset.fallback === '1') return
-                        img.dataset.fallback = '1'
-                        img.src = faceAvatarDataUrl(shownAccount.name)
-                      }}
-                    />
+                    {shownAccount.type === 'msa' ? (
+                      <img
+                        key={shownAccount.id}
+                        src={remoteAvatarUrl(shownAccount.uuid || shownAccount.id, 48)}
+                        alt=""
+                        className="h-12 w-12 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
+                      />
+                    ) : (
+                      <SkinAvatar
+                        key={shownAccount.id}
+                        dataUrl={accountSkins[shownAccount.id] ?? null}
+                        seed={shownAccount.name}
+                        size={48}
+                        className="h-12 w-12 shrink-0 rounded-md border border-ink-600 bg-ink-850"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm text-slate-100">{shownAccount.name}</div>
                       <div className="text-[11px] text-slate-500">
@@ -2053,12 +2069,13 @@ export default function App(): React.JSX.Element {
         mode={accountDialog}
         accountId={shownAccount?.id ?? null}
         accountName={shownAccount?.name ?? ''}
+        skins={accountSkins}
         versionId={current?.id ?? null}
         accounts={accountView?.accounts ?? []}
         current={accountView?.current ?? null}
         onClose={() => setAccountDialog(null)}
         onChanged={(view) => {
-          setAccountView(view)
+          setAccountView({ ...view })
           const next = view.accounts.find((entry) => entry.id === view.current)
           if (next) setUsername(next.name)
         }}

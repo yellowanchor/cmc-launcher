@@ -27,6 +27,7 @@ import { exists } from './util/fsx'
 import { readFolderIcons, type IconFolder } from './core/fileIcons'
 import { lookupModInfo } from './core/modrinthLookup'
 import { loadSettings, saveSettings } from './store/settings'
+import { ensureNamePreset } from './core/skins'
 import {
   addOfflineAccount,
   renameAccount,
@@ -1429,11 +1430,45 @@ export function registerIpc(): void {
     )
   })
 
-  ipcMain.handle(CH.accountsList, async () => ok(accountsView(await loadAccounts())))
+  /**
+   * Keep "Steve"/"Alex" offline accounts on their matching default texture:
+   * the avatar, the skin card and the in-game body then all agree.
+   */
+  async function syncNamePresets(file: AccountsFile, onlyMissing = false): Promise<void> {
+    for (const account of file.accounts) {
+      if (account.type !== 'offline') continue
+      try {
+        // On boot we only fill in accounts that never picked a skin; an explicit
+        // choice (even "Alex on a Steve-named account") is left alone.
+        if (onlyMissing && (await readSkin(account.id))) continue
+        await ensureNamePreset(account.id, account.name)
+      } catch {
+        // A locked skin file must not break the account list.
+      }
+    }
+  }
+
+  ipcMain.handle(CH.accountsList, async () => {
+    const file = await loadAccounts()
+    await syncNamePresets(file, true)
+    return ok(accountsView(file))
+  })
+
+  ipcMain.handle(CH.accountsSkins, async () => {
+    const file = await loadAccounts()
+    const out: Record<string, string | null> = {}
+    for (const account of file.accounts) {
+      const skin = account.type === 'offline' ? await readSkin(account.id) : null
+      out[account.id] = skin?.dataUrl ?? null
+    }
+    return ok(out)
+  })
 
   ipcMain.handle(CH.accountsAddOffline, async (_e, name: string) => {
     try {
-      return ok(accountsView(await addOfflineAccount(name)))
+      const file = await addOfflineAccount(name)
+      await syncNamePresets(file)
+      return ok(accountsView(file))
     } catch (error) {
       return fail('INVALID_ARG', error instanceof Error ? error.message : String(error))
     }
@@ -1443,7 +1478,9 @@ export function registerIpc(): void {
 
   ipcMain.handle(CH.accountsRename, async (_e, id: string, name: string) => {
     try {
-      return ok(accountsView(await renameAccount(id, name)))
+      const file = await renameAccount(id, name)
+      await syncNamePresets(file)
+      return ok(accountsView(file))
     } catch (error) {
       return fail('INVALID_ARG', error instanceof Error ? error.message : String(error))
     }

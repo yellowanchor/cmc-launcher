@@ -92,7 +92,8 @@ const api = {
     addOffline: (name: string) => ipcRenderer.invoke(CH.accountsAddOffline, name),
     select: (id: string) => ipcRenderer.invoke(CH.accountsSelect, id),
     rename: (id: string, name: string) => ipcRenderer.invoke(CH.accountsRename, id, name),
-    remove: (id: string) => ipcRenderer.invoke(CH.accountsRemove, id)
+    remove: (id: string) => ipcRenderer.invoke(CH.accountsRemove, id),
+    skins: () => ipcRenderer.invoke(CH.accountsSkins)
   },
   appearance: {
     pickBackground: () => ipcRenderer.invoke(CH.appearancePickBackground),

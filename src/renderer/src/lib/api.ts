@@ -149,6 +149,7 @@ interface Bridge {
     select: (id: string) => Promise<unknown>
     rename: (id: string, name: string) => Promise<unknown>
     remove: (id: string) => Promise<unknown>
+    skins: () => Promise<unknown>
   }
   appearance: {
     pickBackground: () => Promise<unknown>
@@ -303,6 +304,10 @@ export const pingServer = (ip: string): Promise<ServerPing> =>
 
 /** Cached offline skin of an account, as a data URL for the preview. */
 export type SkinView = { file: string; dataUrl: string; preset: 'steve' | 'alex' | null }
+
+/** Data URLs of every cached offline skin, keyed by account id. */
+export const accountSkins = (): Promise<Record<string, string | null>> =>
+  unwrap<Record<string, string | null>>(bridge.accounts.skins())
 
 export const getSkin = (accountId: string): Promise<SkinView | null> =>
   unwrap<SkinView | null>(bridge.versions.skinGet(accountId))

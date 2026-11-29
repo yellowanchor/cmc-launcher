@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as cmc from '../lib/api'
 import type { AccountsView } from '../lib/api'
-import { faceAvatarDataUrl } from '../lib/avatar'
+import SkinAvatar from './SkinAvatar'
 import SkinPreview from './SkinPreview'
 
 export type AccountDialogMode = 'skin' | 'rename' | 'switch' | null
@@ -28,6 +28,7 @@ export default function AccountDialog({
   mode,
   accountId,
   accountName,
+  skins = {},
   versionId,
   accounts,
   current,
@@ -38,6 +39,8 @@ export default function AccountDialog({
   mode: AccountDialogMode
   accountId: string | null
   accountName: string
+  /** Cached skin data URL per account id (offline only). */
+  skins?: Record<string, string | null>
   versionId: string | null
   accounts: Array<{ id: string; name: string; type: string }>
   current: string | null
@@ -164,9 +167,9 @@ export default function AccountDialog({
         {mode === 'skin' && (
           <div className="space-y-3">
             <div className="flex items-start gap-3">
-              <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
+              <div className="flex h-[184px] w-[116px] shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
                 {skin?.dataUrl ? (
-                  <SkinPreview dataUrl={skin.dataUrl} />
+                  <SkinPreview dataUrl={skin.dataUrl} slim={skin.preset === 'alex'} className="h-[176px] w-[108px]" />
                 ) : (
                   <span className="px-2 text-center text-[11px] text-slate-600">还没有皮肤</span>
                 )}
@@ -248,10 +251,11 @@ export default function AccountDialog({
                   account.id === current ? 'border-accent-dim bg-accent/5' : 'border-ink-700'
                 }`}
               >
-                <img
-                  src={faceAvatarDataUrl(account.name)}
-                  alt=""
-                  className="h-8 w-8 rounded border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
+                <SkinAvatar
+                  dataUrl={skins[account.id] ?? null}
+                  seed={account.name}
+                  size={32}
+                  className="h-8 w-8 rounded border border-ink-600 bg-ink-850"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[12.5px] text-slate-100">{account.name}</div>

@@ -127,9 +127,9 @@ export default function SkinCard({
       </div>
 
       <div className="flex items-start gap-4">
-        <div className="flex h-28 w-24 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
+        <div className="flex h-[184px] w-[120px] shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-850">
           {dataUrl ? (
-            <SkinPreview dataUrl={dataUrl} />
+            <SkinPreview dataUrl={dataUrl} slim={preset === 'alex'} className="h-[176px] w-[108px]" />
           ) : (
             <span className="px-2 text-center text-[11px] text-slate-600">还没有选皮肤</span>
           )}

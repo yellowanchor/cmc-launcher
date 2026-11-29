@@ -198,3 +198,34 @@ export async function applySkin(
 export function skinDigest(bytes: Buffer): string {
   return createHash('sha1').update(bytes).digest('hex').slice(0, 8)
 }
+
+/**
+ * The bundled skin an account name obviously refers to.
+ *
+ * PCL (and every other launcher) shows Steve for the name "Steve" and the slim
+ * Alex model for "Alex"; keeping that mapping means the avatar, the skin card
+ * and the in-game body all agree even before the user picks anything.
+ */
+export function presetForName(name: string): BuiltinSkin | null {
+  const lower = name.trim().toLowerCase()
+  if (lower === 'steve') return 'steve'
+  if (lower === 'alex') return 'alex'
+  return null
+}
+
+/**
+ * Make an offline account's skin match its name when the name is Steve/Alex.
+ *
+ * Only names that literally refer to the default skins are touched; any other
+ * account keeps whatever the user picked. Returns the preset that was written,
+ * or null when nothing changed.
+ */
+export async function ensureNamePreset(accountId: string, name: string): Promise<BuiltinSkin | null> {
+  const wanted = presetForName(name)
+  if (!wanted) return null
+  const file = skinFile(accountId)
+  const current = existsSync(file) ? presetOf(await readFile(file)) : null
+  if (current === wanted) return wanted
+  await savePresetSkin(accountId, wanted)
+  return wanted
+}
