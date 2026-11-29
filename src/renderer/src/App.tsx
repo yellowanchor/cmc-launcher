@@ -1752,37 +1752,22 @@ export default function App(): React.JSX.Element {
 }
 
 /**
- * One line per dropdown entry, PCL-style: the pack name first, then the exact
- * Minecraft version and loader build it runs (`落幕曲 · Minecraft 1.20.1 · Forge 47.2.0`).
+ * Dropdown entries show the pack name only (PCL-style). Minecraft version and
+ * loader build live in the small line under the picker, so a long pack name is
+ * never pushed into `… · Minecraft 1.20.1 · Forge 47.4.29 · Java 17`.
  */
 function versionOptionLabel(version: LocalVersionInfo): string {
-  const parts = versionLabelParts(version)
-  if (version.requiredJavaMajor) parts.push(`Java ${version.requiredJavaMajor}`)
-  return parts.join(' · ')
+  return version.name || version.id
 }
 
-/** Same as the option label but without the Java requirement (shown separately). */
+/** The small line under the picker: Minecraft version + loader build. */
 function versionSubtitle(version: LocalVersionInfo): string {
-  return versionLabelParts(version).join(' · ')
-}
-
-function versionLabelParts(version: LocalVersionInfo): string[] {
   const type = version.loader?.type
-  const modded = !!type && type !== 'vanilla'
-  const title = version.name && version.name !== version.mcVersion ? version.name : ''
-  const loaderText = modded
-    ? `${LOADER_LABEL[type] ?? type}${version.loader?.version ? ` ${version.loader.version}` : ''}`
-    : ''
-  // Default names already follow `mcVersion-Loader version`, so repeating the
-  // Minecraft/loader parts after them is just noise (and gets truncated).
-  const nameCarriesVersion = !!title && title.includes(version.mcVersion)
-  const parts: string[] = []
-  if (title) parts.push(title)
-  if (!nameCarriesVersion) {
-    parts.push(`Minecraft ${version.mcVersion}`)
-    if (loaderText) parts.push(loaderText)
-  }
-  return parts
+  const loaderText =
+    type && type !== 'vanilla'
+      ? `${LOADER_LABEL[type] ?? type}${version.loader?.version ? ` ${version.loader.version}` : ''}`
+      : ''
+  return [`Minecraft ${version.mcVersion}`, loaderText].filter(Boolean).join(' · ')
 }
 
 /** Ghost text for the name input: what the launcher would name this version. */
