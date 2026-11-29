@@ -16,6 +16,7 @@ import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
 import ResourceBrowser from './components/ResourceBrowser'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { ComponentSlot } from './components/ComponentSlot'
 import { AiSettingsCard } from './components/AiSettingsCard'
 import { AiReportDialog } from './components/AiReportDialog'
 import { VersionIcon } from './components/LoaderIcons'
@@ -104,10 +105,16 @@ export default function App(): React.JSX.Element {
    * Right-hand column: the download page always needs it, everything else only
    * when the log panel is switched on (更多 → 功能显示).
    */
-  const showRight = tab === 'download' ? downloadOpen : showLog
   /** Seed for the player head: real uuid when we have one, else the account id. */
   const currentAccount = accountView?.accounts.find((entry) => entry.id === accountView.current) ?? null
   const currentAccountKey = currentAccount?.uuid || currentAccount?.id || 'offline'
+  /**
+   * Offline accounts have no server-side skin at all, and mc-heads is often
+   * unreachable from mainland China — so draw the head locally straight away and
+   * only ask the network for real MSA accounts.
+   */
+  const currentAvatarSrc =
+    currentAccount?.type === 'msa' ? remoteAvatarUrl(currentAccountKey, 64) : faceAvatarDataUrl(currentAccountKey)
 
   // Errors are transient notifications here, not a state the user has to clear.
   useEffect(() => {
@@ -754,11 +761,9 @@ export default function App(): React.JSX.Element {
 
       <main
         className={`grid flex-1 gap-4 overflow-hidden p-4 ${
-          !showRight
-            ? 'grid-cols-1'
-            : tab === 'download'
-              ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
-              : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
+          tab === 'download'
+            ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
+            : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
         }`}
       >
         <section className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
@@ -871,7 +876,7 @@ export default function App(): React.JSX.Element {
                         never empty. */}
                     <img
                       key={accountView.current ?? 'none'}
-                      src={remoteAvatarUrl(currentAccountKey, 64)}
+                      src={currentAvatarSrc}
                       alt=""
                       className="h-9 w-9 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
                       onError={(e) => {
@@ -1269,7 +1274,7 @@ export default function App(): React.JSX.Element {
                   <span>
                     显示运行日志
                     <span className="mt-0.5 block text-[10.5px] text-slate-500">
-                      默认隐藏，下载页与启动失败的排查信息都在里面。
+                      勾选后右侧显示运行日志；不勾时右侧空出来留给扩展组件。
                     </span>
                   </span>
                 </label>
@@ -1467,7 +1472,7 @@ export default function App(): React.JSX.Element {
 
         </section>
 
-        {showRight && (
+        {(
         <section className="flex min-h-0 flex-col rounded-xl border border-ink-700 bg-ink-900">
           {tab === 'download' && downloadOpen ? (
             downloadView === 'tasks' ? (
@@ -1531,7 +1536,7 @@ export default function App(): React.JSX.Element {
                     )}
               </div>
             )
-          ) : (
+          ) : showLog ? (
             <>
               <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2">
                 <h2 className="text-sm font-semibold text-slate-200">运行日志</h2>
@@ -1657,6 +1662,13 @@ export default function App(): React.JSX.Element {
                 ))}
               </div>
             </>
+          ) : (
+            <ComponentSlot
+              onOpenLog={() => {
+                setShowLog(true)
+                void patchSettings({ showLogPanel: true })
+              }}
+            />
           )}
         </section>
         )}
