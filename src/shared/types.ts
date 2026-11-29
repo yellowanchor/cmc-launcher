@@ -19,6 +19,14 @@ export interface Instance {
    */
   memoryMB: number | null
   jvmArgs: string[]
+  /** 高级设置 → 游戏参数, appended after the vanilla arguments. */
+  gameArgs?: string[]
+  /** 高级设置 → 启动前执行命令（在游戏目录里用 cmd /c 执行，失败会中断启动）。 */
+  preLaunchCommand?: string
+  /** 高级设置 → 禁止更新 Mod：跳过 Mod 更新检查。 */
+  noModUpdate?: boolean
+  /** 高级设置 → 自动进入服务器（`host` 或 `host:port`）. */
+  autoJoinServer?: string
   /** When set, this instance keeps its files there instead of .minecraft or ersions/<id>. */
   gameDir?: string | null
   createdAt: string
@@ -466,6 +474,10 @@ export interface VersionDetailView {
   globalMemoryMB: number
   javaPath: string | null
   jvmArgs: string[]
+  gameArgs: string[]
+  preLaunchCommand: string
+  noModUpdate: boolean
+  autoJoinServer: string
   isolation: boolean
   /** Effective window preference for this version (override or the global one). */
   window: WindowPreference
@@ -507,6 +519,10 @@ export interface VersionSettingPatch {
   memoryMB?: number | null
   javaPath?: string | null
   jvmArgs?: string[]
+  gameArgs?: string[]
+  preLaunchCommand?: string
+  noModUpdate?: boolean
+  autoJoinServer?: string
   isolation?: boolean
   /** `null` clears the override and follows the global window setting. */
   window?: WindowPreference | null
@@ -596,6 +612,8 @@ export const CH = {
   versionScreenshots: 'version:screenshots',
   versionDelete: 'version:delete',
   versionExport: 'version:export',
+  versionExportConfigGet: 'version:export:config:get',
+  versionExportConfigSet: 'version:export:config:set',
   versionServersRead: 'version:servers:read',
   versionServersWrite: 'version:servers:write',
   versionServersPing: 'version:servers:ping',
@@ -663,3 +681,47 @@ export const CH = {
   eventTasks: 'cmc:tasks',
   eventAi: 'cmc:ai'
 } as const
+
+/** What 「导出整合包」 should carry over (PCL-style checklist). */
+export interface ExportSelection {
+  /** `options.txt`（键位 / 音量 / 视频设置）. */
+  options: boolean
+  /** `servers.dat`（多人游戏列表）. */
+  servers: boolean
+  /** `config/`（Mod 设置、脚本、数据包配置）. */
+  config: boolean
+  resourcepacks: boolean
+  shaderpacks: boolean
+  screenshots: boolean
+  /** `schematics/` 投影结构. */
+  structures: boolean
+  /** `saves/` 单人存档. */
+  saves: boolean
+  icon: boolean
+  /** 打包资源文件，以避免在导入时下载（所有 Mod 进 overrides）. */
+  bundleAll: boolean
+  /** 仅从 Modrinth 下载资源文件（查不到的直接跳过，不打包）. */
+  onlyModrinth: boolean
+}
+
+export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
+  options: true,
+  servers: true,
+  config: true,
+  resourcepacks: true,
+  shaderpacks: true,
+  screenshots: false,
+  structures: false,
+  saves: false,
+  icon: true,
+  bundleAll: false,
+  onlyModrinth: false
+}
+
+/** Payload of 「开始导出」 and of the saved export config. */
+export interface ExportRequest {
+  name: string
+  /** 整合包版本号，写进 mrpack 的 versionId（不是 Minecraft 版本）. */
+  packVersion: string
+  selection: ExportSelection
+}

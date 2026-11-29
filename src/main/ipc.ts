@@ -1,6 +1,6 @@
 import { ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import {
   CH,
   fail,
@@ -18,7 +18,8 @@ import {
   type ContentTarget,
   type ModpackInfo,
   type ModpackInstallSummary,
-  type ServerEntry
+  type ServerEntry,
+  type ExportRequest
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
@@ -84,6 +85,10 @@ import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
 import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
 import { exportModpack } from './core/modpackExport'
+import { metaPath, readInstance } from './store/instances'
+import { readJson, writeJson } from './util/fsx'
+import { runCapture } from './util/proc'
+import { autoJoinArgs, splitExtraArgs } from './core/launchArgs'
 import { applyProxy } from './util/proxy'
 import { setDownloadSpeedLimit } from './net/download'
 import { setVerifySsl } from './util/tls'
@@ -247,6 +252,7 @@ export interface LaunchStartInput {
   memoryMB?: number
 }
 
+
 async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: number | null }>> {
   if (running) return fail('INVALID_ARG', '已有游戏在运行，请先关闭')
   const settings = await loadSettings()
@@ -343,6 +349,28 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     )}`
   )
 
+  // 自动进入服务器：vanilla 支持 --server/--port，直接拼在游戏参数后面。
+  const extraGameArgs = [
+    ...splitExtraArgs(instance?.gameArgs?.join(' ') ?? ''),
+    ...autoJoinArgs(instance?.autoJoinServer ?? '')
+  ]
+
+  // 启动前执行命令：在游戏目录里跑，输出进日志；非 0 退出码直接中断启动。
+  const preLaunch = (instance?.preLaunchCommand ?? '').trim()
+  if (preLaunch) {
+    log('launch', `启动前执行命令：${preLaunch}`)
+    const result = await runCapture('cmd.exe', ['/c', preLaunch], {
+      cwd: gameDir,
+      timeoutMs: 10 * 60_000,
+      tempDir: join(getPaths().dataDir, 'tmp', 'proc')
+    }).catch((error: unknown) => ({ code: null, timedOut: false, text: String(error), error: undefined }))
+    for (const line of result.text.split(/\r?\n/).filter(Boolean).slice(-20)) log('launch', `[命令] ${line}`)
+    if (result.timedOut || result.code !== 0) {
+      emitLaunch({ status: 'idle', instanceId: instance?.id })
+      return fail('INVALID_ARG', `启动前命令失败（退出码 ${String(result.code)}），已中断启动`)
+    }
+  }
+
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',
     versionId,
@@ -355,6 +383,7 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     gcArgs: gcPresetArgs,
     jvmArgs: settings.gcMode === 'custom' ? userJvmArgs : stripGcArgs(userJvmArgs),
     ctx: currentContext(),
+    extraGameArgs,
     windowSize,
     processPriority: settings.processPriority
   })
@@ -560,12 +589,14 @@ export function registerIpc(): void {
 
   // Export a version as a zip that the pack importer can read back: the archive
   // stores `versions/<id>/…`, so re-importing it recreates the same instance.
-  ipcMain.handle(CH.versionExport, async (_e, id: string) => {
+  ipcMain.handle(CH.versionExport, async (_e, id: string, request?: ExportRequest) => {
     const detail = await readVersionDetail(id)
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const packName = (request?.name ?? detail.name ?? id).trim() || id
+    const packVersion = (request?.packVersion ?? '1.0.0').trim() || '1.0.0'
     const result = await dialog.showSaveDialog({
       title: '导出整合包（.mrpack）',
-      defaultPath: `${detail.name || id}-${detail.mcVersion}.mrpack`,
+      defaultPath: `${packName}-${packVersion}.mrpack`,
       filters: [{ name: 'Modrinth 整合包', extensions: ['mrpack'] }]
     })
     if (result.canceled || !result.filePath) return ok<{ path: string } | null>(null)
@@ -574,9 +605,12 @@ export function registerIpc(): void {
         modsDir: join(detail.gameDir, 'mods'),
         gameDir: detail.gameDir,
         outPath: result.filePath,
-        name: detail.name || id,
+        name: packName,
+        packVersion,
         mcVersion: detail.mcVersion,
-        loader: detail.loader
+        loader: detail.loader,
+        iconPath: detail.icon,
+        selection: request?.selection
       })
       log(
         'install',
@@ -586,6 +620,21 @@ export function registerIpc(): void {
     } catch (error) {
       return fail('INTERNAL', `导出失败：${String(error)}`)
     }
+  })
+
+  // 「读取配置 / 保存配置」 for the export page: kept in
+  // `versions/<id>/CMC/export.json` so it travels with the instance folder.
+  ipcMain.handle(CH.versionExportConfigGet, async (_e, id: string) => {
+    const meta = metaPath(id)
+    if (!meta) return ok<ExportRequest | null>(null)
+    return ok(await readJson<ExportRequest | null>(join(dirname(meta), 'export.json'), null))
+  })
+
+  ipcMain.handle(CH.versionExportConfigSet, async (_e, id: string, request: ExportRequest) => {
+    const meta = metaPath(id)
+    if (!meta) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    await writeJson(join(dirname(meta), 'export.json'), request)
+    return ok(true)
   })
 
   // Multiplayer list: `servers.dat` next to the version's game directory. Both
@@ -722,6 +771,10 @@ export function registerIpc(): void {
   // Silent mod update check (P2-d): never opens a dialog, the renderer decides
   // how loud to be. Only Modrinth is queried because it needs no API key.
   ipcMain.handle(CH.modsCheckUpdates, async (_e, id: string) => {
+    const instance = await readInstance(id)
+    if (instance?.noModUpdate) {
+      return fail('INVALID_ARG', '这个版本开启了「禁止更新 Mod」，可在 版本设置 → 设置 → 高级设置 里关掉')
+    }
     const detail = await readVersionDetail(id)
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
     try {

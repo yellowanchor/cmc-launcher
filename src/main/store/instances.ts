@@ -87,6 +87,10 @@ export async function createInstance(input: CreateInstanceInput): Promise<Instan
     // `null` = follow the global memory mode (auto sizing or the custom value).
     memoryMB: input.memoryMB ?? null,
     jvmArgs: [],
+    gameArgs: [],
+    preLaunchCommand: '',
+    noModUpdate: false,
+    autoJoinServer: '',
     createdAt: new Date().toISOString(),
     lastPlayed: null,
     source: { type: 'manual', projectId: null, versionId: id },

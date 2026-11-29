@@ -1,4 +1,5 @@
 import type {
+  ExportRequest,
   AccountInfo,
   AccountsView,
   ApiResult,
@@ -96,7 +97,9 @@ interface Bridge {
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
     delete: (id: string) => Promise<unknown>
-    export: (id: string) => Promise<unknown>
+    export: (id: string, request?: ExportRequest) => Promise<unknown>
+    exportConfigGet: (id: string) => Promise<unknown>
+    exportConfigSet: (id: string, request: ExportRequest) => Promise<unknown>
     serversRead: (id: string) => Promise<unknown>
     serversWrite: (id: string, list: ServerEntry[]) => Promise<unknown>
     serversPing: (ip: string) => Promise<unknown>
@@ -238,13 +241,24 @@ export const windowClose = (): Promise<unknown> => bridge.windowClose()
 
 export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
 
-/** Zips `versions/<id>` into a file the pack importer can read back; null when cancelled. */
-export const exportVersion = (
-  id: string
-): Promise<{ path: string; resolved: number; bundled: number; skipped: number } | null> =>
-  unwrap<{ path: string; resolved: number; bundled: number; skipped: number } | null>(
-    bridge.versions.export(id)
-  )
+export interface ExportResult {
+  path: string
+  versionId: string
+  resolved: number
+  bundled: number
+  skipped: number
+}
+
+/** Exports the version as a `.mrpack`; null when the save dialog is cancelled. */
+export const exportVersion = (id: string, request: ExportRequest): Promise<ExportResult | null> =>
+  unwrap<ExportResult | null>(bridge.versions.export(id, request))
+
+/** Saved 「导出配置」 of one version (name / pack version / checklist). */
+export const readExportConfig = (id: string): Promise<ExportRequest | null> =>
+  unwrap<ExportRequest | null>(bridge.versions.exportConfigGet(id))
+
+export const saveExportConfig = (id: string, request: ExportRequest): Promise<boolean> =>
+  unwrap<boolean>(bridge.versions.exportConfigSet(id, request))
 
 /** `servers.dat` of one version (the in-game multiplayer list). */
 export const readServers = (id: string): Promise<ServerEntry[]> =>

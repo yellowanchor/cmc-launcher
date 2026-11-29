@@ -25,10 +25,15 @@ function latencyText(ms: number | null | undefined): string {
  */
 export default function ServerListCard({
   versionId,
-  onError
+  onError,
+  autoJoinServer = '',
+  onAutoJoinServer
 }: {
   versionId: string
   onError: (message: string | null) => void
+  /** 启动时直接进入的服务器（`host` 或 `host:port`），空串表示不自动进入。 */
+  autoJoinServer?: string
+  onAutoJoinServer?: (value: string) => void
 }): React.JSX.Element {
   const [servers, setServers] = useState<ServerEntry[]>([])
   const [pings, setPings] = useState<Record<string, number | null>>({})
@@ -118,6 +123,28 @@ export default function ServerListCard({
         >
           测速
         </button>
+      </div>
+
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[11px] text-slate-400">登录方式</span>
+          <select
+            disabled
+            value="offline"
+            className="w-full rounded-lg border border-ink-600 bg-ink-850 px-2.5 py-1.5 text-[12px] text-slate-300 outline-none disabled:opacity-70"
+          >
+            <option value="offline">离线登录</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] text-slate-400">自动进入服务器</span>
+          <input
+            defaultValue={autoJoinServer}
+            onBlur={(event) => onAutoJoinServer?.(event.target.value.trim())}
+            placeholder="play.example.com"
+            className="w-full rounded-lg border border-ink-600 bg-ink-850 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+          />
+        </label>
       </div>
 
       {servers.length === 0 ? (

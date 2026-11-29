@@ -9,6 +9,7 @@ import VersionFolderPanel from './VersionFolderPanel'
 import ServerListCard from './ServerListCard'
 import SkinCard from './SkinCard'
 import ScreenshotPanel from './ScreenshotPanel'
+import ExportPanel from './ExportPanel'
 import { cn } from '../lib/cn'
 
 /** Left-hand sections of this page; content shows on the right. */
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: 'datapacks', label: '数据包' },
   { id: 'schematics', label: '投影' },
   { id: 'screenshots', label: '截图' },
+  { id: 'export', label: '导出' },
   { id: 'shortcuts', label: '快捷方式' }
 ] as const
 
@@ -53,6 +55,8 @@ export interface VersionSettingsProps {
   onOpenResource: (kind: ContentKind) => void
   /** 设置 → 社区资源 → Mod 管理样式. */
   modStyle?: 'name-first' | 'file-first'
+  /** 导出页的「整合包制作指南」跳转到 更多 → 帮助. */
+  onOpenHelp?: () => void
 }
 
 /**
@@ -69,7 +73,8 @@ export default function VersionSettings({
   onChanged,
   onError,
   onOpenResource,
-  modStyle
+  modStyle,
+  onOpenHelp
 }: VersionSettingsProps): React.JSX.Element {
   const [section, setSection] = useState<SectionId>('overview')
   const [detail, setDetail] = useState<VersionDetailView | null>(null)
@@ -80,6 +85,8 @@ export default function VersionSettings({
   const [nameDraft, setNameDraft] = useState('')
   const [descriptionDraft, setDescriptionDraft] = useState('')
   const [jvmDraft, setJvmDraft] = useState('')
+  const [gameArgsDraft, setGameArgsDraft] = useState('')
+  const [preLaunchDraft, setPreLaunchDraft] = useState('')
   const [memoryDraft, setMemoryDraft] = useState(4096)
   const [windowDraft, setWindowDraft] = useState({ width: 854, height: 480 })
   const [iconUrl, setIconUrl] = useState<string | null>(null)
@@ -174,23 +181,6 @@ export default function VersionSettings({
   }, [versionId, detail?.icon])
 
   /** Backs up the whole instance (mods / configs / saves) as a re-importable zip. */
-  const exportPack = useCallback(async () => {
-    setBusy(true)
-    try {
-      const output = await cmc.exportVersion(versionId)
-      if (output) {
-        onError(null)
-        setNotice(
-          `已导出 .mrpack：${output.resolved} 个 mod 走 Modrinth 下载，${output.bundled} 个打包进 overrides${output.skipped ? `，跳过 ${output.skipped} 个已禁用 mod` : ''}。`
-        )
-      }
-    } catch (error) {
-      onError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
-    }
-  }, [onError, versionId])
-
   const pickIcon = useCallback(async () => {
     setBusy(true)
     try {
@@ -252,6 +242,18 @@ export default function VersionSettings({
     if (!detail || descriptionDraft.trim() === detail.description) return
     await save({ description: descriptionDraft.trim() })
   }, [descriptionDraft, detail, save])
+
+  const saveGameArgs = useCallback(async () => {
+    if (!detail) return
+    if (gameArgsDraft.trim() === (detail.gameArgs ?? []).join(' ')) return
+    await save({ gameArgs: splitArgs(gameArgsDraft) })
+  }, [detail, gameArgsDraft, save])
+
+  const savePreLaunch = useCallback(async () => {
+    if (!detail) return
+    if (preLaunchDraft === detail.preLaunchCommand) return
+    await save({ preLaunchCommand: preLaunchDraft.trim() })
+  }, [detail, preLaunchDraft, save])
 
   const saveJvm = useCallback(async () => {
     if (!detail) return
@@ -407,7 +409,7 @@ export default function VersionSettings({
               <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
                 打开版本文件夹
               </GhostButton>
-              <GhostButton onClick={() => void exportPack()}>导出整合包</GhostButton>
+              <GhostButton onClick={() => setSection('export')}>导出整合包</GhostButton>
             </div>
             {notice && <p className="mt-2 text-[11px] text-emerald-400">{notice}</p>}
 
@@ -516,7 +518,7 @@ export default function VersionSettings({
               <summary className="cursor-pointer select-none text-[11px] text-slate-400 hover:text-slate-300">
                 高级设置
               </summary>
-              <label className="mb-1 mt-2 block text-[11px] text-slate-400">附加 JVM 参数</label>
+              <label className="mb-1 mt-2 block text-[11px] text-slate-400">Java 虚拟机参数（留空跟随全局）</label>
               <input
                 value={jvmDraft}
                 onChange={(e) => setJvmDraft(e.target.value)}
@@ -527,6 +529,39 @@ export default function VersionSettings({
                 placeholder="-Dfile.encoding=UTF-8"
                 className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
               />
+
+              <label className="mb-1 mt-3 block text-[11px] text-slate-400">游戏参数</label>
+              <input
+                value={gameArgsDraft}
+                onChange={(e) => setGameArgsDraft(e.target.value)}
+                onBlur={() => void saveGameArgs()}
+                placeholder="--server 为「自动进入服务器」，这里留给 -XX 之外的游戏参数"
+                className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+              />
+
+              <label className="mb-1 mt-3 block text-[11px] text-slate-400">启动前执行命令</label>
+              <input
+                value={preLaunchDraft}
+                onChange={(e) => setPreLaunchDraft(e.target.value)}
+                onBlur={() => void savePreLaunch()}
+                placeholder="cmd 命令，在游戏目录里执行；失败会中断启动"
+                className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+              />
+
+              <label className="mt-3 flex items-start gap-2 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-emerald-400"
+                  checked={detail.noModUpdate}
+                  onChange={(e) => void save({ noModUpdate: e.target.checked })}
+                />
+                <span>
+                  禁止更新 Mod
+                  <span className="block text-[10px] text-slate-500">
+                    清单里不再检查 Mod 更新；导入他人整合包时常用。
+                  </span>
+                </span>
+              </label>
             </details>
 
             <div className="mb-1 flex items-center justify-between">
@@ -597,7 +632,12 @@ export default function VersionSettings({
           </div>
 
           <SkinCard versionId={versionId} onError={onError} />
-          <ServerListCard versionId={versionId} onError={onError} />
+          <ServerListCard
+            versionId={versionId}
+            onError={onError}
+            autoJoinServer={detail.autoJoinServer}
+            onAutoJoinServer={(value) => void save({ autoJoinServer: value })}
+          />
           </>
           )}
 
@@ -706,6 +746,15 @@ export default function VersionSettings({
             )}
           </div>
           </>
+          )}
+
+          {section === 'export' && (
+            <ExportPanel
+              detail={detail}
+              onError={onError}
+              onNotice={setNotice}
+              onOpenHelp={() => onOpenHelp?.()}
+            />
           )}
 
           {section === 'shortcuts' && (

@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { DEFAULT_EXPORT_SELECTION, type ExportSelection } from '@shared/types'
 import { createArchive } from './archive'
 import { sha1File } from '../util/fsx'
 import { getPaths } from '../paths'
@@ -18,12 +19,19 @@ export interface ModpackExportOptions {
   gameDir: string
   outPath: string
   name: string
+  /** 整合包版本号（mrpack 的 `versionId`），与 Minecraft 版本无关。 */
+  packVersion?: string
   mcVersion: string
   loader: { type: string; version: string | null }
+  /** Absolute icon path; omitted → `<gameDir>/icon.png`. */
+  iconPath?: string | null
+  selection?: Partial<ExportSelection>
 }
 
 export interface ModpackExportResult {
   path: string
+  /** Pack version written into the index. */
+  versionId: string
   /** Mods taken from Modrinth as download links. */
   resolved: number
   /** Mods bundled into overrides because Modrinth did not know the hash. */
@@ -73,6 +81,8 @@ async function copyTree(from: string, to: string): Promise<void> {
 
 export async function exportModpack(options: ModpackExportOptions): Promise<ModpackExportResult> {
   const { modsDir, gameDir, outPath, name, mcVersion, loader } = options
+  const selection: ExportSelection = { ...DEFAULT_EXPORT_SELECTION, ...options.selection }
+  const packVersion = (options.packVersion ?? '').trim() || '1.0.0'
   const scratch = join(getPaths().dataDir, 'tmp', 'modpack')
   await rm(scratch, { recursive: true, force: true })
   await mkdir(join(scratch, 'overrides'), { recursive: true })
@@ -81,52 +91,63 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
     ? (await readdir(modsDir)).filter((file) => file.toLowerCase().endsWith('.jar'))
     : []
 
-  const hashes = new Map<string, string>() // file name -> sha1
-  for (const file of jars) hashes.set(file, await sha1File(join(modsDir, file)))
-
-  let lookup: Record<string, ModrinthVersion> = {}
-  try {
-    lookup = await lookupModrinth([...hashes.values()])
-  } catch {
-    // Offline or rate-limited: still produce a valid pack, just fully bundled.
-    lookup = {}
-  }
-
   const files: unknown[] = []
   let resolved = 0
   let bundled = 0
-  let skipped = 0
 
-  for (const file of jars) {
-    const jar = join(modsDir, file)
-    const sha1 = hashes.get(file) ?? ''
-    const version = lookup[sha1]
-    const primary = version?.files.find((item) => item.filename.toLowerCase().endsWith('.jar')) ?? version?.files[0]
-    if (primary?.url) {
-      files.push({
-        path: `mods/${file}`,
-        hashes: { sha1, ...(primary.hashes.sha512 ? { sha512: primary.hashes.sha512 } : {}) },
-        downloads: [primary.url],
-        fileSize: primary.size ?? (await stat(jar)).size
-      })
-      resolved += 1
-      continue
+  if (selection.bundleAll) {
+    // PCL's 「打包资源文件，以免导入时下载」: ship every jar, skip the API entirely.
+    for (const file of jars) {
+      const targetDir = join(scratch, 'overrides', 'mods')
+      await mkdir(targetDir, { recursive: true })
+      await copyFile(join(modsDir, file), join(targetDir, file))
+      bundled += 1
     }
-    const targetDir = join(scratch, 'overrides', 'mods')
-    await mkdir(targetDir, { recursive: true })
-    await copyFile(jar, join(targetDir, file))
-    bundled += 1
+  } else {
+    const hashes = new Map<string, string>() // file name -> sha1
+    for (const file of jars) hashes.set(file, await sha1File(join(modsDir, file)))
+
+    let lookup: Record<string, ModrinthVersion> = {}
+    try {
+      lookup = await lookupModrinth([...hashes.values()])
+    } catch {
+      // Offline or rate-limited: still produce a valid pack, just fully bundled.
+      lookup = {}
+    }
+
+    for (const file of jars) {
+      const jar = join(modsDir, file)
+      const sha1 = hashes.get(file) ?? ''
+      const version = lookup[sha1]
+      const primary = version?.files.find((item) => item.filename.toLowerCase().endsWith('.jar')) ?? version?.files[0]
+      if (primary?.url) {
+        files.push({
+          path: `mods/${file}`,
+          hashes: { sha1, ...(primary.hashes.sha512 ? { sha512: primary.hashes.sha512 } : {}) },
+          downloads: [primary.url],
+          fileSize: primary.size ?? (await stat(jar)).size
+        })
+        resolved += 1
+        continue
+      }
+      // 「仅从 Modrinth 下载资源文件」: unknown jars cannot be fetched there, so skip them.
+      if (selection.onlyModrinth) continue
+      const targetDir = join(scratch, 'overrides', 'mods')
+      await mkdir(targetDir, { recursive: true })
+      await copyFile(jar, join(targetDir, file))
+      bundled += 1
+    }
   }
 
   // Disabled mods (`*.jar.disabled`) are user choices, not part of the pack.
-  if (existsSync(modsDir)) {
-    skipped = (await readdir(modsDir)).filter((file) => file.toLowerCase().endsWith('.jar.disabled')).length
-  }
+  const skipped = existsSync(modsDir)
+    ? (await readdir(modsDir)).filter((file) => file.toLowerCase().endsWith('.jar.disabled')).length
+    : 0
 
   const index = {
     formatVersion: 1,
     game: 'minecraft',
-    versionId: mcVersion,
+    versionId: packVersion,
     name,
     summary: `${name} · 由 CMC 启动器导出`,
     files,
@@ -140,14 +161,29 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
   }
   await writeFile(join(scratch, 'modrinth.index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8')
 
-  // Instance-level settings and configs travel in overrides.
-  await copyTree(join(gameDir, 'config'), join(scratch, 'overrides', 'config'))
-  for (const extra of ['options.txt', 'servers.dat']) {
-    const source = join(gameDir, extra)
-    if (existsSync(source)) await copyFile(source, join(scratch, 'overrides', extra))
+  // Game settings / worlds / packs travel in overrides, exactly where the pack
+  // importer (and Prism) look for them.
+  const copyIf = async (enabled: boolean, name_: string): Promise<void> => {
+    if (!enabled) return
+    const source = join(gameDir, name_)
+    if (!existsSync(source)) return
+    const info = await stat(source)
+    if (info.isDirectory()) await copyTree(source, join(scratch, 'overrides', name_))
+    else await copyFile(source, join(scratch, 'overrides', name_))
   }
-  const thumb = join(getPaths().versionsDir, name, 'icon.png')
-  if (existsSync(thumb)) await copyFile(thumb, join(scratch, 'icon.png'))
+  await copyIf(selection.config, 'config')
+  await copyIf(selection.options, 'options.txt')
+  await copyIf(selection.servers, 'servers.dat')
+  await copyIf(selection.resourcepacks, 'resourcepacks')
+  await copyIf(selection.shaderpacks, 'shaderpacks')
+  await copyIf(selection.screenshots, 'screenshots')
+  await copyIf(selection.structures, 'schematics')
+  await copyIf(selection.saves, 'saves')
+
+  if (selection.icon) {
+    const icon = options.iconPath ?? join(gameDir, 'icon.png')
+    if (existsSync(icon)) await copyFile(icon, join(scratch, 'icon.png'))
+  }
 
   await rm(outPath, { force: true })
   await createArchive(outPath, {
@@ -155,7 +191,7 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
     entries: (await readdir(scratch)).sort()
   })
 
-  return { path: outPath, resolved, bundled, skipped }
+  return { path: outPath, versionId: packVersion, resolved, bundled, skipped }
 }
 
 /** Small helper for the UI: read a version's mod count without loading detail. */

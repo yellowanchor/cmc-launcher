@@ -784,6 +784,10 @@ export default function App(): React.JSX.Element {
               onError={setError}
               onOpenResource={openResource}
               modStyle={settings?.community.modStyle}
+              onOpenHelp={() => {
+                setVersionView(null)
+                setTab('more')
+              }}
             />
           )}
 
