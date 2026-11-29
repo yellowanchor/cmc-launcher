@@ -1788,7 +1788,7 @@ export default function App(): React.JSX.Element {
             ) : (
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-200">安装 / 下载</h2>
+                  <h2 className="text-sm font-semibold text-slate-200">下载 / 安装</h2>
                   {runningTasks > 0 && (
                     <button
                       className="rounded-lg border border-ink-600 px-2.5 py-1 text-[11px] text-slate-400 hover:border-accent-dim hover:text-accent"
