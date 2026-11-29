@@ -102,3 +102,45 @@ describe('exportModpack selection', () => {
     expect(names).toContain('overrides/options.txt')
   })
 })
+
+
+describe('exportModpack pack picks', () => {
+  it('keeps only the chosen resource and shader packs', async () => {
+    const gameDir = join(root, 'pick-instance')
+    await mkdir(join(gameDir, 'resourcepacks'), { recursive: true })
+    await mkdir(join(gameDir, 'shaderpacks'), { recursive: true })
+    await writeFile(join(gameDir, 'resourcepacks', 'keep.zip'), Buffer.alloc(8, 1))
+    await writeFile(join(gameDir, 'resourcepacks', 'drop.zip'), Buffer.alloc(8, 2))
+    await writeFile(join(gameDir, 'shaderpacks', 'shader-a.zip'), Buffer.alloc(8, 3))
+    await writeFile(join(gameDir, 'shaderpacks', 'shader-b.zip'), Buffer.alloc(8, 4))
+    const outPath = join(root, 'pick.mrpack')
+    await exportModpack({
+      modsDir: join(gameDir, 'mods'),
+      gameDir,
+      outPath,
+      name: 'pick',
+      mcVersion: '1.20.1',
+      loader: { type: 'vanilla', version: null },
+      selection: {
+        mods: false,
+        modData: false,
+        config: false,
+        options: false,
+        servers: false,
+        screenshots: false,
+        structures: false,
+        saves: false,
+        icon: false,
+        resourcepacks: true,
+        shaderpacks: true,
+        resourcepackPicks: ['keep.zip'],
+        shaderpackPicks: ['shader-b.zip']
+      }
+    })
+    const names = (await listEntries(outPath)).map((entry) => entry.name)
+    expect(names).toContain('overrides/resourcepacks/keep.zip')
+    expect(names).not.toContain('overrides/resourcepacks/drop.zip')
+    expect(names).toContain('overrides/shaderpacks/shader-b.zip')
+    expect(names).not.toContain('overrides/shaderpacks/shader-a.zip')
+  }, 60_000)
+})

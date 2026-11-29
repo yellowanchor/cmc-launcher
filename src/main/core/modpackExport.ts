@@ -87,7 +87,7 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
   await rm(scratch, { recursive: true, force: true })
   await mkdir(join(scratch, 'overrides'), { recursive: true })
 
-  const jars = existsSync(modsDir)
+  const jars = selection.mods && existsSync(modsDir)
     ? (await readdir(modsDir)).filter((file) => file.toLowerCase().endsWith('.jar'))
     : []
 
@@ -163,19 +163,48 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
 
   // Game settings / worlds / packs travel in overrides, exactly where the pack
   // importer (and Prism) look for them.
-  const copyIf = async (enabled: boolean, name_: string): Promise<void> => {
+  const copyIf = async (enabled: boolean, ...names: string[]): Promise<void> => {
     if (!enabled) return
-    const source = join(gameDir, name_)
-    if (!existsSync(source)) return
-    const info = await stat(source)
-    if (info.isDirectory()) await copyTree(source, join(scratch, 'overrides', name_))
-    else await copyFile(source, join(scratch, 'overrides', name_))
+    for (const name_ of names) {
+      const source = join(gameDir, name_)
+      if (!existsSync(source)) continue
+      const info = await stat(source)
+      if (info.isDirectory()) await copyTree(source, join(scratch, 'overrides', name_))
+      else await copyFile(source, join(scratch, 'overrides', name_))
+    }
   }
+  // Whole-folder switches copy a folder entry; the picker switches copy only the
+  // selected entries so users can keep a big pack out of the archive.
+  const copyPicked = async (enabled: boolean, folder: string, picks: string[]): Promise<void> => {
+    if (!enabled) return
+    const base = join(gameDir, folder)
+    if (!existsSync(base)) return
+    if (picks.length === 0) {
+      await copyTree(base, join(scratch, 'overrides', folder))
+      return
+    }
+    const wanted = new Set(picks)
+    for (const entry of await readdir(base, { withFileTypes: true })) {
+      if (!wanted.has(entry.name)) continue
+      const source = join(base, entry.name)
+      const target = join(scratch, 'overrides', folder, entry.name)
+      if (entry.isDirectory()) await copyTree(source, target)
+      else if (entry.isFile()) {
+        await mkdir(join(target, '..'), { recursive: true })
+        await copyFile(source, target)
+      }
+    }
+  }
+  await copyIf(selection.modData, 'kubejs', 'scripts', 'defaultconfigs')
   await copyIf(selection.config, 'config')
+  await copyIf(selection.tacz, 'tacz')
+  await copyIf(selection.maps, 'XaeroWorldMap', 'XaeroWaypoints', 'journeymap', 'xaero')
+  await copyIf(selection.jei, join('config', 'jei'))
+  await copyIf(selection.patchouli, 'patchouli_data.json')
   await copyIf(selection.options, 'options.txt')
   await copyIf(selection.servers, 'servers.dat')
-  await copyIf(selection.resourcepacks, 'resourcepacks')
-  await copyIf(selection.shaderpacks, 'shaderpacks')
+  await copyPicked(selection.resourcepacks, 'resourcepacks', selection.resourcepackPicks ?? [])
+  await copyPicked(selection.shaderpacks, 'shaderpacks', selection.shaderpackPicks ?? [])
   await copyIf(selection.screenshots, 'screenshots')
   await copyIf(selection.structures, 'schematics')
   await copyIf(selection.saves, 'saves')

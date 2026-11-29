@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ExportRequest, ExportSelection } from '@shared/types'
 import { DEFAULT_EXPORT_SELECTION } from '@shared/types'
 import * as cmc from '../lib/api'
-import type { VersionDetailView } from '../lib/api'
+import type { ModFileInfo, VersionDetailView } from '../lib/api'
 import { cn } from '../lib/cn'
 
 /**
@@ -28,6 +28,9 @@ export default function ExportPanel({
   const [packVersion, setPackVersion] = useState('1.0.0')
   const [selection, setSelection] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION)
   const [counts, setCounts] = useState<Record<string, number>>({})
+  const [packs, setPacks] = useState<ModFileInfo[]>([])
+  const [shaders, setShaders] = useState<ModFileInfo[]>([])
+  const [openPicker, setOpenPicker] = useState<'resourcepacks' | 'shaderpacks' | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -45,9 +48,11 @@ export default function ExportPanel({
         cmc.versionScreenshots(detail.id).catch(() => [])
       ])
       if (!alive) return
+      setPacks(packs)
+      setShaders(shaders)
       setCounts({
-        resourcepacks: packs.filter((item: { enabled: boolean }) => item.enabled).length,
-        shaderpacks: shaders.filter((item: { enabled: boolean }) => item.enabled).length,
+        resourcepacks: packs.filter((item) => item.enabled).length,
+        shaderpacks: shaders.filter((item) => item.enabled).length,
         schematics: schematics.length,
         screenshots: screenshots.length
       })
@@ -67,6 +72,25 @@ export default function ExportPanel({
 
   const patch = (key: keyof ExportSelection, value: boolean): void =>
     setSelection((current) => ({ ...current, [key]: value }))
+
+  /**
+   * Picks are stored sparsely: an empty array means "all entries". Clicking a
+   * single pack materialises the full list first, so toggling one item never
+   * quietly drops the rest.
+   */
+  const togglePick = (
+    key: 'resourcepackPicks' | 'shaderpackPicks',
+    file: string,
+    all: string[]
+  ): void =>
+    setSelection((current) => {
+      const chosen = current[key].length > 0 ? current[key] : all
+      const next = chosen.includes(file) ? chosen.filter((item) => item !== file) : [...chosen, file]
+      return { ...current, [key]: next.length === all.length ? [] : next }
+    })
+
+  const setAllPicks = (key: 'resourcepackPicks' | 'shaderpackPicks'): void =>
+    setSelection((current) => ({ ...current, [key]: [] }))
 
   const loadConfig = async (): Promise<void> => {
     const saved = await cmc.readExportConfig(detail.id).catch(() => null)
@@ -139,24 +163,99 @@ export default function ExportPanel({
             label="游戏本体设置"
             hint="键位、音量、视频设置（options.txt）"
           />
+
           <Row
-            checked={selection.config}
-            onChange={(value) => patch('config', value)}
+            checked={selection.mods}
+            onChange={(value) => patch('mods', value)}
             label={`Mod 模组（${modCount}）`}
-            hint="含 config：Mod 设置、脚本、内置资源包、数据包配置"
+            hint="mods/*.jar"
           />
-          <Row
-            checked={selection.resourcepacks}
-            onChange={(value) => patch('resourcepacks', value)}
-            label={`资源包（${counts.resourcepacks ?? 0}）`}
-            hint="resourcepacks/ 整个目录"
-          />
-          <Row
-            checked={selection.shaderpacks}
-            onChange={(value) => patch('shaderpacks', value)}
-            label={`光影（${counts.shaderpacks ?? 0}）`}
-            hint="shaderpacks/ 整个目录"
-          />
+          <div className={cn('space-y-1.5 pl-6', !selection.mods && 'opacity-50')}>
+            <Row
+              checked={selection.modData}
+              onChange={(value) => patch('modData', value)}
+              label="整合包重要数据"
+              hint="脚本文件、内置资源包、数据包等"
+            />
+            <Row
+              checked={selection.config}
+              onChange={(value) => patch('config', value)}
+              label="Mod 设置"
+              hint="config/"
+            />
+            <Row checked={selection.tacz} onChange={(value) => patch('tacz', value)} label="TaCZ 枪包" hint="tacz/" />
+            <Row
+              checked={selection.maps}
+              onChange={(value) => patch('maps', value)}
+              label="已绘制的地图"
+              hint="地图类 Mod 为现有的存档、服务器记录的地图、路标点等"
+            />
+            <Row
+              checked={selection.jei}
+              onChange={(value) => patch('jei', value)}
+              label="JEI 个人信息"
+              hint="物品收藏夹等"
+            />
+            <Row
+              checked={selection.patchouli}
+              onChange={(value) => patch('patchouli', value)}
+              label="帕秋莉手册个人信息"
+              hint="教程书的已读记录、书签、阅读历史记录等"
+            />
+          </div>
+
+          <div className="flex items-baseline gap-2">
+            <Row
+              checked={selection.resourcepacks}
+              onChange={(value) => patch('resourcepacks', value)}
+              label={`资源包（${pickLabel(selection.resourcepackPicks, packs.length)}）`}
+              hint="resourcepacks/"
+            />
+            <button
+              className="ml-auto text-[11px] text-slate-400 transition hover:text-accent"
+              onClick={(event) => {
+                event.preventDefault()
+                setOpenPicker(openPicker === 'resourcepacks' ? null : 'resourcepacks')
+              }}
+            >
+              {openPicker === 'resourcepacks' ? '收起' : '自选'}
+            </button>
+          </div>
+          {openPicker === 'resourcepacks' && (
+            <PickerList
+              files={packs}
+              picks={selection.resourcepackPicks}
+              onToggle={(file) => togglePick('resourcepackPicks', file, packs.map((item) => item.file))}
+              onAll={() => setAllPicks('resourcepackPicks')}
+            />
+          )}
+
+          <div className="flex items-baseline gap-2">
+            <Row
+              checked={selection.shaderpacks}
+              onChange={(value) => patch('shaderpacks', value)}
+              label={`光影（${pickLabel(selection.shaderpackPicks, shaders.length)}）`}
+              hint="shaderpacks/"
+            />
+            <button
+              className="ml-auto text-[11px] text-slate-400 transition hover:text-accent"
+              onClick={(event) => {
+                event.preventDefault()
+                setOpenPicker(openPicker === 'shaderpacks' ? null : 'shaderpacks')
+              }}
+            >
+              {openPicker === 'shaderpacks' ? '收起' : '自选'}
+            </button>
+          </div>
+          {openPicker === 'shaderpacks' && (
+            <PickerList
+              files={shaders}
+              picks={selection.shaderpackPicks}
+              onToggle={(file) => togglePick('shaderpackPicks', file, shaders.map((item) => item.file))}
+              onAll={() => setAllPicks('shaderpackPicks')}
+            />
+          )}
+
           <Row
             checked={selection.screenshots}
             onChange={(value) => patch('screenshots', value)}
@@ -199,10 +298,7 @@ export default function ExportPanel({
             checked={selection.bundleAll}
             onChange={(event) => patch('bundleAll', event.target.checked)}
           />
-          <span>
-            打包资源文件，以避免在导入时下载
-            <span className="block text-[11px] text-slate-500">所有 Mod 直接塞进 overrides，包会大很多，但离线也能装。</span>
-          </span>
+          <span>打包资源文件，以避免在导入时下载</span>
         </label>
         <label className="mt-2 flex items-start gap-2 text-[12px] text-slate-300">
           <input
@@ -211,10 +307,7 @@ export default function ExportPanel({
             checked={selection.onlyModrinth}
             onChange={(event) => patch('onlyModrinth', event.target.checked)}
           />
-          <span>
-            仅从 Modrinth 下载资源文件
-            <span className="block text-[11px] text-slate-500">查不到哈希的 Mod 直接跳过，不封进包里。</span>
-          </span>
+          <span>仅从 Modrinth 下载资源文件</span>
         </label>
       </div>
 
@@ -275,5 +368,52 @@ function GhostButton({ children, onClick }: { children: React.ReactNode; onClick
     >
       {children}
     </button>
+  )
+}
+
+/** `全部` / `3/14` for a pack row label. */
+function pickLabel(picks: string[], total: number): string {
+  if (total === 0) return '0'
+  return picks.length > 0 ? `${picks.length}/${total}` : `${total}`
+}
+
+function PickerList({
+  files,
+  picks,
+  onToggle,
+  onAll
+}: {
+  files: ModFileInfo[]
+  picks: string[]
+  onToggle: (file: string) => void
+  onAll: () => void
+}): React.JSX.Element {
+  if (files.length === 0) {
+    return <p className="pl-6 text-[11px] text-slate-500">这个文件夹还是空的。</p>
+  }
+  return (
+    <div className="ml-6 rounded-lg border border-ink-700 bg-ink-850/60">
+      <div className="flex items-center justify-between border-b border-ink-800 px-2.5 py-1.5 text-[11px] text-slate-500">
+        <span>只导出勾选的条目</span>
+        <button className="transition hover:text-accent" onClick={onAll}>
+          全选
+        </button>
+      </div>
+      <div className="max-h-40 space-y-0.5 overflow-y-auto p-1.5">
+        {files.map((item) => (
+          <label key={item.file} className="flex items-center gap-2 rounded px-1.5 py-1 text-[11px] text-slate-300 hover:bg-ink-800/60">
+            <input
+              type="checkbox"
+              className="accent-emerald-400"
+              checked={picks.length === 0 || picks.includes(item.file)}
+              onChange={() => onToggle(item.file)}
+            />
+            <span className="truncate" title={item.file}>
+              {item.name}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
   )
 }

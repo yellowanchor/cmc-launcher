@@ -697,12 +697,24 @@ export const CH = {
 
 /** What 「导出整合包」 should carry over (PCL-style checklist). */
 export interface ExportSelection {
+  /** Mod 模组本体（`mods/*.jar`）. */
+  mods: boolean
+  /** 整合包重要数据：脚本、默认配置、内置资源包/数据包. */
+  modData: boolean
+  /** Mod 设置：`config/`. */
+  config: boolean
+  /** TaCZ 枪包：`tacz/`. */
+  tacz: boolean
+  /** 已绘制的地图与路标点（Xaero / JourneyMap 数据）. */
+  maps: boolean
+  /** JEI 个人信息：`config/jei/`. */
+  jei: boolean
+  /** 帕秋莉手册个人信息：`patchouli_data.json`. */
+  patchouli: boolean
   /** `options.txt`（键位 / 音量 / 视频设置）. */
   options: boolean
   /** `servers.dat`（多人游戏列表）. */
   servers: boolean
-  /** `config/`（Mod 设置、脚本、数据包配置）. */
-  config: boolean
   resourcepacks: boolean
   shaderpacks: boolean
   screenshots: boolean
@@ -715,12 +727,22 @@ export interface ExportSelection {
   bundleAll: boolean
   /** 仅从 Modrinth 下载资源文件（查不到的直接跳过，不打包）. */
   onlyModrinth: boolean
+  /** 只导出这些资源包；空数组 = 全选. */
+  resourcepackPicks: string[]
+  /** 只导出这些光影；空数组 = 全选. */
+  shaderpackPicks: string[]
 }
 
 export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
+  mods: true,
+  modData: true,
+  config: true,
+  tacz: true,
+  maps: false,
+  jei: false,
+  patchouli: false,
   options: true,
   servers: true,
-  config: true,
   resourcepacks: true,
   shaderpacks: true,
   screenshots: false,
@@ -728,7 +750,9 @@ export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
   saves: false,
   icon: true,
   bundleAll: false,
-  onlyModrinth: false
+  onlyModrinth: false,
+  resourcepackPicks: [],
+  shaderpackPicks: []
 }
 
 /** Payload of 「开始导出」 and of the saved export config. */
