@@ -84,6 +84,7 @@ import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
 import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
 import { exportModpack } from './core/modpackExport'
+import { applyProxy } from './util/proxy'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -466,7 +467,12 @@ export function registerIpc(): void {
   )
 
   ipcMain.handle(CH.settingsGet, async () => ok(await loadSettings()))
-  ipcMain.handle(CH.settingsSet, async (_e, next: Settings) => ok(await saveSettings(next)))
+  ipcMain.handle(CH.settingsSet, async (_e, next: Settings) => {
+    const saved = await saveSettings(next)
+    // Proxy changes must take effect immediately, not after a restart.
+    await applyProxy(saved.network?.proxy ?? '').catch(() => undefined)
+    return ok(saved)
+  })
 
   ipcMain.handle(CH.instanceList, async () => ok(await listInstances()))
   ipcMain.handle(CH.instanceCreate, async (_e, input: Parameters<typeof createInstance>[0]) =>

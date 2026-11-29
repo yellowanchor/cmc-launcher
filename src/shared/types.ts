@@ -115,6 +115,20 @@ export interface Settings {
     concurrency: number
     timeoutMs: number
   }
+  /** Network knobs PCL exposes under 「设置 → 下载」/「网络」. */
+  network: {
+    /** Retries per failed file download. */
+    retries: number
+    /** Proxy for every Electron request, e.g. `http://127.0.0.1:7890`; empty = system. */
+    proxy: string
+  }
+  /** First-run guide card on the play tab; dismissed forever once false. */
+  firstRun?: boolean
+  /** Look-and-feel switches (PCL 「个性化」). */
+  interface: {
+    /** Page/list transitions; turning it off also disables hover easing. */
+    animations: boolean
+  }
   curseForgeKey: string
   msClientId: string
   closeToTray: boolean

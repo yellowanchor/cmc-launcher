@@ -18,6 +18,7 @@ import ResourceBrowser from './components/ResourceBrowser'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ComponentSlot } from './components/ComponentSlot'
 import { AiSettingsCard } from './components/AiSettingsCard'
+import { HelpCard } from './components/HelpCard'
 import { AiReportDialog } from './components/AiReportDialog'
 import { VersionIcon } from './components/LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
@@ -576,6 +577,12 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  // 设置 → 界面 controls the motion system through a root attribute so CSS can
+  // kill every transition in one place (see styles.css `data-anim`).
+  useEffect(() => {
+    document.documentElement.dataset.anim = settings?.interface.animations === false ? 'off' : 'on'
+  }, [settings?.interface.animations])
+
   /** Optimistic settings patch: the UI updates now, the main process confirms. */
   const patchSettings = useCallback(
     async (patch: Partial<Settings>) => {
@@ -756,7 +763,10 @@ export default function App(): React.JSX.Element {
             : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
         }`}
       >
-        <section className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+        <section
+          key={versionView ?? tab}
+          className="page-enter flex min-h-0 flex-col gap-3 overflow-y-auto pr-1"
+        >
           {versionView && (
             <VersionSettings
               versionId={versionView}
@@ -772,6 +782,27 @@ export default function App(): React.JSX.Element {
             <>
           {tab === 'play' && (
             <>
+              {settings && settings.firstRun !== false && (
+                <div className="card-enter rounded-xl border border-accent-dim/50 bg-ink-900 p-4">
+                  <h2 className="text-sm font-semibold text-slate-100">欢迎使用 CMC</h2>
+                  <p className="mt-1 text-[11px] text-slate-500">三步就能进游戏，详情看「更多 → 帮助」。</p>
+                  <ol className="mt-3 flex flex-col gap-1.5 text-[11.5px] text-slate-400">
+                    <li>
+                      <span className="text-slate-300">1 · 选版本</span>：第一次用点「下载 → 原版游戏」。
+                    </li>
+                    <li>
+                      <span className="text-slate-300">2 · 加账户</span>：右上「账户」点「+」，离线名字随便填。
+                    </li>
+                    <li>
+                      <span className="text-slate-300">3 · 开玩</span>：回到这里点「启动游戏」。
+                    </li>
+                  </ol>
+                  <div className="mt-3 flex gap-2">
+                    <SmallButton onClick={() => void patchSettings({ firstRun: false })}>知道了</SmallButton>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold text-slate-200">本地游戏</h2>
@@ -1204,6 +1235,139 @@ export default function App(): React.JSX.Element {
                   <SmallButton onClick={() => void onClearBackground()}>恢复默认</SmallButton>
                 </div>
               </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">下载</h2>
+                <dl className="grid gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">文件下载源</dt>
+                    <dd>
+                      <select
+                        value={settings?.download.source ?? 'official-first'}
+                        onChange={(event) =>
+                          void patchSettings({
+                            download: {
+                              ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                              source: event.target.value as Settings['download']['source']
+                            }
+                          })
+                        }
+                        className="rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      >
+                        <option value="official-first">优先使用官方源，在加载缓慢时换用镜像源</option>
+                        <option value="mirror-first">优先使用镜像源</option>
+                      </select>
+                    </dd>
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between text-[12px]">
+                      <span className="text-slate-400">最大线程数</span>
+                      <span className="text-slate-300">{settings?.download.concurrency ?? 12}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={32}
+                      step={1}
+                      value={settings?.download.concurrency ?? 12}
+                      onChange={(event) =>
+                        void patchSettings({
+                          download: {
+                            ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                            concurrency: Number(event.target.value)
+                          }
+                        })
+                      }
+                      className="w-full accent-emerald-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">单文件超时（秒）</dt>
+                    <dd>
+                      <input
+                        type="number"
+                        min={5}
+                        max={300}
+                        value={Math.round((settings?.download.timeoutMs ?? 20000) / 1000)}
+                        onChange={(event) =>
+                          void patchSettings({
+                            download: {
+                              ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                              timeoutMs: Math.max(5, Number(event.target.value) || 20) * 1000
+                            }
+                          })
+                        }
+                        className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-right text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">网络</h2>
+                <div className="grid gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="net-retries" className="text-[12px] text-slate-400">失败重试次数</label>
+                    <input
+                      id="net-retries"
+                      type="number"
+                      min={0}
+                      max={5}
+                      value={settings?.network.retries ?? 2}
+                      onChange={(event) =>
+                        void patchSettings({
+                          network: {
+                            ...(settings?.network ?? { retries: 2, proxy: '' }),
+                            retries: Math.min(5, Math.max(0, Number(event.target.value) || 0))
+                          }
+                        })
+                      }
+                      className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-right text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                    />
+                  </div>
+                  <label htmlFor="net-proxy" className="text-[12px] text-slate-400">
+                    代理
+                    <span className="ml-1 text-[10.5px] text-slate-500">留空跟随系统</span>
+                  </label>
+                  <input
+                    id="net-proxy"
+                    placeholder="http://127.0.0.1:7890"
+                    value={settings?.network.proxy ?? ''}
+                    onChange={(event) =>
+                      void patchSettings({
+                        network: { ...(settings?.network ?? { retries: 2, proxy: '' }), proxy: event.target.value.trim() }
+                      })
+                    }
+                    className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">界面</h2>
+                <label className="flex items-start gap-2 text-[12px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={settings?.interface.animations ?? true}
+                    onChange={(event) =>
+                      void patchSettings({
+                        interface: {
+                          ...(settings?.interface ?? { animations: true }),
+                          animations: event.target.checked
+                        }
+                      })
+                    }
+                  />
+                  <span>
+                    启用界面动画
+                    <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                      关闭后页面切换、卡片悬停不再有过渡；系统开启“减少动态效果”时也会自动关掉。
+                    </span>
+                  </span>
+                </label>
+              </div>
             </>
           )}
 
@@ -1270,38 +1434,7 @@ export default function App(): React.JSX.Element {
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-2 text-sm font-semibold text-slate-200">帮助</h2>
-                <ul className="flex flex-col gap-1.5 text-[11px] text-slate-400">
-                  <li>
-                    <span className="text-slate-300">装整合包</span>：把 .zip / .mrpack / .7z
-                    直接拖进窗口，或「下载 → 整合包 → 选择整合包…」。索引型整合包会装成独立版本，
-                    内容在 <code className="text-slate-400">versions/&lt;版本名&gt;/</code>。
-                  </li>
-                  <li>
-                    <span className="text-slate-300">游戏起不来</span>：先看右下角提示，再打开版本设置 →
-                    快捷方式 → 日志文件夹里的 <code className="text-slate-400">latest.log</code>；
-                    开了 AI 分析的话「AI 分析」页会有一份中文报告。
-                  </li>
-                  <li>
-                    <span className="text-slate-300">换电脑</span>：整个启动器目录拷走即可，
-                    <code className="text-slate-400">.minecraft</code> 与{' '}
-                    <code className="text-slate-400">CMC</code> 都在里面。
-                  </li>
-                  <li>
-                    <span className="text-slate-300">反馈问题</span>：在{' '}
-                    <a
-                      className="text-accent hover:underline"
-                      href="https://github.com/yellowanchor/cmc-launcher/issues"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      GitHub Issues
-                    </a>{' '}
-                    附上「更多 → 工具 → 打开启动器日志」里的最新日志。
-                  </li>
-                </ul>
-              </div>
+              <HelpCard />
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <h2 className="mb-2 text-sm font-semibold text-slate-200">关于</h2>

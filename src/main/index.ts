@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
+import { loadSettings } from './store/settings'
+import { applyProxy } from './util/proxy'
 import { getPaths } from './paths'
 import { log } from './util/log'
 import { tintWindowsBorder } from './util/windowChrome'
@@ -131,6 +133,9 @@ app.whenReady().then(() => {
   const paths = getPaths()
   log('system', `CMC 启动器就绪，数据目录: ${paths.root}`)
   registerIpc()
+  void loadSettings()
+    .then((settings) => applyProxy(settings.network?.proxy ?? ''))
+    .catch(() => undefined)
   createWindow()
 
   app.on('activate', () => {

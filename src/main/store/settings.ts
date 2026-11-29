@@ -81,6 +81,8 @@ export function defaultSettings(): Settings {
     javaPath: null,
     jvmArgs: [...DEFAULT_JVM_ARGS],
     download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
+    network: { retries: 2, proxy: '' },
+    interface: { animations: true },
     curseForgeKey: '',
     msClientId: '',
     closeToTray: true,
@@ -98,6 +100,8 @@ export async function loadSettings(): Promise<Settings> {
     ...base,
     ...stored,
     download: { ...base.download, ...(stored.download ?? {}) },
+    network: { ...base.network, ...(stored.network ?? {}) },
+    interface: { ...base.interface, ...(stored.interface ?? {}) },
     // Unknown or older values must not break the memory card.
     memoryMode: stored.memoryMode === 'custom' ? 'custom' : 'auto',
     memoryMB: clampMemoryMB(typeof stored.memoryMB === 'number' ? stored.memoryMB : base.memoryMB),
