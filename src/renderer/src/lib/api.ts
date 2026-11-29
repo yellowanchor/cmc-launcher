@@ -13,6 +13,7 @@ import type {
   Progress,
   Settings,
   SystemMemoryView,
+  TaskView,
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary,
@@ -82,12 +83,14 @@ interface Bridge {
     clearBackground: () => Promise<unknown>
     backgroundData: () => Promise<unknown>
   }
+  tasks: { list: () => Promise<unknown>; clear: () => Promise<unknown> }
   openFolder: (target: string) => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
     log: (cb: (line: LogLine) => void) => () => void
     launch: (cb: (state: LaunchStateView) => void) => () => void
+    tasks: (cb: (tasks: TaskView[]) => void) => () => void
   }
 }
 
@@ -107,6 +110,12 @@ export async function unwrap<T>(promise: Promise<unknown>): Promise<T> {
 }
 
 export const appInfo = (): Promise<AppInfo> => unwrap<AppInfo>(bridge.appInfo())
+
+/** Download / install jobs shown on the 任务管理 page. */
+export const tasks = {
+  list: (): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.list()),
+  clear: (): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.clear())
+}
 
 export const versions = (includeSnapshots = false): Promise<VersionSummary[]> =>
   unwrap<VersionSummary[]>(bridge.versions.list(includeSnapshots))
@@ -205,6 +214,7 @@ export type {
   Progress,
   Settings,
   SystemMemoryView,
+  TaskView,
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary,

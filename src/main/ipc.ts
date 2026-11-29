@@ -41,6 +41,16 @@ import {
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
+  beginTask,
+  clearTasks,
+  finishTask,
+  listTasks,
+  markStep,
+  onTasksChanged,
+  updateTaskProgress,
+  type StepSeed
+} from './store/tasks'
+import {
   globalMemoryMBFor,
   readVersionDetail,
   toggleMod,
@@ -114,6 +124,18 @@ function applyWindowAction(step: VisibilityStep): void {
 export function setMainWindow(win: Electron.BrowserWindow): void {
   mainWindow = win
 }
+
+/** Steps shown on the 任务管理 page, in the order installVanilla runs them. */
+const INSTALL_STEPS: StepSeed[] = [
+  { id: 'prepare', label: '准备安装' },
+  { id: 'manifest', label: '获取版本清单' },
+  { id: 'version', label: '下载版本 JSON' },
+  { id: 'client', label: '下载游戏主文件' },
+  { id: 'libraries', label: '下载支持库' },
+  { id: 'natives', label: '解压原生库' },
+  { id: 'assets', label: '下载资源文件' },
+  { id: 'done', label: '写入版本元数据' }
+]
 
 function emitProgress(progress: Progress): void {
   mainWindow?.webContents.send(CH.eventProgress, progress)
@@ -260,8 +282,20 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const visibility = visibilityPlan(settings.launcherVisibility)
   log('launch', `启动器可见性：${describeVisibility(settings.launcherVisibility)}`)
 
+  // Fabric / Quilt / Forge all print `Loading Minecraft <mc> with <Loader> Loader <ver>`.
+  // Surfacing that line makes it obvious whether a modded version really booted —
+  // without it an empty Fabric pack looks exactly like vanilla.
+  let loaderReported = false
+  const loaderPattern = /Loading Minecraft (\S+) with (.+?) Loader (\S+)/
   const game = spawnGame(plan, {
-    onLog: (stream, text) => log(stream === 'system' ? 'stdout' : stream, text),
+    onLog: (stream, text) => {
+      const match = text.match(loaderPattern)
+      if (match && !loaderReported) {
+        loaderReported = true
+        log('system', `已加载 ${match[2]} ${match[3]}（Minecraft ${match[1]}）`)
+      }
+      log(stream === 'system' ? 'stdout' : stream, text)
+    },
     onExit: (code, error) => {
       running = null
       if (error) {
@@ -279,6 +313,15 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     }
   })
 
+  // If a modded version never prints the loader banner within 25s, say so instead
+  // of letting the user guess why "Fabric" looks like vanilla.
+  if ((instance?.loader?.type ?? 'vanilla') !== 'vanilla') {
+    setTimeout(() => {
+      if (!loaderReported) {
+        log('system', `未检测到加载器启动信息（${instance?.loader?.type} ${instance?.loader?.version ?? ''}），可能装成了原版版本。`)
+      }
+    }, 25_000).unref?.()
+  }
   running = { game, instanceId: instance?.id ?? 'default' }
   if (instance) await updateInstance(instance.id, { lastPlayed: new Date().toISOString() })
   emitLaunch({ status: 'running', instanceId: instance?.id, pid: game.child.pid })
@@ -290,6 +333,14 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
 }
 
 export function registerIpc(): void {
+  // Push task snapshots to the window; the renderer never polls.
+  onTasksChanged((tasks) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(CH.eventTasks, tasks)
+  })
+
+  ipcMain.handle(CH.tasksList, () => ok(listTasks()))
+  ipcMain.handle(CH.tasksClear, () => ok(clearTasks()))
+
   ipcMain.handle(CH.appInfo, () =>
     ok({
       version: app.getVersion(),
@@ -370,6 +421,11 @@ export function registerIpc(): void {
     const name = typeof input === 'string' ? '' : (input.name ?? '')
     const custom = name ? sanitizeVersionName(name) : ''
     const targetId = custom ? uniqueVersionId(custom) : versionId
+    const taskId = beginTask(`Minecraft ${versionId}`, 'install', INSTALL_STEPS)
+    const onProgress = (progress: Progress): void => {
+      emitProgress(progress)
+      updateTaskProgress(taskId, progress)
+    }
     try {
       launchController?.abort()
       launchController = new AbortController()
@@ -377,15 +433,18 @@ export function registerIpc(): void {
         aliasOf: targetId === versionId ? undefined : versionId,
         mcVersion: versionId,
         loader: null,
-        onProgress: emitProgress,
+        onProgress,
         signal: launchController.signal
       })
       if (targetId !== versionId) {
         // A custom name means the user wants this to look like a pack.
         await ensureInstance({ versionId: targetId, name: targetId, mcVersion: versionId })
       }
+      markStep(taskId, 'done', 'done')
+      finishTask(taskId, 'done')
       return ok(result)
     } catch (error) {
+      finishTask(taskId, 'failed', String(error))
       emitProgress({
         phase: 'error',
         done: 0,
@@ -402,12 +461,21 @@ export function registerIpc(): void {
   ipcMain.handle(
     CH.installLoader,
     async (_e, input: { mcVersion: string; type: LoaderType; version: string; name?: string }) => {
+    const taskId = beginTask(
+      `${input.mcVersion} + ${input.type} ${input.version}`,
+      'install',
+      INSTALL_STEPS
+    )
+    const onProgress = (progress: Progress): void => {
+      emitProgress(progress)
+      updateTaskProgress(taskId, progress)
+    }
     try {
       launchController?.abort()
       launchController = new AbortController()
       const result = await installLoader({
         ...input,
-        onProgress: emitProgress,
+        onProgress,
         signal: launchController.signal
       })
       // Record loader info right away so the version list shows the badge
@@ -418,8 +486,11 @@ export function registerIpc(): void {
         mcVersion: input.mcVersion,
         loader: { type: input.type, version: input.version }
       })
+      markStep(taskId, 'done', 'done')
+      finishTask(taskId, 'done')
       return ok(result)
     } catch (error) {
+      finishTask(taskId, 'failed', String(error))
       emitProgress({
         phase: 'error',
         done: 0,

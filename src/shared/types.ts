@@ -162,6 +162,34 @@ export interface LaunchState {
   exitMessage?: string
 }
 
+/** One stage of a long job, the way PCL2 shows them in 任务管理. */
+export type TaskStepStatus = 'pending' | 'running' | 'done' | 'failed'
+
+export interface TaskStep {
+  id: string
+  label: string
+  status: TaskStepStatus
+  done: number
+  total: number
+}
+
+export interface TaskView {
+  id: string
+  title: string
+  kind: 'install' | 'java' | 'launch'
+  status: 'running' | 'done' | 'failed'
+  steps: TaskStep[]
+  bytesDone: number
+  bytesTotal: number
+  /** Bytes per second over the last few samples (0 when idle). */
+  speedBps: number
+  /** Files still missing right now — PCL2's 剩余文件. */
+  remaining: number
+  message?: string
+  startedAt: number
+  updatedAt: number
+}
+
 export interface LogLine {
   time: string
   stream: 'stdout' | 'stderr' | 'system'
@@ -330,7 +358,10 @@ export const CH = {
   appearanceClearBackground: 'appearance:clearBackground',
   appearanceBackgroundData: 'appearance:backgroundData',
   openFolder: 'shell:openFolder',
+  tasksList: 'tasks:list',
+  tasksClear: 'tasks:clear',
   eventProgress: 'cmc:progress',
   eventLog: 'cmc:log',
-  eventLaunch: 'cmc:launch'
+  eventLaunch: 'cmc:launch',
+  eventTasks: 'cmc:tasks'
 } as const

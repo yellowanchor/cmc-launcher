@@ -24,7 +24,7 @@ const api = {
   loaders: {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)
   },
-  installVanilla: (versionId: string) => ipcRenderer.invoke(CH.installVanilla, versionId),
+  installVanilla: (input: unknown) => ipcRenderer.invoke(CH.installVanilla, input),
   installLoader: (input: unknown) => ipcRenderer.invoke(CH.installLoader, input),
   launch: {
     start: (input: unknown) => ipcRenderer.invoke(CH.launchStart, input),
@@ -48,12 +48,17 @@ const api = {
     clearBackground: () => ipcRenderer.invoke(CH.appearanceClearBackground),
     backgroundData: () => ipcRenderer.invoke(CH.appearanceBackgroundData)
   },
+  tasks: {
+    list: () => ipcRenderer.invoke(CH.tasksList),
+    clear: () => ipcRenderer.invoke(CH.tasksClear)
+  },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),
-    launch: (cb: (state: unknown) => void) => subscribe(CH.eventLaunch, cb)
+    launch: (cb: (state: unknown) => void) => subscribe(CH.eventLaunch, cb),
+    tasks: (cb: (tasks: unknown) => void) => subscribe(CH.eventTasks, cb)
   }
 }
 

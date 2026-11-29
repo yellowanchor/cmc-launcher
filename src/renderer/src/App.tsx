@@ -3,6 +3,7 @@ import * as cmc from './lib/api'
 import VersionSettings from './components/VersionSettings'
 import { MemoryCard } from './components/MemoryCard'
 import { IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
+import { TaskCenter, taskPercent } from './components/TaskCenter'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -20,6 +21,7 @@ import type {
   LogLine,
   Progress,
   Settings,
+  TaskView,
   VersionSummary
 } from './lib/api'
 
@@ -62,6 +64,10 @@ export default function App(): React.JSX.Element {
   const [logs, setLogs] = useState<LogLine[]>([])
   const [launch, setLaunch] = useState<LaunchStateView>({ status: 'idle' })
   const [busy, setBusy] = useState<null | 'install' | 'launch'>(null)
+  /** Download page: left column is one button, the right area shows the form. */
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
+  const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
 
@@ -152,10 +158,16 @@ export default function App(): React.JSX.Element {
       if (state.status === 'preparing' || state.status === 'running') void refreshJavas(true)
       if (state.status === 'exited' || state.status === 'crashed') void refreshLocal()
     })
+    const offTasks = cmc.on.tasks((list) => setTasks(list))
+    void cmc.tasks
+      .list()
+      .then(setTasks)
+      .catch(() => undefined)
     return () => {
       offProgress()
       offLog()
       offLaunch()
+      offTasks()
     }
   }, [refreshJavas, refreshLocal])
 
@@ -192,6 +204,16 @@ export default function App(): React.JSX.Element {
   }, [loaderType, targetVersion])
 
   const current = useMemo(() => local.find((v) => v.id === selectedLocal) ?? null, [local, selectedLocal])
+
+  // Downloads in flight drive the floating button; finished jobs stay listed on
+  // the task page but must not keep the button around.
+  const runningTasks = useMemo(() => tasks.filter((task) => task.status === 'running').length, [tasks])
+  const activeTaskPercent = useMemo(() => {
+    const active = tasks.filter((task) => task.status === 'running')
+    if (active.length === 0) return null
+    return active.reduce((sum, task) => sum + taskPercent(task), 0) / active.length
+  }, [tasks])
+  const showingTasks = tab === 'download' && downloadOpen && downloadView === 'tasks'
 
   const bestJavaMajor = javas.reduce((max, j) => Math.max(max, j.major), 0)
   const running = launch.status === 'running'
@@ -377,7 +399,13 @@ export default function App(): React.JSX.Element {
         </button>
       </header>
 
-      <main className="grid flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4 overflow-hidden p-4">
+      <main
+        className={`grid flex-1 gap-4 overflow-hidden p-4 ${
+          tab === 'download'
+            ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
+            : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
+        }`}
+      >
         <section className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
           {versionView && (
             <VersionSettings
@@ -582,125 +610,49 @@ export default function App(): React.JSX.Element {
           )}
 
           {tab === 'download' && (
-            <>
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-200">游戏本体</h2>
-                  <label className="flex items-center gap-1 text-[11px] text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={snapshots}
-                      onChange={() => {
-                        const next = !snapshots
-                        setSnapshots(next)
-                        void cmc
-                          .versions(next)
-                          .then(setRemote)
-                          .catch((e) => setError(errText(e)))
-                      }}
-                    />
-                    含快照
-                  </label>
-                </div>
-                <select
-                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                  value={targetVersion}
-                  onChange={(e) => setTargetVersion(e.target.value)}
+            <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <h2 className="mb-1 text-sm font-semibold text-slate-200">下载 / 安装</h2>
+              <p className="mb-3 text-[11px] text-slate-500">
+                选好 Minecraft 版本、加载器与版本名，右侧会展开完整安装页。
+              </p>
+              <button
+                onClick={() => {
+                  setDownloadOpen(true)
+                  setDownloadView('form')
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition ${
+                  downloadOpen
+                    ? 'border-accent-dim bg-ink-800 text-accent'
+                    : 'border-ink-600 text-slate-200 hover:border-accent-dim hover:text-accent'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <IconDownload className="h-4 w-4" />
+                  游戏本体
+                </span>
+                <span className="text-[11px] text-slate-500">›</span>
+              </button>
+              {runningTasks > 0 && (
+                <button
+                  onClick={() => {
+                    setDownloadOpen(true)
+                    setDownloadView('tasks')
+                  }}
+                  className={`mt-2 flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[12px] transition ${
+                    downloadView === 'tasks' && downloadOpen
+                      ? 'border-accent-dim bg-ink-800 text-accent'
+                      : 'border-ink-600 text-slate-300 hover:border-accent-dim hover:text-accent'
+                  }`}
                 >
-                  {remote.length === 0 && <option value="">正在获取版本列表…</option>}
-                  {remote.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.id}
-                      {v.type !== 'release' ? ` (${v.type})` : ''}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <select
-                    className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    value={loaderType}
-                    onChange={(e) => setLoaderType(e.target.value)}
-                  >
-                    {Object.entries(LOADER_LABEL).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    disabled={loaderType === 'vanilla'}
-                    className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
-                    value={selectedLoader}
-                    onChange={(e) => setSelectedLoader(e.target.value)}
-                  >
-                    {loaderType === 'vanilla' && <option value="">不需要加载器</option>}
-                    {loaderType !== 'vanilla' && loaderList.length === 0 && (
-                      <option value="">正在获取加载器版本…</option>
-                    )}
-                    {loaderList.map((l) => (
-                      <option key={l.version} value={l.version}>
-                        {l.version}
-                        {l.stable ? '' : ' (beta)'}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Optional pack name: PCL lets you name a version (e.g. 落幕曲)
-                    and uses it as the folder name, so keep that here. */}
-                <label className="mt-3 block text-[12px] text-slate-500">
-                  版本名称（可选）
-                  <input
-                    className="mt-1 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    placeholder={versionNamePlaceholder(loaderType, targetVersion, selectedLoader)}
-                    value={versionName}
-                    maxLength={64}
-                    onChange={(e) => setVersionName(e.target.value)}
-                  />
-                </label>
-
-                {/* Full build label, so the target is never ambiguous:
-                    `Forge 1.20.1 47.2.0` instead of just `47.2.0`. */}
-                <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[12px]">
-                  <span className="text-slate-500">将安装：</span>
-                  <span className="text-slate-100">
-                    {loaderType === 'vanilla'
-                      ? `Minecraft ${targetVersion || '…'}`
-                      : `${LOADER_LABEL[loaderType] ?? loaderType} ${targetVersion || '…'} ${
-                          selectedLoader || '…'
-                        }`}
-                  </span>
-                  {versionName.trim() && (
-                    <span className="ml-2 text-accent">→ 版本名「{versionName.trim()}」</span>
-                  )}
-                </div>
-
-                <div className="mt-4 flex items-center gap-3">
-                  <button
-                    disabled={!targetVersion || busy === 'install'}
-                    onClick={() => void onInstall()}
-                    className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {busy === 'install' ? '下载中…' : '下载 / 校验文件'}
-                  </button>
-                  <span className="text-[11px] text-slate-500">
-                    原版优先官网、镜像兜底；Java 优先清华镜像
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <h2 className="mb-2 text-sm font-semibold text-slate-200">资源中心</h2>
-                <p className="text-xs text-slate-500">
-                  模组 / 资源包 / 光影 / 投影（Modrinth + CurseForge）与整合包导入在 P3 接入。
-                </p>
-              </div>
-
-              <ProgressCard progress={progress} percent={percent} />
-            </>
+                  <span>任务管理</span>
+                  <span className="text-[11px] text-slate-500">{runningTasks} 个进行中</span>
+                </button>
+              )}
+              <p className="mt-3 text-[11px] text-slate-500">
+                资源中心（模组 / 资源包 / 光影 / 投影）在 P3 接入。
+              </p>
+            </div>
           )}
-
           {tab === 'settings' && (
             <>
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
@@ -959,32 +911,194 @@ export default function App(): React.JSX.Element {
         </section>
 
         <section className="flex min-h-0 flex-col rounded-xl border border-ink-700 bg-ink-900">
-          <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2">
-            <h2 className="text-sm font-semibold text-slate-200">运行日志</h2>
-            <button className="text-[11px] text-slate-500 hover:text-slate-300" onClick={() => setLogs([])}>
-              清空
-            </button>
-          </div>
-          <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-2 font-mono text-[11.5px] leading-relaxed">
-            {logs.length === 0 && <p className="text-slate-600">等待操作…</p>}
-            {logs.map((line, i) => (
-              <div
-                key={i}
-                className={
-                  line.stream === 'stderr'
-                    ? 'text-amber-300'
-                    : line.stream === 'system'
-                      ? 'text-accent'
-                      : 'text-slate-300'
-                }
-              >
-                <span className="mr-2 text-slate-600">{line.time?.slice(11, 19)}</span>
-                {line.text}
+          {tab === 'download' && downloadOpen ? (
+            downloadView === 'tasks' ? (
+              <div className="flex min-h-0 flex-1 flex-col p-4">
+                <TaskCenter
+                  tasks={tasks}
+                  onClear={() => void cmc.tasks.clear().then(setTasks).catch(() => undefined)}
+                  onClose={() => setDownloadView('form')}
+                />
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">安装 / 下载</h2>
+                  {runningTasks > 0 && (
+                    <button
+                      className="rounded-lg border border-ink-600 px-2.5 py-1 text-[11px] text-slate-400 hover:border-accent-dim hover:text-accent"
+                      onClick={() => setDownloadView('tasks')}
+                    >
+                      任务管理（{runningTasks}）
+                    </button>
+                  )}
+                </div>
+      
+                    <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-slate-200">游戏本体</h2>
+                        <label className="flex items-center gap-1 text-[11px] text-slate-400">
+                          <input
+                            type="checkbox"
+                            checked={snapshots}
+                            onChange={() => {
+                              const next = !snapshots
+                              setSnapshots(next)
+                              void cmc
+                                .versions(next)
+                                .then(setRemote)
+                                .catch((e) => setError(errText(e)))
+                            }}
+                          />
+                          含快照
+                        </label>
+                      </div>
+                      <select
+                        className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                        value={targetVersion}
+                        onChange={(e) => setTargetVersion(e.target.value)}
+                      >
+                        {remote.length === 0 && <option value="">正在获取版本列表…</option>}
+                        {remote.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.id}
+                            {v.type !== 'release' ? ` (${v.type})` : ''}
+                          </option>
+                        ))}
+                      </select>
+      
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <select
+                          className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                          value={loaderType}
+                          onChange={(e) => setLoaderType(e.target.value)}
+                        >
+                          {Object.entries(LOADER_LABEL).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          disabled={loaderType === 'vanilla'}
+                          className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim disabled:opacity-40"
+                          value={selectedLoader}
+                          onChange={(e) => setSelectedLoader(e.target.value)}
+                        >
+                          {loaderType === 'vanilla' && <option value="">不需要加载器</option>}
+                          {loaderType !== 'vanilla' && loaderList.length === 0 && (
+                            <option value="">正在获取加载器版本…</option>
+                          )}
+                          {loaderList.map((l) => (
+                            <option key={l.version} value={l.version}>
+                              {l.version}
+                              {l.stable ? '' : ' (beta)'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+      
+                      {/* Optional pack name: PCL lets you name a version (e.g. 落幕曲)
+                          and uses it as the folder name, so keep that here. */}
+                      <label className="mt-3 block text-[12px] text-slate-500">
+                        版本名称（可选）
+                        <input
+                          className="mt-1 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                          placeholder={versionNamePlaceholder(loaderType, targetVersion, selectedLoader)}
+                          value={versionName}
+                          maxLength={64}
+                          onChange={(e) => setVersionName(e.target.value)}
+                        />
+                      </label>
+      
+                      {/* Full build label, so the target is never ambiguous:
+                          `Forge 1.20.1 47.2.0` instead of just `47.2.0`. */}
+                      <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[12px]">
+                        <span className="text-slate-500">将安装：</span>
+                        <span className="text-slate-100">
+                          {loaderType === 'vanilla'
+                            ? `Minecraft ${targetVersion || '…'}`
+                            : `${LOADER_LABEL[loaderType] ?? loaderType} ${targetVersion || '…'} ${
+                                selectedLoader || '…'
+                              }`}
+                        </span>
+                        {versionName.trim() && (
+                          <span className="ml-2 text-accent">→ 版本名「{versionName.trim()}」</span>
+                        )}
+                      </div>
+      
+                      <div className="mt-4 flex items-center gap-3">
+                        <button
+                          disabled={!targetVersion || busy === 'install'}
+                          onClick={() => void onInstall()}
+                          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {busy === 'install' ? '下载中…' : '下载 / 校验文件'}
+                        </button>
+                        <span className="text-[11px] text-slate-500">
+                          原版优先官网、镜像兜底；Java 优先清华镜像
+                        </span>
+                      </div>
+                    </div>
+      
+                    <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                      <h2 className="mb-2 text-sm font-semibold text-slate-200">资源中心</h2>
+                      <p className="text-xs text-slate-500">
+                        模组 / 资源包 / 光影 / 投影（Modrinth + CurseForge）与整合包导入在 P3 接入。
+                      </p>
+                    </div>
+      
+                    <ProgressCard progress={progress} percent={percent} />
+              </div>
+            )
+          ) : (
+            <>
+              <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2">
+                <h2 className="text-sm font-semibold text-slate-200">运行日志</h2>
+                <button className="text-[11px] text-slate-500 hover:text-slate-300" onClick={() => setLogs([])}>
+                  清空
+                </button>
+              </div>
+              <div ref={logRef} className="flex-1 overflow-y-auto px-4 py-2 font-mono text-[11.5px] leading-relaxed">
+                {logs.length === 0 && <p className="text-slate-600">等待操作…</p>}
+                {logs.map((line, i) => (
+                  <div
+                    key={i}
+                    className={
+                      line.stream === 'stderr'
+                        ? 'text-amber-300'
+                        : line.stream === 'system'
+                          ? 'text-accent'
+                          : 'text-slate-300'
+                    }
+                  >
+                    <span className="mr-2 text-slate-600">{line.time?.slice(11, 19)}</span>
+                    {line.text}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       </main>
+
+      {/* Floating download pill: only while something is actually downloading,
+          and hidden when the task page is already open. */}
+      {runningTasks > 0 && !showingTasks && (
+        <button
+          onClick={() => {
+            setDownloadOpen(true)
+            setDownloadView('tasks')
+          }}
+          className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full border border-accent-dim bg-ink-850 px-4 py-2.5 text-sm text-accent shadow-lg shadow-black/50 transition hover:brightness-110"
+        >
+          <IconDownload className="h-4 w-4" />
+          <span>下载中</span>
+          <span className="text-[12px] text-slate-300">
+            {activeTaskPercent === null ? `${runningTasks} 个任务` : `${activeTaskPercent.toFixed(1)}%`}
+          </span>
+        </button>
+      )}
     </div>
   )
 }
