@@ -12,6 +12,7 @@ import type {
   ModFileInfo,
   ModUpdate,
   ModUpdateReport,
+  ScreenshotInfo,
   ContentHit,
   ContentInstallPlan,
   ContentInstallResult,
@@ -83,6 +84,7 @@ interface Bridge {
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
   files: (id: string, folder: string) => Promise<unknown>
   toggleFile: (id: string, folder: string, file: string, enabled: boolean) => Promise<unknown>
+  screenshots: (id: string) => Promise<unknown>
     pickIcon: (id: string) => Promise<unknown>
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
@@ -189,6 +191,10 @@ export const toggleVersionFile = (
   file: string,
   enabled: boolean
 ): Promise<VersionDetailView> => unwrap<VersionDetailView>(bridge.versions.toggleFile(id, folder, file, enabled))
+
+/** Screenshots of one version, newest first, each with a 360px JPEG thumbnail. */
+export const versionScreenshots = (id: string): Promise<ScreenshotInfo[]> =>
+  unwrap<ScreenshotInfo[]>(bridge.versions.screenshots(id))
 
 /** Opens the file picker, copies the image into the version folder, returns the new detail. */
 export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
@@ -370,6 +376,7 @@ export type {
   ModUpdate,
   ModUpdateReport,
   Progress,
+  ScreenshotInfo,
   Settings,
   SystemMemoryView,
   TaskView,

@@ -40,13 +40,15 @@ export function isModFile(file: string): boolean {
 }
 
 /** Folders under a version that the launcher can list and toggle. */
-export type ContentFolder = 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks'
+export type ContentFolder = 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks' | 'schematics'
 
 const FOLDER_PATTERN: Record<ContentFolder, RegExp> = {
   mods: /\.jar(\.disabled)?$/i,
   resourcepacks: /\.zip(\.disabled)?$/i,
   shaderpacks: /\.zip(\.disabled)?$/i,
-  datapacks: /\.zip(\.disabled)?$/i
+  datapacks: /\.zip(\.disabled)?$/i,
+  // Litematica / WorldEdit / structure files: `.litematic`, `.schematic`, `.nbt`.
+  schematics: /\.(litematic|schematic|nbt)(\.disabled)?$/i
 }
 
 /** Display name for any toggleable file: strips `.disabled` and the extension. */

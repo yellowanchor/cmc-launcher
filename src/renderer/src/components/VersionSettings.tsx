@@ -6,6 +6,7 @@ import { IconBack, IconCube } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 import VersionFolderPanel from './VersionFolderPanel'
+import ScreenshotPanel from './ScreenshotPanel'
 import { cn } from '../lib/cn'
 
 /** Left-hand sections of this page; content shows on the right. */
@@ -15,7 +16,9 @@ const SECTIONS = [
   { id: 'mods', label: 'Mod 管理' },
   { id: 'resourcepacks', label: '资源包' },
   { id: 'shaderpacks', label: '光影' },
-  { id: 'datapacks', label: '投影 / 数据包' },
+  { id: 'datapacks', label: '数据包' },
+  { id: 'schematics', label: '投影' },
+  { id: 'screenshots', label: '截图' },
   { id: 'shortcuts', label: '快捷方式' }
 ] as const
 
@@ -722,13 +725,27 @@ export default function VersionSettings({
             <VersionFolderPanel
               versionId={versionId}
               folder="datapacks"
-              title="投影 / 数据包"
+              title="数据包"
               kind="datapack"
               onOpenResource={onOpenResource}
               onError={onError}
               onChanged={onChanged}
             />
           )}
+
+          {section === 'schematics' && (
+            <VersionFolderPanel
+              versionId={versionId}
+              folder="schematics"
+              title="投影"
+              kind={null}
+              onOpenResource={onOpenResource}
+              onError={onError}
+              onChanged={onChanged}
+            />
+          )}
+
+          {section === 'screenshots' && <ScreenshotPanel versionId={versionId} onError={onError} />}
           </div>
         </div>
       )}

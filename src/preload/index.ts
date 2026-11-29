@@ -23,6 +23,7 @@ const api = {
     files: (id: string, folder: string) => ipcRenderer.invoke(CH.versionFiles, id, folder),
     toggleFile: (id: string, folder: string, file: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.versionToggleFile, id, folder, file, enabled),
+    screenshots: (id: string) => ipcRenderer.invoke(CH.versionScreenshots, id),
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
     delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),

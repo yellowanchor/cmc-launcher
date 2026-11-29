@@ -241,6 +241,16 @@ export interface ModFileInfo {
   enabled: boolean
 }
 
+/** One screenshot of a version, with a small JPEG preview. */
+export interface ScreenshotInfo {
+  file: string
+  size: number
+  /** File mtime (ms), used for newest-first ordering. */
+  updatedAt: number
+  /** `data:image/jpeg;base64,…` thumbnail, or null when it cannot be decoded. */
+  dataUrl: string | null
+}
+
 /** One jar that has a newer build on Modrinth (silent hint, never auto-applied). */
 export interface ModUpdate {
   file: string
@@ -481,6 +491,7 @@ export const CH = {
   versionToggleMod: 'version:toggleMod',
   versionFiles: 'version:files',
   versionToggleFile: 'version:toggleFile',
+  versionScreenshots: 'version:screenshots',
   versionDelete: 'version:delete',
   versionPickIcon: 'version:pickIcon',
   modsCheckUpdates: 'mods:checkUpdates',

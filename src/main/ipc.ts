@@ -68,6 +68,7 @@ import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, sear
 import { installContentPlan } from './core/modInstall'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
+import { listScreenshots } from './store/screenshots'
 import { currentContext } from './core/rules'
 import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from './core/memory'
 import { optimizeSystemMemory } from './util/memoryOptimize'
@@ -485,6 +486,14 @@ export function registerIpc(): void {
     }
   )
 
+  // Screenshots live in `<gameDir>/screenshots`; the main process sends 360px
+  // JPEG thumbnails so the renderer never has to load multi-MB originals.
+  ipcMain.handle(CH.versionScreenshots, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    return ok(await listScreenshots(detail.gameDir))
+  })
+
   // Delete a whole version folder (saves / mods / config included). The renderer
   // asks for a red confirmation first; this handler only refuses unsafe ids and a
   // version that is currently running.
@@ -676,6 +685,8 @@ export function registerIpc(): void {
       resourcepacks: join(detail.gameDir, 'resourcepacks'),
       shaderpacks: join(detail.gameDir, 'shaderpacks'),
       datapacks: join(detail.gameDir, 'datapacks'),
+      schematics: join(detail.gameDir, 'schematics'),
+      screenshots: join(detail.gameDir, 'screenshots'),
       saves: join(detail.gameDir, 'saves'),
       config: join(detail.gameDir, 'config'),
       logs: join(detail.gameDir, 'logs')

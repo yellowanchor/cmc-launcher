@@ -174,6 +174,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
   const [nameDraft, setNameDraft] = useState('')
   const [query, setQuery] = useState('')
   const [mcDraft, setMcDraft] = useState('')
+  const [loaderDraft, setLoaderDraft] = useState('')
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('relevance')
 
@@ -196,7 +197,12 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
 
   const activeMc = mcDraft.trim() || target?.mcVersion || ''
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const loader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
+  // Defaults come from the version the user came from (version settings →
+  // “下载 Mod”): the matching MC version and loader are preselected, and
+  // “重置条件” returns to exactly these instead of to an empty search.
+  const defaultMc = target?.mcVersion ?? ''
+  const defaultLoader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
+  const loader = loaderDraft
 
   // Fill the version dropdown from the game's own manifest (same list as the
   // vanilla download page) so users can browse for a version they have not
@@ -248,9 +254,12 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
     [kind, loader, onError]
   )
 
-  // First load + whenever the category tab or target version changes.
+  // First load + whenever the category tab or target version changes: the
+  // target's MC version and loader become the preselected filters.
   useEffect(() => {
-    void runSearch(nameDraft, category, sort, mcDraft)
+    setMcDraft(defaultMc)
+    setLoaderDraft(defaultLoader)
+    void runSearch(nameDraft, category, sort, defaultMc)
     // Intentionally only re-run for kind/target: the search button drives the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, target?.id, target?.mcVersion])
@@ -259,8 +268,11 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
     setNameDraft('')
     setCategory('')
     setSort('relevance')
-    setMcDraft('')
-    void runSearch('', '', 'relevance', '')
+    // Back to the conditions this page was opened with (usually the version the
+    // user came from in 版本设置), not to an unrestricted search.
+    setMcDraft(defaultMc)
+    setLoaderDraft(defaultLoader)
+    void runSearch('', '', 'relevance', defaultMc)
   }
 
   const openHit = async (hit: ContentHit) => {
@@ -407,6 +419,24 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
               {mcOptions.slice(0, 80).map((version) => (
                 <option key={version} value={version}>
                   {version}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="w-10 shrink-0">加载器</span>
+            <select
+              className="input h-8 flex-1"
+              value={loaderDraft}
+              onChange={(event) => {
+                setLoaderDraft(event.target.value)
+                void runSearch(nameDraft, category, sort, mcDraft)
+              }}
+            >
+              <option value="">全部</option>
+              {(['fabric', 'quilt', 'forge', 'neoforge'] as const).map((id) => (
+                <option key={id} value={id}>
+                  {LOADER_LABEL[id]}
                 </option>
               ))}
             </select>

@@ -5,10 +5,10 @@ import { cn } from '../lib/cn'
 
 export interface VersionFolderPanelProps {
   versionId: string
-  folder: 'resourcepacks' | 'shaderpacks' | 'datapacks'
+  folder: 'resourcepacks' | 'shaderpacks' | 'datapacks' | 'schematics'
   title: string
-  /** Which resource category the “下载” button should open. */
-  kind: ContentKind
+  /** Which resource category the “下载” button should open; null hides it. */
+  kind: ContentKind | null
   onOpenResource: (kind: ContentKind) => void
   onError: (message: string | null) => void
   /** Bubble up so the parent can refresh counts. */
@@ -79,12 +79,14 @@ export default function VersionFolderPanel({
           {title} <span className="text-[11px] text-slate-500">({files.length})</span>
         </h2>
         <div className="ml-auto flex items-center gap-2">
-          <button
-            className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-ink-950 transition hover:bg-accent/90"
-            onClick={() => onOpenResource(kind)}
-          >
-            下载{title}
-          </button>
+          {kind && (
+            <button
+              className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-ink-950 transition hover:bg-accent/90"
+              onClick={() => onOpenResource(kind)}
+            >
+              下载{title}
+            </button>
+          )}
           <button
             className="rounded-lg border border-ink-600 px-3 py-1 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent"
             onClick={() => void openInstanceFolder(versionId, folder)}
@@ -98,7 +100,10 @@ export default function VersionFolderPanel({
 
       {!loading && files.length === 0 && (
         <p className="text-[11px] text-slate-500">
-          这个版本还没有{title}。点右上角「下载{title}」去资源中心挑一个。
+          这个版本还没有{title}。
+          {kind
+            ? `点右上角「下载${title}」去资源中心挑一个。`
+            : `把文件放进 ${folder}/ 文件夹即可（点右上角「打开文件夹」）。`}
         </p>
       )}
 
