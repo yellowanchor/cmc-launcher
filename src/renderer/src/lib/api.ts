@@ -277,6 +277,7 @@ export const on = bridge.on
 export type {
   AccountInfo,
   AccountsView,
+  AiReportMeta,
   ApiResult,
   Instance,
   JavaCandidate,

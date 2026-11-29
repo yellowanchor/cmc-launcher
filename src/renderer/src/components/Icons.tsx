@@ -120,3 +120,26 @@ export function IconWarning({ className }: IconProps): React.JSX.Element {
     className
   )
 }
+
+/** Cloud with an upload arrow, used for the cloud-save tab. */
+export function IconCloud({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M7 18h9.5a3.5 3.5 0 000-7 5 5 0 00-9.6-1.3A3.8 3.8 0 007 18z" />
+      <path d="M12 15.5V9.5" />
+      <path d="M9.5 12L12 9.5l2.5 2.5" />
+    </>,
+    className
+  )
+}
+
+/** Sparkle, used for the AI analysis tab. */
+export function IconSparkle({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" />
+      <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+    </>,
+    className
+  )
+}

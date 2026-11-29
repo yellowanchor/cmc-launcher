@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as cmc from './lib/api'
 import VersionSettings from './components/VersionSettings'
 import { MemoryCard } from './components/MemoryCard'
-import { IconCube, IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
+import {
+  IconCloud,
+  IconCube,
+  IconDownload,
+  IconMore,
+  IconPlay,
+  IconSettings,
+  IconSparkle
+} from './components/Icons'
 import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
@@ -22,6 +30,7 @@ import { LOADER_LABELS } from '@shared/loaders'
 import type { AiEvent } from '@shared/ai'
 import type {
   AccountsView,
+  AiReportMeta,
   JavaCandidate,
   LaunchStateView,
   LoaderType,
@@ -38,7 +47,7 @@ const LS_USER = 'cmc.username'
 /** Remembered version selection so 启动游戏 never silently falls back to vanilla. */
 const LS_VERSION = 'cmc.versionId'
 
-type Tab = 'play' | 'download' | 'settings' | 'more'
+type Tab = 'play' | 'download' | 'settings' | 'more' | 'cloud' | 'ai'
 
 const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'mod', label: 'Mod' },
@@ -88,6 +97,8 @@ export default function App(): React.JSX.Element {
   const [aiStream, setAiStream] = useState('')
   const [aiReportId, setAiReportId] = useState<string | null>(null)
   const [aiRunning, setAiRunning] = useState(false)
+  /** Metadata of stored reports, shown on the AI tab. */
+  const [aiReports, setAiReports] = useState<AiReportMeta[]>([])
   const logRef = useRef<HTMLDivElement>(null)
 
   // Home screen: only what is installed locally (PCL-style), no remote list.
@@ -445,6 +456,33 @@ export default function App(): React.JSX.Element {
     [settings]
   )
 
+  /** Refresh the AI report list shown on the AI tab. */
+  const refreshAiReports = useCallback(async () => {
+    try {
+      const [view, reports] = await Promise.all([cmc.ai.config(), cmc.ai.reports()])
+      setAiEnabled(view.config.enabled)
+      setAiReportCount(reports.length)
+      setAiReports(reports)
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
+
+  /** Header switch: flip the master switch without leaving the current tab. */
+  const toggleAi = useCallback(async () => {
+    try {
+      const view = await cmc.ai.config()
+      const next = await cmc.ai.save({
+        config: { ...view.config, enabled: !view.config.enabled }
+      })
+      setAiEnabled(next.config.enabled)
+      setAiReportCount(next.reports)
+      setAiReports(await cmc.ai.reports())
+    } catch (e) {
+      setError(errText(e))
+    }
+  }, [])
+
   return (
     <div className="relative flex h-full flex-col">
       {wallpaper && (
@@ -495,6 +533,55 @@ export default function App(): React.JSX.Element {
                 </button>
               )
             })}
+            <button
+              onClick={() => {
+                setVersionView(null)
+                setTab('cloud')
+              }}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition ${
+                !versionView && tab === 'cloud'
+                  ? 'bg-ink-800 text-accent'
+                  : 'text-slate-400 hover:bg-ink-800/60 hover:text-slate-200'
+              }`}
+            >
+              <IconCloud className="h-3.5 w-3.5" />
+              云存档
+            </button>
+            <button
+              onClick={() => {
+                setVersionView(null)
+                setTab('ai')
+                void refreshAiReports()
+              }}
+              title={aiEnabled ? 'AI 分析已开启，点一下关闭' : 'AI 分析已关闭，点一下开启'}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition ${
+                !versionView && tab === 'ai'
+                  ? 'bg-ink-800 text-accent'
+                  : 'text-slate-400 hover:bg-ink-800/60 hover:text-slate-200'
+              }`}
+            >
+              <IconSparkle className="h-3.5 w-3.5" />
+              AI 分析
+              {/* Inline switch: toggling it must not also enter the AI tab. */}
+              <span
+                role="switch"
+                aria-checked={aiEnabled}
+                aria-label="AI 分析开关"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void toggleAi()
+                }}
+                className={`ml-0.5 flex h-3.5 w-6 shrink-0 items-center rounded-full px-0.5 transition ${
+                  aiEnabled ? 'bg-accent/70' : 'bg-ink-600'
+                }`}
+              >
+                <span
+                  className={`h-2.5 w-2.5 rounded-full bg-white transition ${
+                    aiEnabled ? 'translate-x-2.5' : ''
+                  }`}
+                />
+              </span>
+            </button>
           </nav>
         </div>
         <button
@@ -908,20 +995,6 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
-              <AiSettingsCard
-                versionId={current?.id}
-                onError={setError}
-                onReportsChanged={() => {
-                  void cmc.ai
-                    .config()
-                    .then((view) => {
-                      setAiEnabled(view.config.enabled)
-                      setAiReportCount(view.reports)
-                    })
-                    .catch(() => undefined)
-                }}
-              />
-
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">Java 运行时</h2>
@@ -996,45 +1069,6 @@ export default function App(): React.JSX.Element {
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-200">AI 崩溃分析</h2>
-                  <span className={`text-[11px] ${aiEnabled ? 'text-accent' : 'text-slate-500'}`}>
-                    {aiEnabled ? '已开启' : '已关闭'}
-                  </span>
-                </div>
-                <p className="mb-2 text-[11px] text-slate-500">
-                  {aiReportCount > 0 ? `已经保存 ${aiReportCount} 份分析报告。` : '还没有分析报告。'}
-                  {aiEnabled ? '' : ' 想用的时候在「设置 → AI 崩溃分析」里打开。'}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <SmallButton
-                    onClick={() => {
-                      void cmc.ai
-                        .reports()
-                        .then((reports) => {
-                          if (reports.length === 0) {
-                            setError('还没有报告，等游戏异常退出一次再来看看。')
-                            return
-                          }
-                          setAiStream('')
-                          setAiReportId(reports[0].id)
-                        })
-                        .catch((e: unknown) => setError(errText(e)))
-                    }}
-                  >
-                    查看最近报告
-                  </SmallButton>
-                  <SmallButton
-                    onClick={() => {
-                      void cmc.ai.openReports().catch((e: unknown) => setError(errText(e)))
-                    }}
-                  >
-                    打开报告文件夹
-                  </SmallButton>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <h2 className="mb-2 text-sm font-semibold text-slate-200">功能进度</h2>
                 <ul className="flex flex-col gap-1.5 text-[11px]">
                   {[
@@ -1079,6 +1113,111 @@ export default function App(): React.JSX.Element {
                     源码：https://github.com/yellowanchor/cmc-launcher
                   </li>
                 </ul>
+              </div>
+            </>
+          )}
+
+          {tab === 'cloud' && (
+            <>
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">云存档</h2>
+                  <span className="text-[11px] text-amber-300">P4 接入</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  用你自己的网盘账号（WebDAV / 夸克 / 百度 / 迅雷），把每个整合包的存档与设置备份到网盘的{' '}
+                  <code className="rounded bg-ink-800 px-1 text-accent">mcsave/</code> 目录，换电脑直接拉回来。
+                </p>
+                <ul className="mt-2 flex flex-col gap-1 text-[11px] text-slate-500">
+                  <li>· 每个版本一个目录：<code className="text-slate-400">mcsave/&lt;版本&gt;/</code></li>
+                  <li>· 内容：<code className="text-slate-400">manifest.json</code> + mods / 资源包 / 光影逐文件</li>
+                  <li>· 存档与 config 打包成 zip：<code className="text-slate-400">saves/&lt;世界&gt;.zip</code></li>
+                  <li>· 冲突文件另存为 <code className="text-slate-400">*.conflict-日期</code>，不覆盖本地</li>
+                </ul>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <SmallButton onClick={() => void cmc.openFolder('minecraft')}>打开 .minecraft</SmallButton>
+                  <SmallButton onClick={() => void cmc.openFolder('root')}>打开启动器目录</SmallButton>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">在那之前</h2>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  云存档接入前可以先手动备份：把{' '}
+                  <code className="text-slate-400">.minecraft/saves/</code> 与{' '}
+                  <code className="text-slate-400">versions/&lt;版本&gt;/</code> 里的东西拷到自己的网盘。
+                  启动器不会自动上传任何文件，直到你在这里登录网盘账号并选择要同步的版本。
+                </p>
+              </div>
+            </>
+          )}
+
+          {tab === 'ai' && (
+            <>
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">AI 崩溃分析</h2>
+                  <span className={`text-[11px] ${aiEnabled ? 'text-accent' : 'text-slate-500'}`}>
+                    {aiEnabled ? '已开启' : '已关闭'}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  {aiEnabled
+                    ? '崩溃后会把日志整理成脱敏上下文，交给你配置的接口或本地 agent，换回一份固定六节的中文报告。'
+                    : '默认关闭。打开顶部「AI 分析」按钮右侧的开关即可启用；启用前不会收集任何内容，也不会发出请求。'}
+                </p>
+              </div>
+
+              <AiSettingsCard
+                key={String(aiEnabled)}
+                versionId={current?.id}
+                onError={setError}
+                onReportsChanged={() => void refreshAiReports()}
+              />
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-200">分析报告（{aiReports.length}）</h2>
+                  <div className="flex gap-2 text-[11px] text-slate-500">
+                    <button className="hover:text-slate-300" onClick={() => void refreshAiReports()}>
+                      刷新
+                    </button>
+                    <button
+                      className="hover:text-slate-300"
+                      onClick={() => void cmc.ai.openReports().catch((e: unknown) => setError(errText(e)))}
+                    >
+                      打开文件夹
+                    </button>
+                  </div>
+                </div>
+                {aiReports.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    还没有报告。等游戏异常退出一次，这里就会出现对应版本的崩溃分析。
+                  </p>
+                ) : (
+                  <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+                    {aiReports.slice(0, 20).map((report) => (
+                      <li key={report.id}>
+                        <button
+                          onClick={() => {
+                            setAiStream('')
+                            setAiReportId(report.id)
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg border border-ink-700 bg-ink-850 px-2 py-1.5 text-left text-[11px] text-slate-300 hover:border-accent-dim"
+                        >
+                          <span className="shrink-0 text-slate-500">
+                            {new Date(report.createdAt).toLocaleString('zh-CN', { hour12: false })}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">{report.versionName || report.versionId}</span>
+                          <span className="shrink-0 text-slate-500">{report.provider}</span>
+                          <span className={`shrink-0 ${report.complete ? 'text-accent' : 'text-amber-300'}`}>
+                            {report.complete ? '六节齐全' : '缺节'}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </>
           )}
