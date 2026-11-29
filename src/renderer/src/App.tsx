@@ -647,12 +647,7 @@ export default function App(): React.JSX.Element {
                     {current && (
                       <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>
-                          {current.name !== current.mcVersion ? `${current.name} · ` : ''}
-                          {current.loader
-                            ? `${LOADER_LABEL[current.loader.type] ?? current.loader.type}${
-                                current.loader.version ? ` ${current.loader.version}` : ''
-                              } · Minecraft ${current.mcVersion}`
-                            : `Minecraft ${current.mcVersion || current.id}`}
+                          {versionSubtitle(current)}
                         </span>
                         <span className="text-slate-600">|</span>
                         <span>
@@ -1430,19 +1425,33 @@ export default function App(): React.JSX.Element {
  * Minecraft version and loader build it runs (`落幕曲 · Minecraft 1.20.1 · Forge 47.2.0`).
  */
 function versionOptionLabel(version: LocalVersionInfo): string {
+  const parts = versionLabelParts(version)
+  if (version.requiredJavaMajor) parts.push(`Java ${version.requiredJavaMajor}`)
+  return parts.join(' · ')
+}
+
+/** Same as the option label but without the Java requirement (shown separately). */
+function versionSubtitle(version: LocalVersionInfo): string {
+  return versionLabelParts(version).join(' · ')
+}
+
+function versionLabelParts(version: LocalVersionInfo): string[] {
   const type = version.loader?.type
   const modded = !!type && type !== 'vanilla'
   const title = version.name && version.name !== version.mcVersion ? version.name : ''
+  const loaderText = modded
+    ? `${LOADER_LABEL[type] ?? type}${version.loader?.version ? ` ${version.loader.version}` : ''}`
+    : ''
+  // Default names already follow `mcVersion-Loader version`, so repeating the
+  // Minecraft/loader parts after them is just noise (and gets truncated).
+  const nameCarriesVersion = !!title && title.includes(version.mcVersion)
   const parts: string[] = []
   if (title) parts.push(title)
-  parts.push(`Minecraft ${version.mcVersion}`)
-  if (modded) {
-    const label = LOADER_LABEL[type] ?? type
-    parts.push(version.loader?.version ? `${label} ${version.loader.version}` : label)
+  if (!nameCarriesVersion) {
+    parts.push(`Minecraft ${version.mcVersion}`)
+    if (loaderText) parts.push(loaderText)
   }
-  if (version.requiredJavaMajor) parts.push(`Java ${version.requiredJavaMajor}`)
-  if (!version.installed) parts.push('未完整')
-  return parts.join(' · ')
+  return parts
 }
 
 /** Ghost text for the name input: what the launcher would name this version. */

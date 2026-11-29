@@ -37,6 +37,7 @@ import {
   ensureNativesExtracted,
   installLoader,
   installVanilla,
+  readMarker,
   sanitizeVersionName,
   uniqueVersionId
 } from './core/install'
@@ -212,10 +213,15 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   // A version is an instance: settings (memory, java, isolation) follow the
   // version folder, which is how PCL presents modpacks too. Loader versions
   // inherit from a vanilla one, so record the *base* Minecraft version in the
-  // metadata instead of the loader-flavoured id.
-  const baseVersion = await resolveVersion(versionId, settings.download.source)
-    .then((json) => json.inheritsFrom ?? versionId)
-    .catch(() => versionId)
+  // metadata instead of the loader-flavoured id. The install marker is the most
+  // reliable source: merged JSON written by installVanilla() no longer carries
+  // `inheritsFrom`, which used to record the loader id as the base version.
+  const marker = await readMarker(versionId).catch(() => null)
+  const baseVersion =
+    marker?.mcVersion ??
+    (await resolveVersion(versionId, settings.download.source)
+      .then((json) => json.inheritsFrom ?? versionId)
+      .catch(() => versionId))
   const instance = await ensureInstance({
     versionId,
     name: versionId,

@@ -53,6 +53,9 @@ export function VersionPicker({ versions, current, icons, label, onSelect, onDel
         <span className="min-w-0 flex-1 truncate">
           {current ? label(current) : '还没有安装版本'}
         </span>
+        {current && !current.installed && (
+          <span className="shrink-0 text-[10px] text-amber-500">未完整</span>
+        )}
         <span className={`text-[10px] text-slate-500 transition ${open ? 'rotate-180' : ''}`}>▾</span>
       </button>
 
