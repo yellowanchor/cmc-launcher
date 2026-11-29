@@ -83,6 +83,7 @@ import { installContentPlan } from './core/modInstall'
 import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
 import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
+import { exportModpack } from './core/modpackExport'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -546,22 +547,31 @@ export function registerIpc(): void {
   // Export a version as a zip that the pack importer can read back: the archive
   // stores `versions/<id>/…`, so re-importing it recreates the same instance.
   ipcMain.handle(CH.versionExport, async (_e, id: string) => {
-    if (typeof id !== 'string' || id.trim() === '') return fail('INVALID_ARG', '版本名不能为空')
-    if (/[\\/]/.test(id) || id === '.' || id === '..') return fail('INVALID_ARG', '版本名包含非法字符')
-    const dir = join(getPaths().versionsDir, id)
-    if (!exists(dir)) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
     const result = await dialog.showSaveDialog({
-      title: '导出整合包',
-      defaultPath: `${id}.zip`,
-      filters: [{ name: 'Zip 压缩包', extensions: ['zip'] }]
+      title: '导出整合包（.mrpack）',
+      defaultPath: `${detail.name || id}-${detail.mcVersion}.mrpack`,
+      filters: [{ name: 'Modrinth 整合包', extensions: ['mrpack'] }]
     })
     if (result.canceled || !result.filePath) return ok<{ path: string } | null>(null)
-    await createArchive(result.filePath, {
-      cwd: getPaths().gameDir,
-      entries: [join('versions', id)]
-    })
-    log('install', `exported version ${id} -> ${result.filePath}`)
-    return ok({ path: result.filePath })
+    try {
+      const exported = await exportModpack({
+        modsDir: join(detail.gameDir, 'mods'),
+        gameDir: detail.gameDir,
+        outPath: result.filePath,
+        name: detail.name || id,
+        mcVersion: detail.mcVersion,
+        loader: detail.loader
+      })
+      log(
+        'install',
+        `exported modpack ${id} -> ${exported.path} (modrinth=${exported.resolved}, bundled=${exported.bundled}, disabled=${exported.skipped})`
+      )
+      return ok(exported)
+    } catch (error) {
+      return fail('INTERNAL', `导出失败：${String(error)}`)
+    }
   })
 
   // Multiplayer list: `servers.dat` next to the version's game directory. Both

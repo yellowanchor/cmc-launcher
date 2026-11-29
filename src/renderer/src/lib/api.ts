@@ -239,8 +239,12 @@ export const windowClose = (): Promise<unknown> => bridge.windowClose()
 export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
 
 /** Zips `versions/<id>` into a file the pack importer can read back; null when cancelled. */
-export const exportVersion = (id: string): Promise<{ path: string } | null> =>
-  unwrap<{ path: string } | null>(bridge.versions.export(id))
+export const exportVersion = (
+  id: string
+): Promise<{ path: string; resolved: number; bundled: number; skipped: number } | null> =>
+  unwrap<{ path: string; resolved: number; bundled: number; skipped: number } | null>(
+    bridge.versions.export(id)
+  )
 
 /** `servers.dat` of one version (the in-game multiplayer list). */
 export const readServers = (id: string): Promise<ServerEntry[]> =>

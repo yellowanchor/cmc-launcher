@@ -80,6 +80,8 @@ export default function VersionSettings({
   const [memoryDraft, setMemoryDraft] = useState(4096)
   const [windowDraft, setWindowDraft] = useState({ width: 854, height: 480 })
   const [iconUrl, setIconUrl] = useState<string | null>(null)
+  /** One-shot result line under the overview buttons (export stats). */
+  const [notice, setNotice] = useState<string | null>(null)
   const [iconPanelOpen, setIconPanelOpen] = useState(false)
   const [iconOptions, setIconOptions] = useState<PickerIcon[]>([])
   const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
@@ -173,7 +175,12 @@ export default function VersionSettings({
     setBusy(true)
     try {
       const output = await cmc.exportVersion(versionId)
-      if (output) onError(null)
+      if (output) {
+        onError(null)
+        setNotice(
+          `已导出 .mrpack：${output.resolved} 个 mod 走 Modrinth 下载，${output.bundled} 个打包进 overrides${output.skipped ? `，跳过 ${output.skipped} 个已禁用 mod` : ''}。`
+        )
+      }
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -399,6 +406,7 @@ export default function VersionSettings({
               </GhostButton>
               <GhostButton onClick={() => void exportPack()}>导出整合包</GhostButton>
             </div>
+            {notice && <p className="mt-2 text-[11px] text-emerald-400">{notice}</p>}
 
             {iconPanelOpen && (
               <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 p-3">

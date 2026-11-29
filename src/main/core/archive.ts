@@ -189,7 +189,11 @@ export interface CreateArchiveOptions {
  */
 export async function createArchive(outPath: string, options: CreateArchiveOptions): Promise<void> {
   if (options.entries.length === 0) throw new Error('没有要打包的内容。')
-  const args = ['-a', '-cf', outPath, '-C', options.cwd, ...options.entries]
+  // `-a` only knows well-known suffixes; `.mrpack` is a zip with an exotic
+  // name (Modrinth's format), so ask bsdtar for the zip container explicitly.
+  const kind = archiveKind(outPath)
+  const flags = kind === 'zip' ? ['--format=zip'] : kind === '7z' ? ['-a'] : []
+  const args = [...flags, '-cf', outPath, '-C', options.cwd, ...options.entries]
   await runTar(args)
 }
 
