@@ -218,3 +218,77 @@ html[data-anim='off'] *::after {
     animation: none;
   }
 }
+
+/* Search wait animation: a pixel zombie jogging around a dotted ring. */
+.zombie-runner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 42px;
+  offset-path: circle(30px at 52px 52px);
+  offset-rotate: 0deg;
+  animation: zombie-run 3.4s linear infinite;
+}
+
+.zombie-flip {
+  width: 100%;
+  height: 100%;
+  animation: zombie-face 3.4s steps(1, end) infinite;
+}
+
+.zombie-body {
+  width: 100%;
+  height: 100%;
+  animation: zombie-bob 0.34s ease-in-out infinite;
+}
+
+@keyframes zombie-run {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes zombie-face {
+  0%,
+  49.99% {
+    transform: scaleX(-1);
+  }
+  50%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes zombie-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes zombie-swing {
+  0%,
+  100% {
+    transform: rotate(24deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+
+html[data-anim='off'] .zombie-runner,
+html[data-anim='off'] .zombie-flip,
+html[data-anim='off'] .zombie-body,
+html[data-anim='off'] .zombie-arm-back,
+html[data-anim='off'] .zombie-arm-front,
+html[data-anim='off'] .zombie-leg-back,
+html[data-anim='off'] .zombie-leg-front {
+  animation: none !important;
+}

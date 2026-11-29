@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ZombieLoader } from './ZombieLoader'
 import type {
   ContentHit,
   ContentInstallPlan,
@@ -624,8 +625,19 @@ export default function ResourceBrowser({
         </div>
       </section>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {hits.length === 0 && !loading && (
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {loading && (
+          <div className="absolute inset-0 z-10 grid place-items-center rounded-lg bg-ink-950/70 backdrop-blur-[2px]">
+            <div className="card-enter rounded-xl border border-ink-700 bg-ink-900/95 px-10 py-6 shadow-2xl">
+              <ZombieLoader
+                label={`正在搜索 ${KIND_LABEL[kind]}…`}
+                hint="可以先填名字或选版本，缩小搜索范围"
+              />
+            </div>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+          {hits.length === 0 && !loading && (
           <div className="rounded-lg border border-ink-800 bg-ink-900 p-6 text-center text-xs text-slate-500">
             没有找到匹配的 {KIND_LABEL[kind]}。
           </div>
@@ -889,6 +901,7 @@ export default function ResourceBrowser({
             </article>
           )
         })}
+        </div>
       </div>
 
       {packInfo && (
