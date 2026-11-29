@@ -159,7 +159,12 @@ async function request<T>(path: string, timeoutMs: number): Promise<T> {
   try {
     const res = await fetch(`${API}${path}`, {
       headers: {
+        // The public Core API expects `x-api-key`; the newer Studios console
+        // hands out `cfc_pat_…` personal tokens that are sent as
+        // `Authorization: Key …`. Send both so either credential works, and a
+        // stray token at least gets a clear 403 instead of a confusing one.
         'x-api-key': key,
+        ...(key.startsWith('cfc_pat_') ? { authorization: `Key ${key}` } : {}),
         accept: 'application/json',
         'user-agent': USER_AGENT
       },
@@ -171,6 +176,13 @@ async function request<T>(path: string, timeoutMs: number): Promise<T> {
         throw new Error('CurseForge 今天的调用额度用完了（429），明天再试，或先切回 Modrinth')
       }
       if (res.status === 403) {
+        if (key.startsWith('cfc_pat_')) {
+          throw new Error(
+            '这是 CurseForge for Studios 的「Profile API key」（cfc_pat_…），公共 Core API 只认申请表签发的 x-api-key（$2a$10$…）。' +
+              '请在 console.curseforge.com 的 API keys 页面 Create Key，或走第三方 Modding Service 申请：' +
+              'https://forms.monday.com/forms/dce5ccb7afda9a1c21dab1a1aa1d84eb?r=use1'
+          )
+        }
         throw new Error(
           'CurseForge 拒绝了 API Key（403）：Key 无效、已被撤销，或账号的 API 权限还没批下来'
         )
@@ -577,7 +589,14 @@ export async function testCurseKey(key: string): Promise<{ ok: boolean; message:
       signal: AbortSignal.timeout(15000)
     })
     if (res.ok) return { ok: true, message: 'Key 可用' }
-    if (res.status === 403) return { ok: false, message: '403：Key 无效或已被撤销' }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        message: key.startsWith('cfc_pat_')
+          ? '403：这是 Profile key（cfc_pat_…），公共 API 要的是申请表签发的 x-api-key'
+          : '403：Key 无效或已被撤销'
+      }
+    }
     return { ok: false, message: `HTTP ${res.status}` }
   } catch (error) {
     return { ok: false, message: String(error) }
