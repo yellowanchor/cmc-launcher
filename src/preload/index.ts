@@ -99,7 +99,6 @@ const api = {
   },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   windowMinimize: () => ipcRenderer.invoke(CH.windowMinimize),
-  windowToggleMaximize: () => ipcRenderer.invoke(CH.windowToggleMaximize),
   windowClose: () => ipcRenderer.invoke(CH.windowClose),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),

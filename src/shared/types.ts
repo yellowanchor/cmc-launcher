@@ -589,7 +589,6 @@ export const CH = {
   appearanceBackgroundData: 'appearance:backgroundData',
   openFolder: 'shell:openFolder',
   windowMinimize: 'window:minimize',
-  windowToggleMaximize: 'window:toggleMaximize',
   windowClose: 'window:close',
   tasksList: 'tasks:list',
   tasksClear: 'tasks:clear',

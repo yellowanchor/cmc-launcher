@@ -634,7 +634,6 @@ export default function App(): React.JSX.Element {
       )}
       <header
         className="app-drag flex items-center justify-between border-b border-ink-700 py-2 pl-5 pr-2"
-        onDoubleClick={() => void cmc.windowToggleMaximize()}
       >
         <div className="flex items-center gap-5">
           <div className="flex items-baseline gap-3">
@@ -724,36 +723,28 @@ export default function App(): React.JSX.Element {
           </nav>
         </div>
         {/* Window controls: the OS frame is off, so these are the only way to
-            minimise / maximise / close the launcher. */}
-        <div className="flex items-center gap-1">
+            minimise / close the launcher. There is deliberately no maximise /
+            full-screen button — the window starts at a fixed size and is
+            resized by dragging its edges. */}
+        <div className="flex items-center gap-0.5">
           <button
             title="最小化"
             aria-label="最小化"
             onClick={() => void cmc.windowMinimize()}
-            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-ink-800 hover:text-slate-200"
+            className="flex h-8 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-ink-700 hover:text-slate-100"
           >
-            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
-              <path d="M2 5h6" />
-            </svg>
-          </button>
-          <button
-            title="最大化 / 还原"
-            aria-label="最大化"
-            onClick={() => void cmc.windowToggleMaximize()}
-            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-ink-800 hover:text-slate-200"
-          >
-            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
-              <rect x="2" y="2" width="6" height="6" />
+            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round">
+              <path d="M3 6.5h6" />
             </svg>
           </button>
           <button
             title="关闭"
             aria-label="关闭"
             onClick={() => void cmc.windowClose()}
-            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-600 hover:text-white"
+            className="flex h-8 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-[#c42b1c] hover:text-white"
           >
-            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
-              <path d="M2 2l6 6M8 2l-6 6" />
+            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round">
+              <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
             </svg>
           </button>
         </div>

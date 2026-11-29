@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
 import { getPaths } from './paths'
 import { log } from './util/log'
+import { tintWindowsBorder } from './util/windowChrome'
 
 // In dev the Chromium profile lives inside the project instead of %APPDATA%:
 // keeps dev runs isolated and avoids a stale/corrupt global profile aborting
@@ -47,12 +48,17 @@ function createWindow(): void {
     // pressed; a launcher never needs it, so drop it entirely.
     autoHideMenuBar: true,
     // Frameless: the system title strip is gone and the renderer draws its own
-    // minimise / maximise / close buttons inside the header (see App.tsx).
+    // minimise / close buttons inside the header (see App.tsx).
     frame: false,
-    // Windows paints a 1px accent-coloured non-client border around a framed or
-    // thick-framed window (that blue outline). Dropping WS_THICKFRAME removes it;
-    // sizing is then done by the maximise button instead of edge dragging.
-    thickFrame: false,
+    // Always open at the same size, but the user may still drag the edges: keep
+    // WS_THICKFRAME (Electron's default) so the native resize border is present.
+    // Windows tints that border with the accent colour, so the 1px line is
+    // repainted to the background colour right after creation (windowChrome.ts).
+    //
+    // `maximizable: false` drops WS_MAXIMIZEBOX: a launcher should not be dragged
+    // into a full screen / snapped state, and the header has no maximise button.
+    maximizable: false,
+    fullscreenable: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -60,6 +66,10 @@ function createWindow(): void {
       sandbox: false
     }
   })
+
+  // Repaint the DWM resize border so the accent-coloured 1px outline Windows
+  // puts around frameless/thick-framed windows disappears (best effort, async).
+  tintWindowsBorder(window)
 
   window.once('ready-to-show', () => window?.show())
 

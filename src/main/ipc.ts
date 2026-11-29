@@ -1217,13 +1217,6 @@ export function registerIpc(): void {
     return ok(true)
   })
 
-  ipcMain.handle(CH.windowToggleMaximize, () => {
-    if (!mainWindow) return ok(false)
-    if (mainWindow.isMaximized()) mainWindow.unmaximize()
-    else mainWindow.maximize()
-    return ok(mainWindow.isMaximized())
-  })
-
   ipcMain.handle(CH.windowClose, () => {
     mainWindow?.close()
     return ok(true)

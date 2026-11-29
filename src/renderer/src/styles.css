@@ -144,9 +144,8 @@ input[type='checkbox'] {
 }
 
 
-/* Custom title bar: the OS paints minimise / maximise / close over the header
-   (titleBarOverlay), so the header itself is the drag handle. Interactive
-   children must opt out or they would swallow the double-click-to-maximise. */
+/* Custom title bar: the OS frame is off, so the header itself is the drag
+   handle and interactive children must opt out or they would swallow the drag. */
 .app-drag {
   -webkit-app-region: drag;
 }

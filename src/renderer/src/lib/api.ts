@@ -150,7 +150,6 @@ interface Bridge {
   }
   openFolder: (target: string) => Promise<unknown>
   windowMinimize: () => Promise<unknown>
-  windowToggleMaximize: () => Promise<unknown>
   windowClose: () => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   openUrl: (url: string) => Promise<unknown>
@@ -226,7 +225,6 @@ export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
 /** Deletes the whole version folder (saves, mods, config) — ask for confirmation first. */
 /** Custom title bar (frame: false) — these drive the real window. */
 export const windowMinimize = (): Promise<unknown> => bridge.windowMinimize()
-export const windowToggleMaximize = (): Promise<unknown> => bridge.windowToggleMaximize()
 export const windowClose = (): Promise<unknown> => bridge.windowClose()
 
 export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
