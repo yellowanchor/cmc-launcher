@@ -143,11 +143,37 @@ export async function readVersionDetail(id: string): Promise<VersionDetailView |
     window: windowOverride ?? globalWindow,
     windowFollowsGlobal: windowOverride === null,
     globalWindow,
-    icon: meta?.icon && exists(meta.icon) ? meta.icon : null,
+    icon: resolveIcon(meta?.icon ?? null, gameDir),
     versionDir: versionDirOf(id),
     gameDir,
     mods
   }
+}
+
+/**
+ * Pack icons live in several well-known spots (`icon.png`, `PCL/Logo.png`, …).
+ * Versions imported before the icon support landed still get their artwork
+ * because this runs on every read — the file is only referenced, never copied.
+ */
+const FALLBACK_ICON_NAMES = [
+  'icon.png',
+  'icon.jpg',
+  'icon.jpeg',
+  'icon.webp',
+  'pack.png',
+  'logo.png',
+  'Logo.png',
+  'PCL/Logo.png',
+  'PCL/logo.png'
+]
+
+function resolveIcon(configured: string | null, gameDir: string): string | null {
+  if (configured && exists(configured)) return configured
+  for (const name of FALLBACK_ICON_NAMES) {
+    const candidate = join(gameDir, ...name.split('/'))
+    if (exists(candidate)) return candidate
+  }
+  return null
 }
 
 /** The window preference from the global settings, in per-version shape. */

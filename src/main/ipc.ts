@@ -165,6 +165,18 @@ export function setMainWindow(win: Electron.BrowserWindow): void {
   mainWindow = win
 }
 
+/** Image MIME types for version icons (SVG needs `+xml` or Chromium refuses it). */
+const IMAGE_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml'
+}
+
 /** Steps shown on the 任务管理 page, in the order installVanilla runs them. */
 const INSTALL_STEPS: StepSeed[] = [
   { id: 'prepare', label: '准备安装' },
@@ -557,9 +569,10 @@ export function registerIpc(): void {
     if (!detail?.icon) return ok<string | null>(null)
     try {
       const bytes = await readFile(detail.icon)
-      const ext = extname(detail.icon).slice(1).toLowerCase() || 'png'
-      const mime = ext === 'jpg' ? 'jpeg' : ext
-      return ok<string | null>(`data:image/${mime};base64,${bytes.toString('base64')}`)
+      // SVG must be `image/svg+xml`; `image/svg` is rejected by Chromium, which
+      // shows a broken-image placeholder (the Forge/NeoForge built-in logos are SVG).
+      const mime = IMAGE_MIME[extname(detail.icon).slice(1).toLowerCase()] ?? 'image/png'
+      return ok<string | null>(`data:${mime};base64,${bytes.toString('base64')}`)
     } catch {
       return ok<string | null>(null)
     }

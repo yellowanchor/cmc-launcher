@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import * as fsp from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -14,11 +14,13 @@ import {
   assertSafeEntries,
   copyTree,
   extractAll,
+  extractEntryTo,
   listEntries,
   readEntryText,
   type ArchiveEntry,
   type ExtractProgress
 } from './archive'
+import { updateVersionSettings } from '../store/versionDetail'
 
 /**
  * Modpack import.
@@ -594,6 +596,7 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
       gameDir: destDir === getPaths().gameDir ? null : destDir
     })
     await writePackMarker(versionId, descriptor, request.path, copied || 0)
+    await applyPackIcon(versionId, destDir, isFolder ? null : request.path)
     emit({ phase: 'done', done: 1, total: 1, bytesDone: 0, bytesTotal: 0, current: versionId, message: `已导入 ${descriptor.name}` })
     return {
       versionId,
@@ -703,6 +706,7 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
   log('modpack', `overrides copied: ${copiedOverrides} entries into ${gameDir}`)
 
   await writePackMarker(versionId, descriptor, request.path, copiedOverrides)
+  await applyPackIcon(versionId, gameDir, request.path)
   const unresolved = descriptor.files.filter((file) => file.unresolved).map((file) => file.path)
   emit({ phase: 'done', done: 1, total: 1, bytesDone: 0, bytesTotal: 0, current: versionId, message: `已导入 ${displayName}` })
 
@@ -768,6 +772,63 @@ async function writePackMarker(versionId: string, descriptor: ModpackDescriptor,
     files: descriptor.files.length,
     overrides: copied
   })
+}
+
+/** Pack-supplied icons, in the order Chinese packs usually ship them. */
+const PACK_ICON_NAMES = [
+  'icon.png',
+  'icon.jpg',
+  'icon.jpeg',
+  'icon.webp',
+  'pack.png',
+  'logo.png',
+  'Logo.png',
+  join('PCL', 'Logo.png'),
+  join('PCL', 'logo.png')
+]
+
+/**
+ * Use the icon that ships inside the pack (very common for 懒人包: `icon.png`
+ * or `PCL/Logo.png` at the game root) instead of the generic loader icon.
+ *
+ * Without this an imported pack showed the Forge/Fabric tile even though it
+ * brought its own artwork.
+ */
+async function applyPackIcon(versionId: string, gameDir: string, archivePath: string | null): Promise<string | null> {
+  const metaDir = versionMetaDir(versionId)
+  for (const name of PACK_ICON_NAMES) {
+    const source = join(gameDir, name)
+    if (!existsSync(source)) continue
+    const ext = name.slice(name.lastIndexOf('.')).toLowerCase()
+    const target = join(metaDir, `icon${ext}`)
+    try {
+      mkdirSync(metaDir, { recursive: true })
+      copyFileSync(source, target)
+      await updateVersionSettings(versionId, { icon: target })
+      log('modpack', `pack icon: ${name} -> ${target}`)
+      return target
+    } catch (error) {
+      log('modpack', `pack icon copy failed (${name}): ${String(error)}`)
+    }
+  }
+
+  // Index packs rarely carry the icon in overrides, but a root-level icon.png
+  // next to modrinth.index.json is common enough to check.
+  if (archivePath && existsSync(archivePath)) {
+    const entries = await listEntries(archivePath).catch(() => [] as ArchiveEntry[])
+    const hit = entries.find((entry) => !entry.isDir && /^(icon|pack|logo)\.(png|jpe?g|webp)$/i.test(entry.name))
+    if (hit) {
+      const ext = hit.name.slice(hit.name.lastIndexOf('.')).toLowerCase()
+      const target = join(metaDir, `icon${ext}`)
+      mkdirSync(metaDir, { recursive: true })
+      if (await extractEntryTo(archivePath, hit.name, target)) {
+        await updateVersionSettings(versionId, { icon: target })
+        log('modpack', `pack icon: ${hit.name} -> ${target}`)
+        return target
+      }
+    }
+  }
+  return null
 }
 
 /**

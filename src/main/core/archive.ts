@@ -279,6 +279,23 @@ export async function readEntryText(path: string, entryName: string): Promise<st
   }
 }
 
+/** Extract one entry to an exact destination file (pack icons are images). */
+export async function extractEntryTo(path: string, entryName: string, destFile: string): Promise<boolean> {
+  const scratch = await mkdtemp(join(scratchRoot(), 'arch-'))
+  try {
+    await runTar(['-xf', path, '-C', scratch, entryName])
+    const source = join(scratch, ...entryName.split('/'))
+    if (!existsSync(source)) return false
+    mkdirSync(dirname(destFile), { recursive: true })
+    copyFileSync(source, destFile)
+    return true
+  } catch {
+    return false
+  } finally {
+    await rm(scratch, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
 /** Copy a directory tree (folder-style "懒人包") into `destDir`. */
 export function copyTree(
   source: string,
