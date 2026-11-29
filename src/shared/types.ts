@@ -755,10 +755,14 @@ export const DEFAULT_EXPORT_SELECTION: ExportSelection = {
   shaderpackPicks: []
 }
 
+/** `zip` = 解压即用的普通整合包；`mrpack` = Modrinth 格式（带 index，可被 Prism 安装）. */
+export type ExportFormat = 'zip' | 'mrpack'
+
 /** Payload of 「开始导出」 and of the saved export config. */
 export interface ExportRequest {
   name: string
   /** 整合包版本号，写进 mrpack 的 versionId（不是 Minecraft 版本）. */
   packVersion: string
+  format: ExportFormat
   selection: ExportSelection
 }

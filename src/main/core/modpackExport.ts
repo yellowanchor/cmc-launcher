@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEFAULT_EXPORT_SELECTION, type ExportSelection } from '@shared/types'
+import { DEFAULT_EXPORT_SELECTION, type ExportFormat, type ExportSelection } from '@shared/types'
 import { createArchive } from './archive'
 import { sha1File } from '../util/fsx'
 import { getPaths } from '../paths'
@@ -25,6 +25,8 @@ export interface ModpackExportOptions {
   loader: { type: string; version: string | null }
   /** Absolute icon path; omitted → `<gameDir>/icon.png`. */
   iconPath?: string | null
+  /** 输出格式：普通 zip（默认，解压即用）或 Modrinth .mrpack. */
+  format?: ExportFormat
   selection?: Partial<ExportSelection>
 }
 
@@ -82,10 +84,14 @@ async function copyTree(from: string, to: string): Promise<void> {
 export async function exportModpack(options: ModpackExportOptions): Promise<ModpackExportResult> {
   const { modsDir, gameDir, outPath, name, mcVersion, loader } = options
   const selection: ExportSelection = { ...DEFAULT_EXPORT_SELECTION, ...options.selection }
+  const format: ExportFormat = options.format ?? 'zip'
   const packVersion = (options.packVersion ?? '').trim() || '1.0.0'
   const scratch = join(getPaths().dataDir, 'tmp', 'modpack')
   await rm(scratch, { recursive: true, force: true })
-  await mkdir(join(scratch, 'overrides'), { recursive: true })
+  // A plain zip unpacks straight into .minecraft, so its folders sit at the
+  // archive root; a .mrpack keeps everything mod-related under overrides/.
+  const root = format === 'mrpack' ? join(scratch, 'overrides') : scratch
+  await mkdir(root, { recursive: true })
 
   const jars = selection.mods && existsSync(modsDir)
     ? (await readdir(modsDir)).filter((file) => file.toLowerCase().endsWith('.jar'))
@@ -95,10 +101,17 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
   let resolved = 0
   let bundled = 0
 
-  if (selection.bundleAll) {
+  if (format === 'zip') {
+    if (selection.mods) {
+      for (const file of jars) {
+        await mkdir(join(root, 'mods'), { recursive: true })
+        await copyFile(join(modsDir, file), join(root, 'mods', file))
+      }
+    }
+  } else if (selection.bundleAll) {
     // PCL's 「打包资源文件，以免导入时下载」: ship every jar, skip the API entirely.
     for (const file of jars) {
-      const targetDir = join(scratch, 'overrides', 'mods')
+      const targetDir = join(root, 'mods')
       await mkdir(targetDir, { recursive: true })
       await copyFile(join(modsDir, file), join(targetDir, file))
       bundled += 1
@@ -132,7 +145,7 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
       }
       // 「仅从 Modrinth 下载资源文件」: unknown jars cannot be fetched there, so skip them.
       if (selection.onlyModrinth) continue
-      const targetDir = join(scratch, 'overrides', 'mods')
+      const targetDir = join(root, 'mods')
       await mkdir(targetDir, { recursive: true })
       await copyFile(jar, join(targetDir, file))
       bundled += 1
@@ -159,7 +172,9 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
       ...(loader.type === 'quilt' && loader.version ? { quilt: loader.version } : {})
     }
   }
-  await writeFile(join(scratch, 'modrinth.index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8')
+  if (format === 'mrpack') {
+    await writeFile(join(scratch, 'modrinth.index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8')
+  }
 
   // Game settings / worlds / packs travel in overrides, exactly where the pack
   // importer (and Prism) look for them.
@@ -169,8 +184,8 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
       const source = join(gameDir, name_)
       if (!existsSync(source)) continue
       const info = await stat(source)
-      if (info.isDirectory()) await copyTree(source, join(scratch, 'overrides', name_))
-      else await copyFile(source, join(scratch, 'overrides', name_))
+      if (info.isDirectory()) await copyTree(source, join(root, name_))
+      else await copyFile(source, join(root, name_))
     }
   }
   // Whole-folder switches copy a folder entry; the picker switches copy only the
@@ -180,14 +195,14 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
     const base = join(gameDir, folder)
     if (!existsSync(base)) return
     if (picks.length === 0) {
-      await copyTree(base, join(scratch, 'overrides', folder))
+      await copyTree(base, join(root, folder))
       return
     }
     const wanted = new Set(picks)
     for (const entry of await readdir(base, { withFileTypes: true })) {
       if (!wanted.has(entry.name)) continue
       const source = join(base, entry.name)
-      const target = join(scratch, 'overrides', folder, entry.name)
+      const target = join(root, folder, entry.name)
       if (entry.isDirectory()) await copyTree(source, target)
       else if (entry.isFile()) {
         await mkdir(join(target, '..'), { recursive: true })
@@ -211,7 +226,7 @@ export async function exportModpack(options: ModpackExportOptions): Promise<Modp
 
   if (selection.icon) {
     const icon = options.iconPath ?? join(gameDir, 'icon.png')
-    if (existsSync(icon)) await copyFile(icon, join(scratch, 'icon.png'))
+    if (existsSync(icon)) await copyFile(icon, join(root, 'icon.png'))
   }
 
   await rm(outPath, { force: true })

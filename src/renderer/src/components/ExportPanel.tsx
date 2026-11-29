@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ExportRequest, ExportSelection } from '@shared/types'
+import type { ExportFormat, ExportRequest, ExportSelection } from '@shared/types'
 import { DEFAULT_EXPORT_SELECTION } from '@shared/types'
 import * as cmc from '../lib/api'
 import type { ModFileInfo, VersionDetailView } from '../lib/api'
@@ -26,6 +26,7 @@ export default function ExportPanel({
 }): React.JSX.Element {
   const [name, setName] = useState(detail.name)
   const [packVersion, setPackVersion] = useState('1.0.0')
+  const [format, setFormat] = useState<ExportFormat>('zip')
   const [selection, setSelection] = useState<ExportSelection>(DEFAULT_EXPORT_SELECTION)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [packs, setPacks] = useState<ModFileInfo[]>([])
@@ -68,7 +69,13 @@ export default function ExportPanel({
     return `${type} ${detail.loader.version ?? ''}`.trim()
   }, [detail.loader])
 
-  const request: ExportRequest = { name: name.trim() || detail.name, packVersion: packVersion.trim() || '1.0.0', selection }
+  const request: ExportRequest = {
+    name: name.trim() || detail.name,
+    packVersion: packVersion.trim() || '1.0.0',
+    format,
+    selection
+  }
+  const modrinthMode = format === 'mrpack'
 
   const patch = (key: keyof ExportSelection, value: boolean): void =>
     setSelection((current) => ({ ...current, [key]: value }))
@@ -100,6 +107,7 @@ export default function ExportPanel({
     }
     setName(saved.name || detail.name)
     setPackVersion(saved.packVersion || '1.0.0')
+    setFormat(saved.format ?? 'zip')
     setSelection({ ...DEFAULT_EXPORT_SELECTION, ...saved.selection })
     onNotice('已读取上次保存的导出配置')
   }
@@ -136,14 +144,25 @@ export default function ExportPanel({
       <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-200">导出内容列表</h2>
 
-        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="block">
+        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label className="block sm:col-span-1">
             <span className="mb-1 block text-[11px] text-slate-400">整合包名称</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
               className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
             />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] text-slate-400">导出格式</span>
+            <select
+              value={format}
+              onChange={(event) => setFormat(event.target.value as ExportFormat)}
+              className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+            >
+              <option value="zip">ZIP 整合包（解压即用，默认）</option>
+              <option value="mrpack">Modrinth 整合包（.mrpack）</option>
+            </select>
           </label>
           <label className="block">
             <span className="mb-1 block text-[11px] text-slate-400">整合包版本</span>
@@ -289,13 +308,17 @@ export default function ExportPanel({
         </div>
       </div>
 
-      <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-        <h2 className="mb-2 text-sm font-semibold text-slate-200">高级选项</h2>
+      <div className={cn('rounded-xl border border-ink-700 bg-ink-900 p-4', !modrinthMode && 'opacity-60')}>
+        <h2 className="mb-2 text-sm font-semibold text-slate-200">
+          高级选项
+          {!modrinthMode && <span className="ml-2 text-[11px] font-normal text-slate-500">仅 .mrpack 使用</span>}
+        </h2>
         <label className="flex items-start gap-2 text-[12px] text-slate-300">
           <input
             type="checkbox"
             className="mt-0.5 accent-emerald-400"
             checked={selection.bundleAll}
+            disabled={!modrinthMode}
             onChange={(event) => patch('bundleAll', event.target.checked)}
           />
           <span>打包资源文件，以避免在导入时下载</span>
@@ -305,6 +328,7 @@ export default function ExportPanel({
             type="checkbox"
             className="mt-0.5 accent-emerald-400"
             checked={selection.onlyModrinth}
+            disabled={!modrinthMode}
             onChange={(event) => patch('onlyModrinth', event.target.checked)}
           />
           <span>仅从 Modrinth 下载资源文件</span>

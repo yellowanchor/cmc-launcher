@@ -685,10 +685,14 @@ export function registerIpc(): void {
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
     const packName = (request?.name ?? detail.name ?? id).trim() || id
     const packVersion = (request?.packVersion ?? '1.0.0').trim() || '1.0.0'
+    const format = request?.format === 'mrpack' ? 'mrpack' : 'zip'
     const result = await dialog.showSaveDialog({
-      title: '导出整合包（.mrpack）',
-      defaultPath: `${packName}-${packVersion}.mrpack`,
-      filters: [{ name: 'Modrinth 整合包', extensions: ['mrpack'] }]
+      title: format === 'mrpack' ? '导出整合包（.mrpack）' : '导出整合包（.zip）',
+      defaultPath: `${packName}-${packVersion}.${format}`,
+      filters:
+        format === 'mrpack'
+          ? [{ name: 'Modrinth 整合包', extensions: ['mrpack'] }]
+          : [{ name: '整合包压缩包', extensions: ['zip'] }]
     })
     if (result.canceled || !result.filePath) return ok<{ path: string } | null>(null)
     try {
@@ -698,6 +702,7 @@ export function registerIpc(): void {
         outPath: result.filePath,
         name: packName,
         packVersion,
+        format,
         mcVersion: detail.mcVersion,
         loader: detail.loader,
         iconPath: detail.icon,

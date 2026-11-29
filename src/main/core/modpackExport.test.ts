@@ -29,6 +29,7 @@ describe('exportModpack', () => {
 
     const outPath = join(root, 'pack.mrpack')
     const result = await exportModpack({
+      format: 'mrpack',
       modsDir: join(gameDir, 'mods'),
       gameDir,
       outPath,
@@ -70,6 +71,7 @@ describe('exportModpack selection', () => {
     await writeFile(join(gameDir, 'mods', 'a.jar'), Buffer.alloc(16, 2))
     const outPath = join(root, 'bundle.mrpack')
     const result = await exportModpack({
+      format: 'mrpack',
       modsDir: join(gameDir, 'mods'),
       gameDir,
       outPath,
@@ -90,6 +92,7 @@ describe('exportModpack selection', () => {
     await writeFile(join(gameDir, 'options.txt'), 'fov:70\n')
     const outPath = join(root, 'options.mrpack')
     await exportModpack({
+      format: 'mrpack',
       modsDir: join(gameDir, 'mods'),
       gameDir,
       outPath,
@@ -115,6 +118,7 @@ describe('exportModpack pack picks', () => {
     await writeFile(join(gameDir, 'shaderpacks', 'shader-b.zip'), Buffer.alloc(8, 4))
     const outPath = join(root, 'pick.mrpack')
     await exportModpack({
+      format: 'mrpack',
       modsDir: join(gameDir, 'mods'),
       gameDir,
       outPath,
@@ -142,5 +146,36 @@ describe('exportModpack pack picks', () => {
     expect(names).not.toContain('overrides/resourcepacks/drop.zip')
     expect(names).toContain('overrides/shaderpacks/shader-b.zip')
     expect(names).not.toContain('overrides/shaderpacks/shader-a.zip')
+  }, 60_000)
+})
+
+describe('exportModpack zip format', () => {
+  it('lays folders at the archive root and has no modrinth index', async () => {
+    const gameDir = join(root, 'zip-instance')
+    await mkdir(join(gameDir, 'mods'), { recursive: true })
+    await mkdir(join(gameDir, 'config'), { recursive: true })
+    await writeFile(join(gameDir, 'mods', 'plain.jar'), Buffer.alloc(16, 5))
+    await writeFile(join(gameDir, 'config', 'a.toml'), 'x=1')
+    await writeFile(join(gameDir, 'options.txt'), 'guiScale:2\n')
+
+    const outPath = join(root, 'plain.zip')
+    const result = await exportModpack({
+      format: 'zip',
+      modsDir: join(gameDir, 'mods'),
+      gameDir,
+      outPath,
+      name: 'zip-pack',
+      mcVersion: '1.20.1',
+      loader: { type: 'forge', version: '47.4.29' },
+      selection: { servers: false, icon: false }
+    })
+
+    expect(result.path).toBe(outPath)
+    const names = (await listEntries(outPath)).map((entry) => entry.name)
+    expect(names).toContain('mods/plain.jar')
+    expect(names).toContain('config/a.toml')
+    expect(names).toContain('options.txt')
+    expect(names.some((name) => name.startsWith('overrides/'))).toBe(false)
+    expect(names).not.toContain('modrinth.index.json')
   }, 60_000)
 })
