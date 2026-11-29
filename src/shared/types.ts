@@ -145,8 +145,9 @@ export type ProgressPhase =
   | 'installer'
   | 'client'
   | 'libraries'
-  | 'assets'
   | 'natives'
+  | 'assets'
+  | 'modpack'
   | 'done'
   | 'error'
 
@@ -367,6 +368,38 @@ export interface ContentInstallResult {
   failed: { file: string; reason: string }[]
 }
 
+/** Pack formats the importer understands (all are ZIP containers). */
+export type ModpackFormat = 'modrinth' | 'curseforge' | 'multimc' | 'hmcl' | 'generic'
+
+/** What the import dialog shows before anything is downloaded. */
+export interface ModpackInfo {
+  path: string
+  fileName: string
+  format: ModpackFormat
+  name: string
+  packVersion: string | null
+  author: string | null
+  mcVersion: string | null
+  loader: LoaderInfo | null
+  fileCount: number
+  unresolvedCount: number
+  overrideDirs: string[]
+  copyEverything: boolean
+  warnings: string[]
+}
+
+export interface ModpackInstallSummary {
+  versionId: string
+  format: ModpackFormat
+  name: string
+  mcVersion: string
+  loader: LoaderInfo | null
+  installedFiles: number
+  failedFiles: number
+  unresolved: string[]
+  warnings: string[]
+}
+
 /** Everything the per-version settings page needs, in one round trip. */
 export interface VersionDetailView {
   id: string
@@ -508,6 +541,9 @@ export const CH = {
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',
   installLoader: 'install:loader',
+  modpackPick: 'modpack:pick',
+  modpackInspect: 'modpack:inspect',
+  modpackInstall: 'modpack:install',
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
   javaList: 'java:list',

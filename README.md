@@ -192,6 +192,32 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 - 三个 Modrinth API 细节（踩过）：`/search` 的 `facets` 必须是**字符串数组的数组**（`[["project_type:mod"],["versions:1.21.4"]]`），多嵌套一层 JSON 会 `HTTP 400`；批量取版本要用 `GET /versions?ids=[...]`（不是 POST）；搜索命中里的 `versions` 是 MC 版本、`categories` 混着加载器与分类（用 `LOADER_TAGS` 拆开）。
 - 图标来自 `cdn.modrinth.com`，因此 `index.html` 的 CSP 从 `img-src 'self' data:` 放宽到 `img-src 'self' data: https:`（`connect-src` 不变，所有网络请求仍在主进程）。
 
+## 整合包导入（P3-2：Modrinth / CurseForge / MultiMC / HMCL / 通用压缩包）
+
+「下载 → 社区资源 → 整合包」顶部有 **`导入整合包…`** 按钮，也可以把 `.zip` / `.mrpack` **直接拖进窗口**（拖放会切到整合包页并弹出识别结果）。
+
+支持的容器（都是 ZIP，只是元数据文件不同；`src/main/core/modpack.ts` 的 `inspectModpack()` 按顺序探测）：
+
+| 格式 | 识别标志 | MC 版本 / 加载器来源 |
+| --- | --- | --- |
+| Modrinth | `modrinth.index.json` | `dependencies.minecraft` + `fabric-loader` / `quilt-loader` / `forge` / `neoforge` |
+| CurseForge | `manifest.json` 里有 `minecraft` | `minecraft.version` + `modLoaders[0].id`（`forge-47.2.0`、`fabric-0.15.11`，也兼容 `1.20.1-forge-47.2.0`） |
+| MultiMC / Prism | `mmc-pack.json` | `components[]` 里的 `net.minecraft` 与加载器 uid；名字读 `instance.cfg` 的 `name=` |
+| HMCL | `modpack.json` | 压缩包内 `versions/<id>/<id>.json` |
+| 通用 | 以上都没有 | 同上，从版本 JSON 的 `id` / `inheritsFrom` 猜；连 `mods/`、`versions/`、`.minecraft/` 都没有时给「可能不是整合包」警告 |
+
+导入前会先弹摘要（格式 / 整合包名 / Minecraft / 加载器 / 下载项数量 / 未解析数量 / 覆盖目录 / 警告），确认后才开始：
+
+1. 有加载器就复用一键安装（Fabric/Quilt 走 meta、Forge/NeoForge 走官方 installer + 镜像自愈），没有就装原版；
+2. 把实例设为**隔离**（存档/模组/配置都放 `versions/<版本>/`，和 PCL 的整合包一致），并按摘要里给的名字写 `instance.json`；
+3. 下载清单里的文件（`downloadMany` 并发 8、校验 sha1/size）到对应目录，失败的只记日志不中断；
+4. 解压覆盖目录（Modrinth 的 `overrides` / `client-overrides`，CurseForge 的 `overrides`，MultiMC/HMCL/通用的 `.minecraft`——通用包会剥掉 `.minecraft/` 前缀并跳过 `versions/`）；
+5. 在 `versions/<版本>/CMC/modpack.json` 写一份来源标记（格式、整合包名与版本、作者、MC、加载器、导入时间、文件数、覆盖文件数），后面做云存档与「重装整合包」时能认出来。
+
+CurseForge 的特殊处理：它的导出清单里**只有 projectID / fileID**，没有下载地址。CMC 用 `https://api.cfwidget.com/<projectID>` 取该项目的文件列表（每个项目一份大 JSON，做了内存缓存），再按 `https://mediafilez.forgecdn.net/files/<fileId/1000>/<fileId%1000>/<文件名>` 拼出直链（另带 `edge.forgecdn.net` 兜底）。实测 `jei-26.3-neoforge-31.23.0.131.jar` → 200、7118445 字节。
+
+实测：用 1.21.4 + Fabric 0.19.3 的 `.mrpack`（带一个 `overrides/config` 文件）导入 → 生成 `versions/1.21.4-Fabric 0.19.3/`（含 `install.json`、`CMC/modpack.json`、`config/cmc-demo.json`），启动日志 `Loading Minecraft 1.21.4 with Fabric Loader 0.19.3` 并进入主菜单。
+
 ## 已知环境坑（都在代码里做了规避）
 
 1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。

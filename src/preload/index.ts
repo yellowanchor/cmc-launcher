@@ -86,6 +86,11 @@ const api = {
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),
+  modpack: {
+    pick: () => ipcRenderer.invoke(CH.modpackPick),
+    inspect: (path: string) => ipcRenderer.invoke(CH.modpackInspect, { path }),
+    install: (input: unknown) => ipcRenderer.invoke(CH.modpackInstall, input)
+  },
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),

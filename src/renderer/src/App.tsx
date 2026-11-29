@@ -90,6 +90,8 @@ export default function App(): React.JSX.Element {
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
   const [downloadCategory, setDownloadCategory] = useState('vanilla')
+  /** A pack archive dropped onto the window, handed to the import dialog. */
+  const [pendingPack, setPendingPack] = useState<string | null>(null)
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
   /** AI crash analysis: last event, live stream, open report, counters. */
@@ -139,6 +141,30 @@ export default function App(): React.JSX.Element {
       setJavas(await cmc.javaList(force))
     } catch {
       /* java scan is best effort */
+    }
+  }, [])
+
+  // Dropping a pack archive anywhere in the window opens the import dialog.
+  useEffect(() => {
+    const onDragOver = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+    }
+    const onDrop = (event: DragEvent): void => {
+      const file = event.dataTransfer?.files?.[0]
+      const path = (file as (File & { path?: string }) | undefined)?.path
+      if (!path || !/\.(zip|mrpack)$/i.test(path)) return
+      event.preventDefault()
+      setPendingPack(path)
+      setTab('download')
+      setDownloadOpen(true)
+      setDownloadView('form')
+      setDownloadCategory('modpack')
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
     }
   }, [])
 
@@ -1267,6 +1293,15 @@ export default function App(): React.JSX.Element {
                           kind={downloadCategory as ContentKind}
                           target={current ?? null}
                           onError={setError}
+                          pendingPack={pendingPack}
+                          onPendingPackHandled={() => setPendingPack(null)}
+                          onImported={(versionId) => {
+                            void (async () => {
+                              await refreshLocal()
+                              selectVersion(versionId)
+                              setTab('play')
+                            })()
+                          }}
                         />
                       </div>
                     ) : (

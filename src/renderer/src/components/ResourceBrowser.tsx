@@ -6,15 +6,20 @@ import type {
   ContentProject,
   ContentTarget,
   ContentVersion,
-  LocalVersionInfo
+  LocalVersionInfo,
+  ModpackInfo,
+  ModpackInstallSummary
 } from '@shared/types'
 import {
   contentInstall,
   contentPlan,
   contentProject,
   contentVersions,
+  installModpack,
+  inspectModpack,
   localVersions,
   openUrl,
+  pickModpack,
   searchContent,
   versions as fetchVersions
 } from '../lib/api'
@@ -168,9 +173,21 @@ interface ResourceBrowserProps {
   kind: ContentKind
   target: LocalVersionInfo | null
   onError: (message: string) => void
+  /** Path of a pack archive dropped on the window, inspected on arrival. */
+  pendingPack?: string | null
+  onPendingPackHandled?: () => void
+  /** Called after a pack archive is imported so the launcher can refresh versions. */
+  onImported?: (versionId: string) => void
 }
 
-export default function ResourceBrowser({ kind, target, onError }: ResourceBrowserProps) {
+export default function ResourceBrowser({
+  kind,
+  target,
+  onError,
+  pendingPack,
+  onPendingPackHandled,
+  onImported
+}: ResourceBrowserProps) {
   const [nameDraft, setNameDraft] = useState('')
   const [query, setQuery] = useState('')
   const [mcDraft, setMcDraft] = useState('')
@@ -194,6 +211,10 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
   const [plans, setPlans] = useState<Record<string, ContentInstallPlan>>({})
   const [projects, setProjects] = useState<Record<string, ContentProject>>({})
   const [depNotes, setDepNotes] = useState<Record<string, string>>({})
+  const [packInfo, setPackInfo] = useState<ModpackInfo | null>(null)
+  const [packName, setPackName] = useState('')
+  const [packBusy, setPackBusy] = useState(false)
+  const [packResult, setPackResult] = useState<ModpackInstallSummary | null>(null)
 
   const activeMc = mcDraft.trim() || target?.mcVersion || ''
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -380,8 +401,77 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
 
   const categories = CATEGORY_OPTIONS[kind]
 
+  /** Pick a pack archive; inspection decides whether it can be imported. */
+  async function onPickPack(): Promise<void> {
+    try {
+      const info = await pickModpack()
+      if (!info) return
+      setPackInfo(info)
+      setPackResult(null)
+      setPackName(info.name || info.fileName.replace(/\.(zip|mrpack)$/i, ''))
+    } catch (error) {
+      onError(`读取整合包失败：${String(error)}`)
+    }
+  }
+
+  // A pack dropped on the window arrives as a path; inspect it immediately so
+  // the dialog shows format / MC / loader before anything is downloaded.
+  useEffect(() => {
+    if (!pendingPack) return
+    let alive = true
+    void (async () => {
+      try {
+        const info = await inspectModpack(pendingPack)
+        if (!alive) return
+        setPackInfo(info)
+        setPackResult(null)
+        setPackName(info.name || info.fileName.replace(/\.(zip|mrpack)$/i, ''))
+      } catch (error) {
+        if (alive) onError(`读取整合包失败：${String(error)}`)
+      } finally {
+        if (alive) onPendingPackHandled?.()
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [pendingPack, onError, onPendingPackHandled])
+
+  async function onImportPack(): Promise<void> {
+    if (!packInfo) return
+    setPackBusy(true)
+    try {
+      const summary = await installModpack({
+        path: packInfo.path,
+        ...(packName.trim() ? { name: packName.trim() } : {})
+      })
+      setPackResult(summary)
+      onImported?.(summary.versionId)
+    } catch (error) {
+      onError(`导入整合包失败：${String(error)}`)
+    } finally {
+      setPackBusy(false)
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {kind === 'modpack' && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-200">导入整合包</h2>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              支持 Modrinth <code>.mrpack</code>、CurseForge 导出的 <code>.zip</code>、MultiMC / Prism{' '}
+              <code>mmc-pack.json</code>、HMCL 与普通 <code>.minecraft</code> 目录打包的压缩包；识别到加载器会自动先装好对应版本。
+              {' '}也可以把整合包直接拖进窗口。
+            </p>
+          </div>
+          <button className="btn btn-primary shrink-0" onClick={() => void onPickPack()} type="button">
+            选择整合包…
+          </button>
+        </section>
+      )}
+
       <section className="card space-y-3 p-4">
         <h2 className="text-sm font-semibold text-slate-200">搜索 {KIND_LABEL[kind]}</h2>
 
@@ -765,6 +855,89 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
           )
         })}
       </div>
+
+      {packInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" role="dialog">
+          <div className="card w-full max-w-xl space-y-3 border-2 border-accent-dim p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-100">导入整合包</h3>
+                <p className="truncate text-[11px] text-slate-500">{packInfo.fileName}</p>
+              </div>
+              <span className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-[10px] text-slate-300">
+                {{ modrinth: 'Modrinth', curseforge: 'CurseForge', multimc: 'MultiMC / Prism', hmcl: 'HMCL', generic: '通用压缩包' }[packInfo.format]}
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11px]">
+              <dt className="text-slate-500">整合包名</dt>
+              <dd className="text-slate-200">{packInfo.name}</dd>
+              <dt className="text-slate-500">Minecraft</dt>
+              <dd className="text-slate-200">{packInfo.mcVersion ?? '未识别'}</dd>
+              <dt className="text-slate-500">加载器</dt>
+              <dd className="text-slate-200">
+                {packInfo.loader ? `${LOADER_LABEL[packInfo.loader.type] ?? packInfo.loader.type} ${packInfo.loader.version}` : '无（原版）'}
+              </dd>
+              <dt className="text-slate-500">文件</dt>
+              <dd className="text-slate-200">
+                {packInfo.fileCount} 个下载项
+                {packInfo.unresolvedCount > 0 && (
+                  <span className="text-amber-400">（{packInfo.unresolvedCount} 个没能解析地址）</span>
+                )}
+                {packInfo.copyEverything && <span className="text-slate-500"> · 整个压缩包按 .minecraft 目录展开</span>}
+              </dd>
+              <dt className="text-slate-500">覆盖目录</dt>
+              <dd className="text-slate-300">{packInfo.overrideDirs.join('、')}</dd>
+            </dl>
+
+            {packInfo.warnings.length > 0 && (
+              <ul className="space-y-1 rounded border border-amber-800/60 bg-amber-950/30 p-2 text-[11px] text-amber-300">
+                {packInfo.warnings.map((warning) => (
+                  <li key={warning}>· {warning}</li>
+                ))}
+              </ul>
+            )}
+
+            <label className="flex items-center gap-3 text-xs text-slate-400">
+              <span className="w-20 shrink-0">版本名</span>
+              <input
+                className="input min-w-0 flex-1"
+                maxLength={64}
+                onChange={(event) => setPackName(event.target.value)}
+                placeholder={packInfo.name}
+                value={packName}
+              />
+            </label>
+
+            {packResult && (
+              <div className="rounded border border-ink-700 bg-ink-850 p-2 text-[11px] text-slate-300">
+                <div className="text-emerald-400">已导入：{packResult.name}</div>
+                <div className="text-slate-500">
+                  版本 {packResult.versionId} · {packResult.installedFiles} 个文件
+                  {packResult.failedFiles > 0 && `，${packResult.failedFiles} 个失败`}
+                  {packResult.unresolved.length > 0 && `，${packResult.unresolved.length} 个未解析`}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button className="btn" onClick={() => { setPackInfo(null); setPackResult(null) }} type="button">
+                {packResult ? '关闭' : '取消'}
+              </button>
+              {!packResult && (
+                <button
+                  className="btn btn-primary"
+                  disabled={packBusy || !packInfo.mcVersion}
+                  onClick={() => void onImportPack()}
+                  type="button"
+                >
+                  {packBusy ? '导入中…' : '开始导入'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

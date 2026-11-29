@@ -120,7 +120,8 @@ const PHASE_STEP: Partial<Record<ProgressPhase, string>> = {
   client: 'client',
   libraries: 'libraries',
   natives: 'natives',
-  assets: 'assets'
+  assets: 'assets',
+  modpack: 'modpack'
 }
 
 /**

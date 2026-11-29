@@ -15,7 +15,8 @@ import {
   type VersionSummary,
   type LoaderType,
   type VersionSettingPatch,
-  type ContentTarget
+  type ContentTarget,
+  type ModpackInstallSummary
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
@@ -42,6 +43,7 @@ import {
   sanitizeVersionName,
   uniqueVersionId
 } from './core/install'
+import { inspectModpack, installModpack, toModpackInfo } from './core/modpack'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
@@ -162,6 +164,7 @@ const INSTALL_STEPS: StepSeed[] = [
   { id: 'libraries', label: '下载支持库' },
   { id: 'natives', label: '解压原生库' },
   { id: 'assets', label: '下载资源文件' },
+  { id: 'modpack', label: '解压整合包' },
   { id: 'done', label: '写入版本元数据' }
 ]
 
@@ -807,6 +810,88 @@ export function registerIpc(): void {
         bytesDone: 0,
         bytesTotal: 0,
         current: `${input.mcVersion} + ${input.type}`,
+        message: String(error)
+      })
+      return fail('INTERNAL', String(error))
+    }
+  })
+
+  ipcMain.handle(CH.modpackPick, async () => {
+    try {
+      const picked = await dialog.showOpenDialog({
+        title: '选择整合包',
+        properties: ['openFile'],
+        filters: [
+          { name: '整合包', extensions: ['zip', 'mrpack'] },
+          { name: '所有文件', extensions: ['*'] }
+        ]
+      })
+      const file = picked.canceled ? undefined : picked.filePaths[0]
+      if (!file) return ok<string | null>(null)
+      const descriptor = await inspectModpack(file)
+      return ok(toModpackInfo(file, descriptor))
+    } catch (error) {
+      return fail('INTERNAL', `读取整合包失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.modpackInspect, async (_e, input: { path: string }) => {
+    try {
+      if (!input?.path) return fail('INVALID_ARG', '缺少整合包路径')
+      const descriptor = await inspectModpack(input.path)
+      return ok(toModpackInfo(input.path, descriptor))
+    } catch (error) {
+      return fail('INTERNAL', `读取整合包失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.modpackInstall, async (_e, input: { path: string; name?: string }) => {
+    const taskId = beginTask(input?.name || '整合包导入', 'install', [
+      ...INSTALL_STEPS,
+      { id: 'done', label: '导入完成' }
+    ])
+    const onProgress = (progress: Progress): void => {
+      emitProgress(progress)
+      updateTaskProgress(taskId, progress)
+    }
+    try {
+      if (!input?.path) return fail('INVALID_ARG', '缺少整合包路径')
+      launchController?.abort()
+      launchController = new AbortController()
+      const result = await installModpack({
+        zipPath: input.path,
+        ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+        onProgress,
+        signal: launchController.signal
+      })
+      if (result.loader) {
+        await applyDefaultIcon(result.versionId, result.loader.type)
+      } else {
+        await applyDefaultIcon(result.versionId, 'vanilla')
+      }
+      markStep(taskId, 'done', 'done')
+      finishTask(taskId, 'done')
+      log('modpack', `imported ${result.name} -> ${result.versionId} (${result.installedFiles} files)`)
+      return ok<ModpackInstallSummary>({
+        versionId: result.versionId,
+        format: result.format,
+        name: result.name,
+        mcVersion: result.mcVersion,
+        loader: result.loader,
+        installedFiles: result.installedFiles,
+        failedFiles: result.failedFiles.length,
+        unresolved: result.unresolved,
+        warnings: result.warnings
+      })
+    } catch (error) {
+      finishTask(taskId, 'failed', String(error))
+      emitProgress({
+        phase: 'error',
+        done: 0,
+        total: 0,
+        bytesDone: 0,
+        bytesTotal: 0,
+        current: '整合包',
         message: String(error)
       })
       return fail('INTERNAL', String(error))

@@ -12,6 +12,9 @@ import type {
   ModFileInfo,
   ModUpdate,
   ModUpdateReport,
+  ModpackFormat,
+  ModpackInfo,
+  ModpackInstallSummary,
   ScreenshotInfo,
   ContentHit,
   ContentInstallPlan,
@@ -102,6 +105,11 @@ interface Bridge {
   }
   installVanilla: (input: unknown) => Promise<unknown>
   installLoader: (input: unknown) => Promise<unknown>
+  modpack: {
+    pick: () => Promise<unknown>
+    inspect: (path: string) => Promise<unknown>
+    install: (input: unknown) => Promise<unknown>
+  }
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
   system: {
@@ -350,6 +358,17 @@ export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
 /** Open a link in the system browser (only http/https survive the IPC guard). */
 export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge.openUrl(url))
 
+/** Pick a pack archive, then inspect it before importing anything. */
+export const pickModpack = (): Promise<ModpackInfo | null> => unwrap<ModpackInfo | null>(bridge.modpack.pick())
+
+export const inspectModpack = (path: string): Promise<ModpackInfo> =>
+  unwrap<ModpackInfo>(bridge.modpack.inspect(path))
+
+export const installModpack = (input: {
+  path: string
+  name?: string
+}): Promise<ModpackInstallSummary> => unwrap<ModpackInstallSummary>(bridge.modpack.install(input))
+
 export const on = bridge.on
 
 export type {
@@ -375,6 +394,9 @@ export type {
   ModFileInfo,
   ModUpdate,
   ModUpdateReport,
+  ModpackFormat,
+  ModpackInfo,
+  ModpackInstallSummary,
   Progress,
   ScreenshotInfo,
   Settings,
