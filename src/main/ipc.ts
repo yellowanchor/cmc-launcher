@@ -85,6 +85,8 @@ import { pingServer, readServers, validateServer, writeServers } from './core/se
 import { applySkin, clearSkin, readSkin, saveSkin, skinFile } from './core/skins'
 import { exportModpack } from './core/modpackExport'
 import { applyProxy } from './util/proxy'
+import { setDownloadSpeedLimit } from './net/download'
+import { setVerifySsl } from './util/tls'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -94,7 +96,7 @@ import { optimizeSystemMemory } from './util/memoryOptimize'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
 import { describeWindowSize, resolveWindowSize } from './core/windowSize'
-import { applyWindowPreference } from './core/optionsTxt'
+import { applyLanguagePreference, applyWindowPreference } from './core/optionsTxt'
 import { gcArgs, stripGcArgs } from './core/gc'
 import { GC_MODE_LABELS, describeGcEngine, pickGcEngine } from '@shared/gc'
 import { normalizeWindowPreference } from './store/versionDetail'
@@ -324,6 +326,10 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   // `--width/--height` on every later start, so align it with what we ask for.
   const optionsPatch = await applyWindowPreference(gameDir, windowSize).catch(() => 'missing' as const)
   if (optionsPatch === 'patched') log('launch', 'options.txt: fullscreen 已按窗口设置同步')
+  if (settings.languageAutoZh) {
+    const langPatch = await applyLanguagePreference(gameDir, true).catch(() => 'missing' as const)
+    if (langPatch === 'patched') log('launch', 'options.txt: 语言已设为 zh_cn')
+  }
 
   // GC preset decides the collector flags; in the other modes the user's own GC
   // flags are dropped first so the preset really wins (PCL does the same).
@@ -470,6 +476,8 @@ export function registerIpc(): void {
   ipcMain.handle(CH.settingsSet, async (_e, next: Settings) => {
     const saved = await saveSettings(next)
     // Proxy changes must take effect immediately, not after a restart.
+    setDownloadSpeedLimit(saved.download?.speedLimitKb ?? 0)
+    setVerifySsl(saved.verifySsl !== false)
     await applyProxy(saved.network?.proxy ?? '').catch(() => undefined)
     return ok(saved)
   })
@@ -484,7 +492,7 @@ export function registerIpc(): void {
   ipcMain.handle(CH.instanceDelete, async (_e, id: string) => ok(await deleteInstance(id)))
 
   ipcMain.handle(CH.versionList, async (_e, includeSnapshots = false) => {
-    const manifest = await fetchManifest('official-first')
+    const manifest = await fetchManifest((await loadSettings()).download.versionSource)
     const list: VersionSummary[] = manifest.versions
       .filter((v) => includeSnapshots || v.type === 'release')
       .map((v) => ({ id: v.id, type: v.type, releaseTime: v.releaseTime }))

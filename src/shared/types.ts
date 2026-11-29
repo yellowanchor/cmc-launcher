@@ -112,8 +112,12 @@ export interface Settings {
   jvmArgs: string[]
   download: {
     source: 'official-first' | 'mirror-first'
+    /** Source used for the version manifest (PCL separates it from file downloads). */
+    versionSource: 'official-first' | 'mirror-first'
     concurrency: number
     timeoutMs: number
+    /** KB/s cap for downloads; 0 = unlimited. */
+    speedLimitKb: number
   }
   /** Network knobs PCL exposes under 「设置 → 下载」/「网络」. */
   network: {
@@ -122,6 +126,17 @@ export interface Settings {
     /** Proxy for every Electron request, e.g. `http://127.0.0.1:7890`; empty = system. */
     proxy: string
   }
+  /** Verify TLS certificates; off = accept self-signed proxies (PCL's SSL switch). */
+  verifySsl: boolean
+  /** Resource-centre naming preferences. */
+  community: {
+    /** How a downloaded mod / pack file is named on disk. */
+    fileNameFormat: 'name-version' | 'original' | 'version-name' | 'name'
+    /** Which string leads the Mod management row: the jar name or the file name. */
+    modStyle: 'name-first' | 'file-first'
+  }
+  /** Ask Minecraft to switch its language to Chinese when it has none saved. */
+  languageAutoZh: boolean
   /** First-run guide card on the play tab; dismissed forever once false. */
   firstRun?: boolean
   /** Look-and-feel switches (PCL 「个性化」). */

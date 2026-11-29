@@ -46,3 +46,34 @@ export async function applyWindowPreference(gameDir: string, size: GameWindowSiz
   await writeFile(file, after, 'utf8')
   return 'patched'
 }
+
+/**
+ * PCL's 「游戏语言自动设置为中文」: only seed `lang:` when the file has no
+ * language line yet, so a player who picked English keeps it.
+ */
+export function patchOptionsLanguage(text: string, lang = 'zh_cn'): string {
+  const crlf = text.includes('\r\n')
+  const eol = crlf ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/)
+  if (lines.some((line) => line.startsWith('lang:'))) return text
+  const trailing = lines.length > 0 && lines[lines.length - 1] === ''
+  if (trailing) lines.splice(lines.length - 1, 0, `lang:${lang}`)
+  else lines.push(`lang:${lang}`)
+  return lines.join(eol)
+}
+
+/** Seed the language line; never throws. */
+export async function applyLanguagePreference(gameDir: string, enabled: boolean): Promise<OptionsPatchResult> {
+  if (!enabled) return 'unchanged'
+  const file = join(gameDir, 'options.txt')
+  if (!(await exists(file))) return 'missing'
+  try {
+    const text = await readFile(file, 'utf8')
+    const next = patchOptionsLanguage(text)
+    if (next === text) return 'unchanged'
+    await writeFile(file, next, 'utf8')
+    return 'patched'
+  } catch {
+    return 'missing'
+  }
+}

@@ -10,6 +10,7 @@ import type { ContentInstallPlan, ContentInstallResult, ContentTarget } from '@s
 import { downloadMany, type DownloadTask } from '../net/download'
 import { ensureDir } from '../util/fsx'
 import { log } from '../util/log'
+import { loadSettings } from '../store/settings'
 
 /** Folder inside `<gameDir>` for each resource-centre category. */
 export const CONTENT_TARGET_DIR: Record<ContentTarget, string> = {
@@ -17,6 +18,22 @@ export const CONTENT_TARGET_DIR: Record<ContentTarget, string> = {
   resourcepacks: 'resourcepacks',
   shaderpacks: 'shaderpacks',
   datapacks: 'datapacks'
+}
+
+/** Apply the user's naming preference while keeping the original extension. */
+function targetFileName(
+  original: string,
+  title: string,
+  version: string,
+  format: 'name-version' | 'original' | 'version-name' | 'name'
+): string {
+  if (format === 'original') return original
+  const ext = original.slice(original.lastIndexOf('.'))
+  const clean = (text: string): string => text.replace(/[\\/:*?"<>|]/g, '_').trim() || 'unnamed'
+  const name = clean(title)
+  const ver = clean(version)
+  const stem = format === 'name-version' ? `${name} ${ver}` : format === 'version-name' ? `${ver} ${name}` : name
+  return `${stem}${ext.startsWith('.') ? ext : '.jar'}`
 }
 
 export async function installContentPlan(input: {
@@ -31,11 +48,14 @@ export async function installContentPlan(input: {
   await ensureDir(dir)
 
   const items = [input.plan.root, ...input.plan.dependencies]
+  // 设置 → 社区资源 → 文件名格式. Renaming before download keeps the jar's
+  // integrity hash intact (only the path changes).
+  const format = (await loadSettings()).community?.fileNameFormat ?? 'original'
   const tasks: DownloadTask[] = items
     .filter((item) => item.url)
     .map((item) => ({
       urls: [item.url],
-      dest: join(dir, item.fileName),
+      dest: join(dir, targetFileName(item.fileName, item.title, item.versionNumber, format)),
       sha1: item.sha1 ?? undefined,
       size: item.size > 0 ? item.size : undefined,
       label: `${input.target}/${item.fileName}`

@@ -55,6 +55,14 @@ const LS_VERSION = 'cmc.versionId'
 
 type Tab = 'play' | 'download' | 'settings' | 'more' | 'cloud' | 'ai'
 
+const DEFAULT_DOWNLOAD: Settings['download'] = {
+  source: 'official-first',
+  versionSource: 'official-first',
+  concurrency: 12,
+  timeoutMs: 20000,
+  speedLimitKb: 0
+}
+
 const COMMUNITY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'mod', label: 'Mod' },
   { id: 'modpack', label: '整合包' },
@@ -775,6 +783,7 @@ export default function App(): React.JSX.Element {
               onChanged={() => void refreshLocal()}
               onError={setError}
               onOpenResource={openResource}
+              modStyle={settings?.community.modStyle}
             />
           )}
 
@@ -1247,7 +1256,7 @@ export default function App(): React.JSX.Element {
                         onChange={(event) =>
                           void patchSettings({
                             download: {
-                              ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                              ...(settings?.download ?? DEFAULT_DOWNLOAD),
                               source: event.target.value as Settings['download']['source']
                             }
                           })
@@ -1273,7 +1282,7 @@ export default function App(): React.JSX.Element {
                       onChange={(event) =>
                         void patchSettings({
                           download: {
-                            ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                            ...(settings?.download ?? DEFAULT_DOWNLOAD),
                             concurrency: Number(event.target.value)
                           }
                         })
@@ -1292,13 +1301,129 @@ export default function App(): React.JSX.Element {
                         onChange={(event) =>
                           void patchSettings({
                             download: {
-                              ...(settings?.download ?? { source: 'official-first', concurrency: 12, timeoutMs: 20000 }),
+                              ...(settings?.download ?? DEFAULT_DOWNLOAD),
                               timeoutMs: Math.max(5, Number(event.target.value) || 20) * 1000
                             }
                           })
                         }
                         className="w-24 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-right text-[12px] text-slate-100 outline-none focus:border-accent-dim"
                       />
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">版本列表源</dt>
+                    <dd>
+                      <select
+                        value={settings?.download.versionSource ?? 'official-first'}
+                        onChange={(event) =>
+                          void patchSettings({
+                            download: {
+                              ...(settings?.download ?? DEFAULT_DOWNLOAD),
+                              versionSource: event.target.value as Settings['download']['versionSource']
+                            }
+                          })
+                        }
+                        className="rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      >
+                        <option value="official-first">优先使用官方源，在加载缓慢时换用镜像源</option>
+                        <option value="mirror-first">优先使用镜像源</option>
+                      </select>
+                    </dd>
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between text-[12px]">
+                      <span className="text-slate-400">速度限制</span>
+                      <span className="text-slate-300">
+                        {settings?.download.speedLimitKb ? `≈ ${settings.download.speedLimitKb} KB/s` : '不限制'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={20480}
+                      step={512}
+                      value={settings?.download.speedLimitKb ?? 0}
+                      onChange={(event) =>
+                        void patchSettings({
+                          download: { ...(settings?.download ?? DEFAULT_DOWNLOAD), speedLimitKb: Number(event.target.value) }
+                        })
+                      }
+                      className="w-full accent-emerald-500"
+                    />
+                    <p className="mt-1 text-[10.5px] text-slate-500">0 = 不限制；拉满为 20 MB/s。</p>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">目标文件夹</dt>
+                    <dd className="max-w-[62%] text-right text-[10.5px] leading-relaxed text-slate-500">
+                      版本隔离开启时装进 <span className="text-slate-400">versions/&lt;版本&gt;/</span>，
+                      否则用 <span className="text-slate-400">.minecraft/</span>；可在「版本设置 → 快捷方式」里打开。
+                    </dd>
+                  </div>
+                  <label className="flex items-start gap-2 text-[12px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={settings?.verifySsl ?? true}
+                      onChange={(event) => void patchSettings({ verifySsl: event.target.checked })}
+                    />
+                    <span>
+                      在正版登录时验证 SSL 证书
+                      <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                        关闭后允许自签名证书（公司代理 / 抓包环境），有被中间人攻击的风险。
+                      </span>
+                    </span>
+                  </label>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">社区资源</h2>
+                <dl className="grid gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">文件名格式</dt>
+                    <dd>
+                      <select
+                        value={settings?.community.fileNameFormat ?? 'original'}
+                        onChange={(event) =>
+                          void patchSettings({
+                            community: {
+                              ...(settings?.community ?? { fileNameFormat: 'original', modStyle: 'name-first' }),
+                              fileNameFormat: event.target.value as Settings['community']['fileNameFormat']
+                            }
+                          })
+                        }
+                        className="rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      >
+                        <option value="original">保留原文件名（最安全）</option>
+                        <option value="name-version">「名称 版本号」.jar</option>
+                        <option value="version-name">「版本号 名称」.jar</option>
+                        <option value="name">「名称」.jar</option>
+                      </select>
+                    </dd>
+                  </div>
+                  <p className="text-[10.5px] leading-relaxed text-slate-500">
+                    这里的「名称」来自 Modrinth 的项目标题（多为英文，暂无中文译名源）。
+                    重命名只影响新下载的文件，已装的 Mod 不动。
+                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[12px] text-slate-400">Mod 管理样式</dt>
+                    <dd>
+                      <select
+                        value={settings?.community.modStyle ?? 'name-first'}
+                        onChange={(event) =>
+                          void patchSettings({
+                            community: {
+                              ...(settings?.community ?? { fileNameFormat: 'original', modStyle: 'name-first' }),
+                              modStyle: event.target.value as Settings['community']['modStyle']
+                            }
+                          })
+                        }
+                        className="rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      >
+                        <option value="name-first">标题显示名称，悬停看文件名</option>
+                        <option value="file-first">标题显示文件名</option>
+                      </select>
                     </dd>
                   </div>
                 </dl>
@@ -1342,6 +1467,25 @@ export default function App(): React.JSX.Element {
                     className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-[12px] text-slate-100 outline-none focus:border-accent-dim"
                   />
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">辅助功能</h2>
+                <label className="flex items-start gap-2 text-[12px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={settings?.languageAutoZh ?? true}
+                    onChange={(event) => void patchSettings({ languageAutoZh: event.target.checked })}
+                  />
+                  <span>
+                    游戏语言自动设置为中文
+                    <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                      只在 <code className="text-slate-400">options.txt</code> 没有
+                      <code className="text-slate-400">lang:</code> 记录时写入 <code className="text-slate-400">lang:zh_cn</code>，不会覆盖你手动改过的语言。
+                    </span>
+                  </span>
+                </label>
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">

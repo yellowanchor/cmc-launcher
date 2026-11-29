@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { applyWindowPreference, patchOptionsFullscreen } from './optionsTxt'
+import { applyLanguagePreference, applyWindowPreference, patchOptionsFullscreen, patchOptionsLanguage } from './optionsTxt'
 import type { GameWindowSize } from './windowSize'
 
 const dirs: string[] = []
@@ -68,5 +68,27 @@ describe('applyWindowPreference', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'options.txt'), 'fullscreen:false\n')
     await expect(applyWindowPreference(dir, windowed)).resolves.toBe('unchanged')
+  })
+})
+
+describe('patchOptionsLanguage', () => {
+  it('seeds lang when absent and keeps the existing EOL', () => {
+    expect(patchOptionsLanguage('fullscreen:false\n')).toBe('fullscreen:false\nlang:zh_cn\n')
+    expect(patchOptionsLanguage('fullscreen:false\r\n')).toBe('fullscreen:false\r\nlang:zh_cn\r\n')
+  })
+
+  it('never overrides a language the player already picked', () => {
+    expect(patchOptionsLanguage('lang:en_us\n')).toBe('lang:en_us\n')
+  })
+})
+
+describe('applyLanguagePreference', () => {
+  it('writes the line once, then reports unchanged', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'options.txt'), 'fov:0\n', 'utf8')
+    await expect(applyLanguagePreference(dir, true)).resolves.toBe('patched')
+    expect(readFileSync(join(dir, 'options.txt'), 'utf8')).toContain('lang:zh_cn')
+    await expect(applyLanguagePreference(dir, true)).resolves.toBe('unchanged')
+    await expect(applyLanguagePreference(dir, false)).resolves.toBe('unchanged')
   })
 })

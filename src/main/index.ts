@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
 import { loadSettings } from './store/settings'
 import { applyProxy } from './util/proxy'
+import { setDownloadSpeedLimit } from './net/download'
+import { setVerifySsl, shouldVerifySsl } from './util/tls'
 import { getPaths } from './paths'
 import { log } from './util/log'
 import { tintWindowsBorder } from './util/windowChrome'
@@ -133,8 +135,19 @@ app.whenReady().then(() => {
   const paths = getPaths()
   log('system', `CMC 启动器就绪，数据目录: ${paths.root}`)
   registerIpc()
+  // 设置 → 下载 → 验证 SSL：off accepts self-signed certs (corporate proxies).
+  app.on('certificate-error', (event, _wc, _url, _error, _cert, callback) => {
+    if (shouldVerifySsl()) return
+    event.preventDefault()
+    callback(true)
+  })
+
   void loadSettings()
-    .then((settings) => applyProxy(settings.network?.proxy ?? ''))
+    .then((settings) => {
+      setDownloadSpeedLimit(settings.download?.speedLimitKb ?? 0)
+      setVerifySsl(settings.verifySsl !== false)
+      return applyProxy(settings.network?.proxy ?? '')
+    })
     .catch(() => undefined)
   createWindow()
 

@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs'
 import { promises as fsp } from 'node:fs'
 import { dirname } from 'node:path'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { ensureDir, fileSize, removeIfExists, sha1File, sleep } from '../util/fsx'
 
@@ -13,6 +13,35 @@ export interface DownloadTask {
   size?: number
   /** Human readable label used in progress reporting. */
   label: string
+}
+
+/**
+ * Global speed cap in bytes per second (0 = unlimited), fed by 设置 → 下载.
+ * Kept module-level because every call site would otherwise have to thread it.
+ */
+let speedLimitBps = 0
+
+export function setDownloadSpeedLimit(kbPerSecond: number): void {
+  speedLimitBps = Math.max(0, Math.round(kbPerSecond)) * 1024
+}
+
+/** Token-bucket-ish limiter: delays each chunk just enough to stay under the cap. */
+class RateLimiter extends Transform {
+  private started = Date.now()
+  private bytes = 0
+
+  override _transform(chunk: Buffer, _enc: string, done: () => void): void {
+    this.bytes += chunk.length
+    const elapsed = Date.now() - this.started
+    const targetMs = (this.bytes / speedLimitBps) * 1000
+    const wait = targetMs - elapsed
+    const flush = (): void => {
+      this.push(chunk)
+      done()
+    }
+    if (wait <= 0) flush()
+    else setTimeout(flush, wait)
+  }
 }
 
 export interface DownloadOptions {
@@ -84,7 +113,9 @@ export async function downloadOne(
       // Always append: a resumed (206) response carries only the tail of the
       // file, so the new bytes must land after what is already on disk. When we
       // restart from zero the part file was just removed above.
-      await pipeline(body, createWriteStream(part, { flags: 'a' }))
+      const sink = createWriteStream(part, { flags: 'a' })
+      if (speedLimitBps > 0) await pipeline(body, new RateLimiter(), sink)
+      else await pipeline(body, sink)
 
       const total = await fileSize(part)
       if (task.size && total !== task.size) {

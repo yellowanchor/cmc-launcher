@@ -51,6 +51,8 @@ export interface VersionSettingsProps {
   onError: (message: string | null) => void
   /** Jump to the resource center with this category preselected. */
   onOpenResource: (kind: ContentKind) => void
+  /** 设置 → 社区资源 → Mod 管理样式. */
+  modStyle?: 'name-first' | 'file-first'
 }
 
 /**
@@ -66,7 +68,8 @@ export default function VersionSettings({
   onBack,
   onChanged,
   onError,
-  onOpenResource
+  onOpenResource,
+  modStyle
 }: VersionSettingsProps): React.JSX.Element {
   const [section, setSection] = useState<SectionId>('overview')
   const [detail, setDetail] = useState<VersionDetailView | null>(null)
@@ -692,7 +695,7 @@ export default function VersionSettings({
                         mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'
                       }`}
                     >
-                      {mod.name}
+                      {modStyle === 'file-first' ? mod.file : mod.name}
                     </span>
                     <span className="shrink-0 text-[10px] text-slate-600">
                       {formatSize(mod.size)}
