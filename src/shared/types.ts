@@ -282,8 +282,15 @@ export interface ContentHit {
   iconUrl: string | null
   downloads: number
   follows: number
+  /** Modrinth tags: loader ids and categories share this list. */
   categories: string[]
+  /** Loader ids only (`fabric`, `neoforge`, …). */
+  loaders: string[]
+  /** Every Minecraft version the project published for, newest first. */
+  mcVersions: string[]
+  updated: string
   kind: ContentKind
+  source: 'modrinth'
 }
 
 export interface ContentSearchResult {
@@ -320,6 +327,7 @@ export interface ContentVersion {
 export interface ContentProject extends ContentHit {
   body: string
   sourceUrl: string | null
+  published: string
 }
 
 /** One downloadable file of an install plan (root project or a required dependency). */

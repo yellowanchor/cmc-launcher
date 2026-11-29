@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import * as cmc from '../lib/api'
 import type {
   ContentHit,
-  ContentInstallResult,
   ContentKind,
-  ContentProject,
   ContentTarget,
   ContentVersion,
   LocalVersionInfo
+} from '@shared/types'
+import {
+  contentInstall,
+  contentVersions,
+  localVersions,
+  searchContent,
+  versions as fetchVersions
 } from '../lib/api'
 
 const KIND_LABEL: Record<ContentKind, string> = {
@@ -18,6 +22,7 @@ const KIND_LABEL: Record<ContentKind, string> = {
   datapack: '数据包'
 }
 
+/** Which folder of the selected version a kind installs into. */
 const KIND_TARGET: Record<ContentKind, ContentTarget> = {
   mod: 'mods',
   modpack: 'mods',
@@ -26,276 +31,520 @@ const KIND_TARGET: Record<ContentKind, ContentTarget> = {
   datapack: 'datapacks'
 }
 
-const SORTS: { id: string; label: string }[] = [
+/** `26.3` > `1.21.10`; pre-releases sort after the matching release. */
+function compareMcVersions(a: string, b: string): number {
+  const numbers = (value: string): number[] =>
+    value
+      .split('-')[0]
+      .split('.')
+      .map((part) => Number.parseInt(part, 10))
+      .filter((part) => Number.isFinite(part))
+  const left = numbers(a)
+  const right = numbers(b)
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (right[i] ?? 0) - (left[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return (a.includes('-') ? 1 : 0) - (b.includes('-') ? 1 : 0)
+}
+
+const LOADER_LABEL: Record<string, string> = {  fabric: 'Fabric',
+  quilt: 'Quilt',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  liteloader: 'LiteLoader',
+  rift: 'Rift',
+  modloader: 'ModLoader',
+  datapack: '数据包',
+  iris: 'Iris'
+}
+
+/** Category facets offered in the 类型 dropdown. */
+const CATEGORY_OPTIONS: Record<ContentKind, { id: string; label: string }[]> = {
+  mod: [
+    { id: 'optimization', label: '性能优化' },
+    { id: 'technology', label: '科技' },
+    { id: 'magic', label: '魔法' },
+    { id: 'adventure', label: '冒险' },
+    { id: 'decoration', label: '装饰' },
+    { id: 'utility', label: '辅助' },
+    { id: 'library', label: '前置库' },
+    { id: 'worldgen', label: '世界生成' }
+  ],
+  modpack: [
+    { id: 'adventure', label: '冒险' },
+    { id: 'technology', label: '科技' },
+    { id: 'magic', label: '魔法' },
+    { id: 'optimization', label: '优化' },
+    { id: 'kitchen-sink', label: '大杂烩' },
+    { id: 'quests', label: '任务' }
+  ],
+  resourcepack: [
+    { id: 'realistic', label: '写实' },
+    { id: 'simplistic', label: '简约' },
+    { id: 'themed', label: '主题' },
+    { id: 'tweaks', label: '微调' },
+    { id: 'fonts', label: '字体' }
+  ],
+  shader: [
+    { id: 'realistic', label: '写实' },
+    { id: 'fantasy', label: '幻想' },
+    { id: 'cartoon', label: '卡通' },
+    { id: 'semi-realistic', label: '半写实' }
+  ],
+  datapack: [
+    { id: 'adventure', label: '冒险' },
+    { id: 'utility', label: '辅助' },
+    { id: 'worldgen', label: '世界生成' },
+    { id: 'cursed', label: '整活' }
+  ]
+}
+
+const SORTS = [
   { id: 'relevance', label: '相关度' },
   { id: 'downloads', label: '下载量' },
   { id: 'newest', label: '最新发布' },
   { id: 'updated', label: '最近更新' }
 ]
 
+const RELEASE_BADGE: Record<string, { label: string; className: string }> = {
+  release: { label: 'R', className: 'bg-emerald-600' },
+  beta: { label: 'B', className: 'bg-amber-600' },
+  alpha: { label: 'A', className: 'bg-rose-600' }
+}
+
+const RELEASE_TEXT: Record<string, string> = {
+  release: '正式版',
+  beta: '测试版',
+  alpha: '早期测试版'
+}
+
+/** `258100000` → `2.58 亿`, `5944` → `5944`. */
 function formatCount(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`
+  if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(2)} 亿`
+  if (value >= 10_000) return `${(value / 10_000).toFixed(1)} 万`
   return String(value)
 }
 
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+function formatRelative(iso: string): string {
+  if (!iso) return '未知'
+  const time = Date.parse(iso)
+  if (!Number.isFinite(time)) return '未知'
+  const minutes = Math.max(0, Math.round((Date.now() - time) / 60000))
+  if (minutes < 60) return `${Math.max(1, minutes)} 分钟前`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} 小时前`
+  const days = Math.round(hours / 24)
+  if (days < 30) return `${days} 天前`
+  const months = Math.round(days / 30)
+  if (months < 12) return `${months} 个月 ${days - months * 30 > 0 ? `${days - months * 30} 天前` : '前'}`
+  const years = Math.round(months / 12)
+  return `${years} 年前`
+}
+
+/** `["fabric","neoforge"]` + `["1.16.3",…]` → `Fabric / NeoForge 1.16+`. */
+function loadersSummary(hit: ContentHit): string {
+  const loaders = hit.loaders.filter((loader) => loader !== 'datapack').map((loader) => LOADER_LABEL[loader] ?? loader)
+  const oldest = hit.mcVersions[hit.mcVersions.length - 1]
+  const parts: string[] = []
+  if (loaders.length > 0) parts.push(loaders.join(' / '))
+  if (oldest) parts.push(loaders.length > 0 ? `${oldest}+` : oldest)
+  return parts.join(' ') || '通用'
+}
+
+function tagLabel(tag: string): string {
+  return LOADER_LABEL[tag] ?? CATEGORY_OPTIONS.mod.find((item) => item.id === tag)?.label ?? tag
 }
 
 interface ResourceBrowserProps {
   kind: ContentKind
-  /** Local version the download will be installed into. */
   target: LocalVersionInfo | null
-  onError: (message: string | null) => void
+  onError: (message: string) => void
 }
 
-/**
- * Modrinth browser used by the download page's community categories.
- * Only Modrinth is queried here (no API key needed); CurseForge comes later.
- */
-export default function ResourceBrowser({ kind, target, onError }: ResourceBrowserProps): React.JSX.Element {
+export default function ResourceBrowser({ kind, target, onError }: ResourceBrowserProps) {
+  const [nameDraft, setNameDraft] = useState('')
   const [query, setQuery] = useState('')
+  const [mcDraft, setMcDraft] = useState('')
+  const [category, setCategory] = useState('')
   const [sort, setSort] = useState('relevance')
+
   const [hits, setHits] = useState<ContentHit[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [selected, setSelected] = useState<ContentProject | null>(null)
-  const [versions, setVersions] = useState<ContentVersion[]>([])
-  const [versionId, setVersionId] = useState('')
-  const [manualVersion, setManualVersion] = useState('')
-  const [installing, setInstalling] = useState(false)
-  const [result, setResult] = useState<ContentInstallResult | null>(null)
+  const [mcOptions, setMcOptions] = useState<string[]>([])
 
-  const mcVersion = manualVersion || target?.mcVersion || ''
-  const loader = target?.loader?.type && target.loader.type !== 'vanilla' ? target.loader.type : ''
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [versionsByProject, setVersionsByProject] = useState<Record<string, ContentVersion[]>>({})
+  const [versionChip, setVersionChip] = useState('')
+  const [loadingVersions, setLoadingVersions] = useState(false)
+  const [installingId, setInstallingId] = useState<string | null>(null)
+  const [installNote, setInstallNote] = useState<Record<string, string>>({})
 
-  const search = useCallback(
-    async (term: string, sortBy: string) => {
-      setLoading(true)
+  const activeMc = mcDraft.trim() || target?.mcVersion || ''
+  const loader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
+
+  // Fill the version dropdown from the game's own manifest (same list as the
+  // vanilla download page) so users can browse for a version they have not
+  // installed yet.
+  useEffect(() => {
+    let alive = true
+    void (async () => {
       try {
-        const found = await cmc.searchContent({
+        const [remote, local] = await Promise.all([fetchVersions(false), localVersions()])
+        if (!alive) return
+        const ids = new Set<string>()
+        for (const version of local) ids.add(version.mcVersion)
+        for (const version of remote) ids.add(version.id)
+        setMcOptions([...ids].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })))
+      } catch {
+        if (alive) setMcOptions([])
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const runSearch = useCallback(
+    async (nextQuery: string, nextCategory: string, nextSort: string, nextMc: string) => {
+      setLoading(true)
+      setQuery(nextQuery)
+      try {
+        const result = await searchContent({
           kind,
-          query: term,
-          mcVersion,
-          loader: loader || undefined,
-          sortBy: sortBy as 'relevance' | 'downloads' | 'newest' | 'updated'
+          query: nextQuery,
+          mcVersion: nextMc.trim(),
+          loader,
+          category: nextCategory,
+          limit: 30,
+          sortBy: nextSort
         })
-        setHits(found.hits)
-        setTotal(found.total)
+        setHits(result.hits)
+        setTotal(result.total)
+        setExpanded(null)
       } catch (error) {
-        onError(error instanceof Error ? error.message : String(error))
+        onError(`搜索失败：${String(error)}`)
       } finally {
         setLoading(false)
       }
     },
-    [kind, loader, mcVersion, onError]
+    [kind, loader, onError]
   )
 
+  // First load + whenever the category tab or target version changes.
   useEffect(() => {
-    setQuery('')
+    void runSearch(nameDraft, category, sort, mcDraft)
+    // Intentionally only re-run for kind/target: the search button drives the rest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, target?.id, target?.mcVersion])
+
+  const reset = () => {
+    setNameDraft('')
+    setCategory('')
     setSort('relevance')
-    setSelected(null)
-    setResult(null)
-    void search('', 'relevance')
-  }, [kind, mcVersion, loader]) // eslint-disable-line react-hooks/exhaustive-deps
+    setMcDraft('')
+    void runSearch('', '', 'relevance', '')
+  }
 
-  const openProject = useCallback(
-    async (hit: ContentHit) => {
-      onError(null)
-      setResult(null)
-      try {
-        const [project, list] = await Promise.all([
-          cmc.contentProject(hit.slug || hit.id),
-          cmc.contentVersions(hit.id, { mcVersion, loader: loader || undefined })
-        ])
-        setSelected(project)
-        setVersions(list)
-        setVersionId(list[0]?.id ?? '')
-      } catch (error) {
-        onError(error instanceof Error ? error.message : String(error))
-      }
-    },
-    [loader, mcVersion, onError]
-  )
-
-  const install = useCallback(async () => {
-    if (!selected || !versionId || !target) return
-    setInstalling(true)
-    setResult(null)
+  const openHit = async (hit: ContentHit) => {
+    if (expanded === hit.id) {
+      setExpanded(null)
+      return
+    }
+    setExpanded(hit.id)
+    setVersionChip('')
+    if (versionsByProject[hit.id]) return
+    setLoadingVersions(true)
     try {
-      const installed = await cmc.contentInstall({
+      const list = await contentVersions(hit.id)
+      setVersionsByProject((prev) => ({ ...prev, [hit.id]: list }))
+    } catch (error) {
+      onError(`读取版本列表失败：${String(error)}`)
+    } finally {
+      setLoadingVersions(false)
+    }
+  }
+
+  const install = async (hit: ContentHit, version: ContentVersion) => {
+    if (!target) {
+      onError('请先在启动页选择一个版本，再安装资源。')
+      return
+    }
+    setInstallingId(version.id)
+    setInstallNote((prev) => ({ ...prev, [hit.id]: '正在安装…' }))
+    try {
+      const result = await contentInstall({
         versionId: target.id,
-        projectVersionId: versionId,
+        projectVersionId: version.id,
         target: KIND_TARGET[kind]
       })
-      setResult(installed)
+      const files = [...(result.installed ?? [])]
+      setInstallNote((prev) => ({
+        ...prev,
+        [hit.id]: `已安装 ${files.length} 个文件到 ${KIND_TARGET[kind]}/${
+          files.length > 0 ? `：${files.join('、')}` : ''
+        }`
+      }))
     } catch (error) {
-      onError(error instanceof Error ? error.message : String(error))
+      setInstallNote((prev) => ({ ...prev, [hit.id]: `安装失败：${String(error)}` }))
     } finally {
-      setInstalling(false)
+      setInstallingId(null)
     }
-  }, [kind, onError, selected, target, versionId])
+  }
 
-  const currentVersion = useMemo(
-    () => versions.find((version) => version.id === versionId) ?? null,
-    [versionId, versions]
-  )
+  const categories = CATEGORY_OPTIONS[kind]
 
   return (
-    <div className="flex min-h-0 flex-1 gap-4">
-      <div className="flex min-h-0 w-[46%] flex-col">
-        <div className="flex w-full items-center gap-2">
-          <input
-            className="min-w-0 flex-1 rounded-lg border border-ink-700 bg-ink-850 px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-accent-dim focus:outline-none"
-            placeholder={`搜索${KIND_LABEL[kind]}…`}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void search(query, sort)
-            }}
-          />
-          <div className="w-28 shrink-0">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <section className="card space-y-3 p-4">
+        <h2 className="text-sm font-semibold text-slate-200">搜索 {KIND_LABEL[kind]}</h2>
+
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+          <label className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="w-10 shrink-0">名称</span>
+            <input
+              className="input h-8 flex-1"
+              placeholder="留空则按热度浏览"
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void runSearch(nameDraft, category, sort, mcDraft)
+              }}
+            />
+          </label>
+          <label className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="w-10 shrink-0">来源</span>
+            <select className="input h-8 flex-1" value="modrinth" disabled>
+              <option value="modrinth">Modrinth</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="w-10 shrink-0">版本</span>
             <select
-              className="input h-8 w-full"
-              value={sort}
+              className="input h-8 flex-1"
+              value={mcDraft}
               onChange={(event) => {
-                setSort(event.target.value)
-                void search(query, event.target.value)
+                const value = event.target.value
+                setMcDraft(value)
+                void runSearch(nameDraft, category, sort, value)
               }}
             >
-              {SORTS.map((item) => (
+              <option value="">全部（跟随选中版本{activeMc ? `：${activeMc}` : ''}）</option>
+              {mcOptions.slice(0, 80).map((version) => (
+                <option key={version} value={version}>
+                  {version}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-3 text-xs text-slate-400">
+            <span className="w-10 shrink-0">类型</span>
+            <select
+              className="input h-8 flex-1"
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value)
+                void runSearch(nameDraft, event.target.value, sort, mcDraft)
+              }}
+            >
+              <option value="">全部</option>
+              {categories.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
               ))}
             </select>
-          </div>
+          </label>
         </div>
 
-        <div className="mt-2 flex w-full items-center gap-2 text-[11px] text-slate-500">
-          <span className="shrink-0">
-            {loading ? '搜索中…' : `${total} 个结果`}
-          </span>
-          <span className="shrink-0 text-slate-600">|</span>
-          <span className="min-w-0 flex-1 truncate">
-            {target ? `目标：${target.name} · ${target.mcVersion}${loader ? ` · ${loader}` : ''}` : '未选择版本'}
-          </span>
-          <div className="w-24 shrink-0">
-            <input
-              className="input h-8 w-full"
-              placeholder={target?.mcVersion ?? 'MC 版本'}
-              value={manualVersion}
-              onChange={(event) => setManualVersion(event.target.value)}
-              title="留空则跟随启动页选中的版本"
-            />
-          </div>
+        <div className="flex items-center gap-2">
+          <button
+            className="btn btn-primary h-8 px-6"
+            disabled={loading}
+            onClick={() => void runSearch(nameDraft, category, sort, mcDraft)}
+          >
+            {loading ? '搜索中…' : '搜索'}
+          </button>
+          <button className="btn h-8 px-6" onClick={reset}>
+            重置条件
+          </button>
+          <span className="ml-auto text-[11px] text-slate-500">{total} 个结果</span>
         </div>
+      </section>
 
-        <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
-          {hits.map((hit) => (
-            <li key={hit.id}>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        {hits.length === 0 && !loading && (
+          <div className="rounded-lg border border-ink-800 bg-ink-900 p-6 text-center text-xs text-slate-500">
+            没有找到匹配的 {KIND_LABEL[kind]}。
+          </div>
+        )}
+
+        {hits.map((hit) => {
+          const open = expanded === hit.id
+          const versions = versionsByProject[hit.id] ?? []
+          const chips = hit.mcVersions.filter((version) => !/-/.test(version)).slice(0, 10)
+          const chipFiltered = versionChip
+            ? versions.filter((version) => version.gameVersions.includes(versionChip))
+            : versions
+          const groups = chipFiltered.reduce<Record<string, ContentVersion[]>>((acc, version) => {
+            const mc = versionChip || version.gameVersions[0] || '未知版本'
+            const loaderName = version.loaders[0] ? (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0]) : '通用'
+            const key = `${loaderName} ${mc}`
+            acc[key] = [...(acc[key] ?? []), version]
+            return acc
+          }, {})
+          const groupKeys = Object.keys(groups).sort((a, b) => {
+            const mcOf = (key: string): string => key.split(' ').slice(1).join(' ')
+            return compareMcVersions(mcOf(a), mcOf(b)) || a.localeCompare(b)
+          })
+
+          return (
+            <article
+              key={hit.id}
+              className={`overflow-hidden rounded-lg border bg-ink-900 ${
+                open ? 'border-accent-dim' : 'border-ink-700'
+              }`}
+            >
               <button
-                className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left ${
-                  selected?.id === hit.id
-                    ? 'border-accent-dim bg-ink-800'
-                    : 'border-ink-700 bg-ink-900 hover:border-ink-600'
-                }`}
-                onClick={() => void openProject(hit)}
+                className="flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-ink-850"
+                onClick={() => void openHit(hit)}
               >
                 {hit.iconUrl ? (
-                  <img alt="" className="h-9 w-9 shrink-0 rounded" src={hit.iconUrl} />
+                  <img
+                    src={hit.iconUrl}
+                    alt=""
+                    className="h-10 w-10 shrink-0 rounded-md bg-ink-850 object-cover"
+                  />
                 ) : (
-                  <span className="h-9 w-9 shrink-0 rounded bg-ink-800" />
+                  <div className="h-10 w-10 shrink-0 rounded-md bg-ink-850" />
                 )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className="truncate text-[13px] font-medium text-slate-200">{hit.title}</span>
-                    <span className="shrink-0 text-[10px] text-slate-600">{formatCount(hit.downloads)} 下载</span>
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-slate-500">
-                    {hit.description}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-          {hits.length === 0 && !loading && (
-            <li className="rounded-lg border border-ink-700 px-3 py-6 text-center text-[11px] text-slate-500">
-              没有找到匹配的{KIND_LABEL[kind]}。
-            </li>
-          )}
-        </ul>
-      </div>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-ink-700 bg-ink-900 p-4">
-        {!selected ? (
-          <p className="m-auto text-[11px] text-slate-500">从左边挑一个项目查看详情。</p>
-        ) : (
-          <>
-            <div className="flex items-start gap-3">
-              {selected.iconUrl ? (
-                <img alt="" className="h-12 w-12 rounded" src={selected.iconUrl} />
-              ) : (
-                <span className="h-12 w-12 rounded bg-ink-800" />
-              )}
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold text-slate-200">{selected.title}</h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">{selected.description}</p>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center gap-2">
-              <select className="input flex-1" value={versionId} onChange={(event) => setVersionId(event.target.value)}>
-                {versions.length === 0 && <option value="">没有支持 {mcVersion || '该版本'} 的文件</option>}
-                {versions.map((version) => (
-                  <option key={version.id} value={version.id}>
-                    {version.versionNumber} · {version.loaders.join('/') || '通用'} ·{' '}
-                    {version.releaseType === 'release' ? '正式版' : version.releaseType}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="btn btn-primary"
-                disabled={!target || !versionId || installing}
-                onClick={() => void install()}
-              >
-                {installing ? '安装中…' : `安装到 ${target?.name ?? '…'}`}
-              </button>
-            </div>
-
-            {!target && <p className="mt-1 text-[11px] text-amber-400">先在「启动」页选一个本地版本。</p>}
-
-            {currentVersion && (
-              <p className="mt-2 text-[11px] text-slate-500">
-                {currentVersion.fileName} · {formatSize(currentVersion.fileSize)}
-                {currentVersion.dependencies.some((dep) => dep.kind === 'required') &&
-                  ` · 需要 ${currentVersion.dependencies.filter((dep) => dep.kind === 'required').length} 个前置（会自动装上）`}
-              </p>
-            )}
-
-            {result && (
-              <div className="mt-2 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[11px]">
-                <div className="text-accent">
-                  已安装 {result.installed.length} 个文件到 {result.target}/
-                </div>
-                {result.installed.length > 0 && (
-                  <div className="mt-1 text-slate-500">{result.installed.join('、')}</div>
-                )}
-                {result.failed.length > 0 && (
-                  <div className="mt-1 text-red-400">
-                    失败：{result.failed.map((item) => `${item.file}（${item.reason}）`).join('；')}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate text-sm font-medium text-slate-100">{hit.title}</span>
+                    <span className="shrink-0 truncate text-[11px] text-slate-500">| {hit.slug}</span>
                   </div>
-                )}
-              </div>
-            )}
+                  <div className="truncate text-[11px] text-slate-500">
+                    {hit.categories
+                      .filter((tag) => !LOADER_LABEL[tag])
+                      .slice(0, 5)
+                      .map(tagLabel)
+                      .join(' ')}
+                  </div>
+                  <p className="line-clamp-2 text-xs text-slate-400">{hit.description}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                    <span>◎ {loadersSummary(hit)}</span>
+                    <span>↓ {formatCount(hit.downloads)}</span>
+                    <span>↑ {formatRelative(hit.updated)}</span>
+                    <span>◎ Modrinth</span>
+                  </div>
+                </div>
+              </button>
 
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap rounded-lg border border-ink-800 bg-ink-950 p-3 text-[11px] leading-relaxed text-slate-400 [overflow-wrap:anywhere]">
-              {selected.body || '（这个项目没有提供说明）'}
-            </div>
-          </>
-        )}
+              {open && (
+                <div className="space-y-3 border-t border-ink-800 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      className="btn h-7 px-3 text-[11px]"
+                      href={`https://modrinth.com/${kind === 'mod' ? 'mod' : kind}/${hit.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      转到 Modrinth
+                    </a>
+                    <button
+                      className="btn h-7 px-3 text-[11px]"
+                      onClick={() => void navigator.clipboard.writeText(hit.title)}
+                    >
+                      复制名称
+                    </button>
+                    {installNote[hit.id] && (
+                      <span className="text-[11px] text-emerald-400">{installNote[hit.id]}</span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      className={`rounded px-2 py-0.5 text-[11px] ${
+                        versionChip === ''
+                          ? 'bg-accent-dim text-ink-950'
+                          : 'border border-ink-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                      onClick={() => setVersionChip('')}
+                    >
+                      全部
+                    </button>
+                    {chips.map((version) => (
+                      <button
+                        key={version}
+                        className={`rounded px-2 py-0.5 text-[11px] ${
+                          versionChip === version
+                            ? 'bg-accent-dim text-ink-950'
+                            : 'border border-ink-700 text-slate-400 hover:text-slate-200'
+                        }`}
+                        onClick={() => setVersionChip(version)}
+                      >
+                        {version}
+                      </button>
+                    ))}
+                  </div>
+
+                  {loadingVersions && <div className="text-[11px] text-slate-500">读取版本列表…</div>}
+
+                  {!loadingVersions &&
+                    groupKeys.map((group) => (
+                      <details key={group} open className="rounded border border-ink-800 bg-ink-950">
+                        <summary className="cursor-pointer px-3 py-2 text-xs text-slate-300">{group}</summary>
+                        <div className="space-y-1 px-2 pb-2">
+                          {(groups[group] ?? []).map((version) => {
+                            const badge = RELEASE_BADGE[version.releaseType] ?? RELEASE_BADGE.release
+                            return (
+                              <div
+                                key={version.id}
+                                className="flex items-center gap-2 rounded border border-ink-800 bg-ink-900 px-2 py-1.5"
+                              >
+                                <span
+                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-[11px] font-semibold text-white ${badge.className}`}
+                                >
+                                  {badge.label}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-xs text-slate-200">
+                                    {hit.title} {version.versionNumber} for {group}
+                                  </div>
+                                  <div className="truncate text-[11px] text-slate-500">
+                                    {(version.loaders[0] && (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0])) ||
+                                      '通用'}
+                                    ，{version.fileName}，下载 {formatCount(version.downloads)} 次，更新于{' '}
+                                    {formatRelative(version.datePublished)}
+                                    {version.releaseType !== 'release'
+                                      ? `，${RELEASE_TEXT[version.releaseType] ?? '测试版'}`
+                                      : ''}
+                                  </div>
+                                </div>
+                                <button
+                                  className="btn btn-primary h-7 shrink-0 px-3 text-[11px]"
+                                  disabled={installingId === version.id || !target}
+                                  onClick={() => void install(hit, version)}
+                                  title={target ? '' : '请先在启动页选择版本'}
+                                >
+                                  {installingId === version.id ? '安装中…' : '安装'}
+                                </button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </details>
+                    ))}
+
+                  {!loadingVersions && chipFiltered.length === 0 && (
+                    <div className="text-[11px] text-slate-500">这个筛选条件下没有版本。</div>
+                  )}
+                </div>
+              )}
+            </article>
+          )
+        })}
       </div>
     </div>
   )

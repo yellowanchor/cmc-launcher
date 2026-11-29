@@ -73,6 +73,8 @@ interface RawHit {
   follows: number
   categories: string[]
   project_type: string
+  versions?: string[]
+  date_modified?: string
   latest_version?: string
   author?: string
 }
@@ -117,10 +119,45 @@ interface RawProject {
   categories: string[]
   project_type: string
   source_url?: string | null
+  loaders?: string[]
+  game_versions?: string[]
+  updated?: string
+  published?: string
+}
+
+/** Loader tags live in the same `categories` list as content tags on Modrinth. */
+const LOADER_TAGS = new Set(['fabric', 'quilt', 'forge', 'neoforge', 'liteloader', 'rift', 'modloader'])
+
+/** `26.3` > `1.21.10` > `1.21.4`; pre-releases sort after the matching release. */
+export function compareMcVersions(a: string, b: string): number {
+  const numbers = (value: string): number[] =>
+    value
+      .split('-')[0]
+      .split('.')
+      .map((part) => Number.parseInt(part, 10))
+      .filter((part) => Number.isFinite(part))
+  const left = numbers(a)
+  const right = numbers(b)
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (right[i] ?? 0) - (left[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  // Same numeric version: a plain release (`26.3`) wins over `26.3-rc-1`.
+  const prerelease = (value: string): number => (value.includes('-') ? 1 : 0)
+  return prerelease(a) - prerelease(b)
 }
 
 function toHit(raw: RawHit | RawProject): ContentHit {
   const id = 'project_id' in raw ? raw.project_id : raw.id
+  const categories = raw.categories ?? []
+  const project = 'loaders' in raw ? raw : null
+  const loaders = project?.loaders?.length
+    ? project.loaders.filter((loader) => LOADER_TAGS.has(loader))
+    : categories.filter((tag) => LOADER_TAGS.has(tag))
+  const searchHit = 'versions' in raw ? raw : null
+  const mcVersions = [
+    ...new Set([...(searchHit?.versions ?? []), ...(project?.game_versions ?? [])])
+  ].sort(compareMcVersions)
   return {
     id,
     slug: raw.slug,
@@ -129,8 +166,12 @@ function toHit(raw: RawHit | RawProject): ContentHit {
     iconUrl: raw.icon_url ?? null,
     downloads: raw.downloads ?? 0,
     follows: raw.follows ?? 0,
-    categories: raw.categories ?? [],
-    kind: (raw.project_type as ContentKind) ?? 'mod'
+    categories,
+    loaders: [...new Set(loaders)],
+    mcVersions,
+    updated: ('date_modified' in raw ? raw.date_modified : project?.updated) ?? '',
+    kind: (raw.project_type as ContentKind) ?? 'mod',
+    source: 'modrinth'
   }
 }
 
@@ -177,6 +218,7 @@ export async function searchContent(input: {
   query?: string
   mcVersion?: string
   loader?: string
+  category?: string
   limit?: number
   offset?: number
   sortBy?: 'relevance' | 'downloads' | 'newest' | 'updated'
@@ -186,6 +228,7 @@ export async function searchContent(input: {
   const loader = input.loader ? modrinthLoader(input.loader) : null
   // Datapacks and resource packs are loader-agnostic on Modrinth.
   if (loader && (input.kind === 'mod' || input.kind === 'modpack')) facets.push(facet([`categories:${loader}`]))
+  if (input.category) facets.push(facet([`categories:${input.category}`]))
 
   const params = new URLSearchParams({
     query: input.query?.trim() ?? '',
@@ -206,7 +249,12 @@ export async function searchContent(input: {
 
 export async function fetchProject(idOrSlug: string): Promise<ContentProject> {
   const raw = await getJson<RawProject>(`/project/${encodeURIComponent(idOrSlug)}`)
-  return { ...toHit(raw), body: raw.body ?? '', sourceUrl: raw.source_url ?? null }
+  return {
+    ...toHit(raw),
+    body: raw.body ?? '',
+    sourceUrl: raw.source_url ?? null,
+    published: raw.published ?? ''
+  }
 }
 
 /** Versions of one project, newest first, filtered by MC version / loader. */

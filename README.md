@@ -180,13 +180,14 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 
 ## 资源中心（P3-1：Modrinth 浏览与一键安装）
 
-「下载 → 社区资源」里的 **Mod / 整合包 / 数据包 / 资源包 / 光影包** 现在都是真的浏览器（数据来自 Modrinth，无需 API Key）：
+「下载 → 社区资源」里的 **Mod / 整合包 / 数据包 / 资源包 / 光影包** 现在都是真的浏览器（数据来自 Modrinth，无需 API Key），布局对齐 PCL：
 
-- 左栏分类，右栏上方搜索框 + 排序（相关度 / 下载量 / 最新发布 / 最近更新）；搜索会自动带上**当前选中版本的 Minecraft 版本与加载器**作为 facets，也可以在最右侧输入框临时改 MC 版本（留空跟随启动页）。
-- 点条目看详情：图标、简介、**版本下拉**（已在主进程按 MC 版本 + 加载器过滤）、文件名与大小、`需要 N 个前置（会自动装上）`，右侧「安装到 <版本>」。
-- 安装会解析 `required` 依赖（`dependency_type: 'required'`，按 project 去重，能拿到 `version_id` 就用它，否则取该 MC 版本最新），一并下载到 `<gameDir>/<mods|resourcepacks|shaderpacks|datapacks>`；日志 `installed N/M file(s) into <dir>`，界面回显装好的文件名。
-- 实测例子：装 Iris Shaders（1.11.7+mc26.3）→ 自动带上 Sodium，`已安装 2 个文件到 mods/`。
-- 两个 Modrinth API 细节（踩过）：`/search` 的 `facets` 必须是**字符串数组的数组**（`[["project_type:mod"],["versions:1.21.4"]]`），多嵌套一层 JSON 会 `HTTP 400`；批量取版本要用 `GET /versions?ids=[...]`（不是 POST）。
+- **搜索卡**：`名称` 输入框、`来源`（当前只有 Modrinth）、`版本` 下拉（默认「全部（跟随选中版本：26.3）」，也可挑具体 MC 版本浏览）、`类型` 下拉（各分类对应的 Modrinth category），加 `搜索` / `重置条件` 两个按钮，右侧显示结果总数。
+- **结果行**：图标、`标题 | slug`、分类标签、两行简介，底部一行 `◎ 加载器 1.16+` / `↓ 2.58 亿` / `↑ 11 小时前` / `◎ Modrinth`。
+- **展开详情**：`转到 Modrinth` / `复制名称` 按钮；版本 chips（`全部` + 该项目的正式版，pre-release 过滤掉）；下面按「加载器 + MC 版本」分组折叠（如 `Fabric 26.3`），每行是一个具体文件：发布通道徽标（R/B/A）、`Sodium mc26.3-0.9.4-beta.2-fabric for Fabric 26.3`、`Fabric，sodium-…jar，下载 13.9 万次，更新于 4 天前，测试版`，右侧「安装」。
+- 安装会解析 `required` 依赖（按 project 去重，能拿到 `version_id` 就用它，否则取该 MC 版本最新），连同前置一起下载到 `<gameDir>/<mods|resourcepacks|shaderpacks|datapacks>`，界面回显 `已安装 N 个文件到 mods/：…`。
+- 实测例子：装 Iris Shaders（1.11.7+mc26.3）→ 自动带上 Sodium，`已安装 2 个文件到 mods/`；单装 Sodium 也能从分组列表的「安装」直接落到 `versions/测试/mods/`。
+- 三个 Modrinth API 细节（踩过）：`/search` 的 `facets` 必须是**字符串数组的数组**（`[["project_type:mod"],["versions:1.21.4"]]`），多嵌套一层 JSON 会 `HTTP 400`；批量取版本要用 `GET /versions?ids=[...]`（不是 POST）；搜索命中里的 `versions` 是 MC 版本、`categories` 混着加载器与分类（用 `LOADER_TAGS` 拆开）。
 - 图标来自 `cdn.modrinth.com`，因此 `index.html` 的 CSP 从 `img-src 'self' data:` 放宽到 `img-src 'self' data: https:`（`connect-src` 不变，所有网络请求仍在主进程）。
 
 ## 已知环境坑（都在代码里做了规避）

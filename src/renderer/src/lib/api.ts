@@ -197,6 +197,7 @@ export const searchContent = (input: {
   query?: string
   mcVersion?: string
   loader?: string
+  category?: string
   limit?: number
   offset?: number
   sortBy?: string
@@ -207,7 +208,7 @@ export const contentProject = (idOrSlug: string): Promise<ContentProject> =>
 
 export const contentVersions = (
   projectId: string,
-  filter: { mcVersion?: string; loader?: string }
+  filter: { mcVersion?: string; loader?: string } = {}
 ): Promise<ContentVersion[]> => unwrap<ContentVersion[]>(bridge.content.versions(projectId, filter))
 
 export const contentPlan = (input: {
