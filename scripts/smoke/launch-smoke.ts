@@ -25,6 +25,8 @@ const VERSION = process.env['CMC_SMOKE_VERSION'] ?? '1.21.4'
 const USERNAME = process.env['CMC_SMOKE_USER'] ?? 'SmokeBot'
 const RUN_MS = Number(process.env['CMC_SMOKE_RUN_MS'] ?? 150000)
 const REPORT = process.env['CMC_SMOKE_REPORT'] ?? join(process.cwd(), '.cache', 'smoke', 'report.json')
+/** Optional custom version name, the same one the download page asks for. */
+const NAME = process.env['CMC_SMOKE_NAME'] ?? ''
 
 interface Line {
   stream: string
@@ -110,6 +112,7 @@ async function main(): Promise<void> {
         mcVersion: VERSION,
         type: loaderType as 'fabric' | 'quilt',
         version: loaderVersion,
+        ...(NAME ? { name: NAME } : {}),
         onProgress: (p) => {
           if (p.done === p.total || p.done % 50 === 0) {
             console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)
@@ -119,7 +122,8 @@ async function main(): Promise<void> {
       targetVersion = (install as { versionId: string }).versionId
       console.log(`REPORT-INSTALL-LOADER ${loaderSpec} -> ${targetVersion}`)
     } else {
-      install = await installVanilla(VERSION, {
+      install = await installVanilla(NAME ? NAME : VERSION, {
+        ...(NAME ? { aliasOf: VERSION, mcVersion: VERSION, loader: null } : {}),
         onProgress: (p) => {
           if (p.done === p.total || p.done % 50 === 0) {
             console.log(`progress ${p.phase} ${p.done}/${p.total} ${p.current}`)

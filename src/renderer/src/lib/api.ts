@@ -63,7 +63,7 @@ interface Bridge {
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
   }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
-  installVanilla: (versionId: string) => Promise<unknown>
+  installVanilla: (input: unknown) => Promise<unknown>
   installLoader: (input: unknown) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
@@ -140,14 +140,15 @@ export const instances = {
   remove: (id: string): Promise<boolean> => unwrap<boolean>(bridge.instances.remove(id))
 }
 
-export const installVanilla = (versionId: string): Promise<InstallSummary> =>
-  unwrap<InstallSummary>(bridge.installVanilla(versionId))
+export const installVanilla = (input: { versionId: string; name?: string }): Promise<InstallSummary> =>
+  unwrap<InstallSummary>(bridge.installVanilla(input))
 
 /** One-click Fabric / Quilt install for mcVersion. */
 export const installLoader = (input: {
   mcVersion: string
   type: LoaderType
   version: string
+  name?: string
 }): Promise<InstallSummary> => unwrap<InstallSummary>(bridge.installLoader(input))
 
 export const launch = {

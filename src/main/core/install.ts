@@ -23,6 +23,12 @@ export interface InstallOptions {
   mcVersion?: string
   /** Loader recorded into the install marker so the UI can badge the version. */
   loader?: { type: string; version: string | null } | null
+  /**
+   * Remote version id to copy when the version folder uses a custom name.
+   * `installVanilla('落幕曲', { aliasOf: '1.20.1' })` installs 1.20.1 into the
+   * folder `versions/落幕曲/`, which is how PCL names packs.
+   */
+  aliasOf?: string
 }
 
 export interface InstallResult {
@@ -136,6 +142,31 @@ export function markerFile(id: string): string {
   return join(versionDir(id), 'install.json')
 }
 
+/**
+ * Turn whatever the user typed into a folder-safe version name.
+ *
+ * Windows forbids `<>:"/\|?*` and control characters in file names, and a name
+ * ending in a dot/space silently breaks `mkdir`. Empty results fall back to the
+ * caller's default id.
+ */
+export function sanitizeVersionName(raw: string): string {
+  return raw
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/, '')
+    .trim()
+    .slice(0, 64)
+}
+
+/** `名字` → `名字`, `名字 (2)`, `名字 (3)` … the first folder that does not exist yet. */
+export function uniqueVersionId(base: string): string {
+  if (!exists(versionDir(base))) return base
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${base} (${n})`
+    if (!exists(versionDir(candidate))) return candidate
+  }
+  return `${base} (${Date.now()})`
+}
+
 export async function isInstalled(id: string): Promise<boolean> {
   return exists(markerFile(id))
 }
@@ -176,9 +207,12 @@ export async function installVanilla(versionId: string, options: InstallOptions 
   const mode: SourceMode = options.mode ?? 'official-first'
   const onProgress = options.onProgress
   const ctx = currentContext()
+  // A custom version name means "this folder is a copy of another version".
+  const sourceId = options.aliasOf ?? versionId
 
-  emit(onProgress, 'version', 0, 1, versionId)
-  const json = await resolveVersion(versionId, mode)
+  emit(onProgress, 'version', 0, 1, sourceId)
+  const sourceJson = await resolveVersion(sourceId, mode)
+  const json: VersionJson = sourceJson.id === versionId ? sourceJson : { ...sourceJson, id: versionId }
   await saveVersionJson(json)
   await ensureDir(versionDir(versionId))
 
@@ -281,6 +315,8 @@ export interface LoaderInstallRequest {
   type: LoaderType
   /** Loader build, e.g. `0.19.3` for Fabric. */
   version: string
+  /** Optional player-facing version name, used as the folder name (`落幕曲`). */
+  name?: string
   mode?: SourceMode
   onProgress?: (p: Progress) => void
   signal?: AbortSignal
@@ -301,7 +337,8 @@ export async function installLoader(request: LoaderInstallRequest): Promise<Inst
     throw new Error(`${type} 需要运行官方 installer，P2-c 接入`)
   }
   const mode: SourceMode = request.mode ?? 'official-first'
-  const id = loaderVersionId(type, mcVersion, version)
+  const custom = request.name ? sanitizeVersionName(request.name) : ''
+  const id = custom ? uniqueVersionId(custom) : loaderVersionId(type, mcVersion, version)
 
   // The loader JSON inherits from vanilla: persist the parent so `inheritsFrom`
   // resolves locally instead of hitting the network on every launch.

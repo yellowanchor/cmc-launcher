@@ -31,7 +31,13 @@ import { fetchManifest } from './core/version'
 import { ensureJava, scanJava } from './core/java'
 import { buildLaunchPlan, spawnGame, type LaunchAccount, type RunningGame } from './core/launch'
 import { resolveVersion } from './core/version'
-import { ensureNativesExtracted, installLoader, installVanilla } from './core/install'
+import {
+  ensureNativesExtracted,
+  installLoader,
+  installVanilla,
+  sanitizeVersionName,
+  uniqueVersionId
+} from './core/install'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
@@ -359,14 +365,25 @@ export function registerIpc(): void {
     }
   })
 
-  ipcMain.handle(CH.installVanilla, async (_e, versionId: string) => {
+  ipcMain.handle(CH.installVanilla, async (_e, input: string | { versionId: string; name?: string }) => {
+    const versionId = typeof input === 'string' ? input : input.versionId
+    const name = typeof input === 'string' ? '' : (input.name ?? '')
+    const custom = name ? sanitizeVersionName(name) : ''
+    const targetId = custom ? uniqueVersionId(custom) : versionId
     try {
       launchController?.abort()
       launchController = new AbortController()
-      const result = await installVanilla(versionId, {
+      const result = await installVanilla(targetId, {
+        aliasOf: targetId === versionId ? undefined : versionId,
+        mcVersion: versionId,
+        loader: null,
         onProgress: emitProgress,
         signal: launchController.signal
       })
+      if (targetId !== versionId) {
+        // A custom name means the user wants this to look like a pack.
+        await ensureInstance({ versionId: targetId, name: targetId, mcVersion: versionId })
+      }
       return ok(result)
     } catch (error) {
       emitProgress({
@@ -375,14 +392,16 @@ export function registerIpc(): void {
         total: 0,
         bytesDone: 0,
         bytesTotal: 0,
-        current: versionId,
+        current: targetId,
         message: String(error)
       })
       return fail('INTERNAL', String(error))
     }
   })
 
-  ipcMain.handle(CH.installLoader, async (_e, input: { mcVersion: string; type: LoaderType; version: string }) => {
+  ipcMain.handle(
+    CH.installLoader,
+    async (_e, input: { mcVersion: string; type: LoaderType; version: string; name?: string }) => {
     try {
       launchController?.abort()
       launchController = new AbortController()
@@ -395,6 +414,7 @@ export function registerIpc(): void {
       // before the first launch creates the instance metadata.
       await ensureInstance({
         versionId: result.versionId,
+        ...(input.name ? { name: result.versionId } : {}),
         mcVersion: input.mcVersion,
         loader: { type: input.type, version: input.version }
       })

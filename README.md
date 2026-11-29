@@ -98,6 +98,24 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 
 验证（`CMC_SMOKE_LOADER=fabric:0.19.3`）：Fabric 1.21.4 全流程安装 → 启动 → 进主菜单，命中 `Setting user / Backend library / OpenAL initialized / Sound engine started / Created:`；同时原版 1.21.4 回归通过。
 
+## 自定义版本名（对齐 PCL）
+
+下载页的「版本名称（可选）」留空时用默认名（原版＝MC 版本号，加载器＝`fabric-loader-0.19.3-1.21.4` 这类）。填了就变成文件夹名与启动页显示名，例如填「落幕曲」→ `versions/落幕曲/`：
+
+- `install.ts` 的 `sanitizeVersionName()` 把 `<>:"/\|?*` 和控制字符换成 `_`，去掉尾部点与空格，再截到 64 字。
+- `uniqueVersionId()` 冲突时自动加后缀（`落幕曲 (2)`、`落幕曲 (3)`），不会覆盖已有整合包。
+- 原版别名安装走 `InstallOptions.aliasOf`：远程 JSON 仍按 `1.21.4` 解析，落盘时把 `id` 改成目标名，所以 `versions/落幕曲/落幕曲.json` + `落幕曲.jar` 都能自洽。
+
+### 为什么"选了 Fabric 启动却是原版"
+
+启动页的下拉默认取「最近安装的版本」，早期实现取的是 `list[0]`（MC 版本号最新），那常常是纯原版那一条 —— 于是点「启动游戏」跑的是原版，而不是刚装好的 `fabric-loader-...`。现在：
+
+- 选择会记进 `localStorage`（`cmc.versionId`），重开启动器仍指同一个版本；
+- 没有记录时取「`installed` 中 `installedAt` 最新」的那条；
+- 安装完成后自动选中并记住刚装的那条。
+
+验证：`game-stdout.log` 里若有 `Loading Minecraft 26.3 with Fabric Loader 0.20.1`，就说明确实加载了 Fabric（无 mod 时游戏画面与纯原版一致，只能靠这行日志区分）。
+
 ## 已知环境坑（都在代码里做了规避）
 
 1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。

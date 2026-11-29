@@ -24,6 +24,8 @@ import type {
 } from './lib/api'
 
 const LS_USER = 'cmc.username'
+/** Remembered version selection so 启动游戏 never silently falls back to vanilla. */
+const LS_VERSION = 'cmc.versionId'
 
 type Tab = 'play' | 'download' | 'settings' | 'more'
 
@@ -65,7 +67,7 @@ export default function App(): React.JSX.Element {
 
   // Home screen: only what is installed locally (PCL-style), no remote list.
   const [local, setLocal] = useState<LocalVersionInfo[]>([])
-  const [selectedLocal, setSelectedLocal] = useState('')
+  const [selectedLocal, setSelectedLocal] = useState(() => localStorage.getItem(LS_VERSION) ?? '')
 
   // Download page: remote vanilla versions + loader choice.
   const [remote, setRemote] = useState<VersionSummary[]>([])
@@ -74,12 +76,22 @@ export default function App(): React.JSX.Element {
   const [loaderType, setLoaderType] = useState('vanilla')
   const [loaderList, setLoaderList] = useState<LoaderVersionInfo[]>([])
   const [selectedLoader, setSelectedLoader] = useState('')
+  /** Optional player-facing name for the version being installed. */
+  const [versionName, setVersionName] = useState('')
 
   const refreshLocal = useCallback(async () => {
     try {
       const list = await cmc.localVersions()
       setLocal(list)
-      setSelectedLocal((prev) => (prev && list.some((v) => v.id === prev) ? prev : (list[0]?.id ?? '')))
+      // Prefer the remembered pick, then the most recently installed version —
+      // list[0] is simply the newest Minecraft version, often plain vanilla.
+      setSelectedLocal((prev) => {
+        if (prev && list.some((v) => v.id === prev)) return prev
+        const newest = [...list]
+          .filter((v) => v.installed)
+          .sort((a, b) => (b.installedAt ?? '').localeCompare(a.installedAt ?? ''))[0]
+        return newest?.id ?? list[0]?.id ?? ''
+      })
     } catch (e) {
       setError(errText(e))
     }
@@ -199,23 +211,29 @@ export default function App(): React.JSX.Element {
         setError(`${loaderType === 'forge' ? 'Forge' : 'NeoForge'} 安装器正在接入（P2-c），先用 Fabric / Quilt 或原版。`)
         return
       }
+      const name = versionName.trim()
       const summary =
         loaderType === 'vanilla'
-          ? await cmc.installVanilla(targetVersion)
+          ? await cmc.installVanilla({ versionId: targetVersion, name })
           : await cmc.installLoader({
               mcVersion: targetVersion,
               type: loaderType as LoaderType,
-              version: selectedLoader
+              version: selectedLoader,
+              name
             })
       await refreshLocal()
+      // Select what was just installed and remember it, otherwise the next
+      // launch silently falls back to the newest vanilla version.
       setSelectedLocal(summary.versionId)
+      localStorage.setItem(LS_VERSION, summary.versionId)
+      setVersionName('')
       setTab('play')
     } catch (e) {
       setError(errText(e))
     } finally {
       setBusy(null)
     }
-  }, [loaderType, refreshLocal, selectedLoader, targetVersion])
+  }, [loaderType, refreshLocal, selectedLoader, targetVersion, versionName])
 
   const onPlay = useCallback(async () => {
     if (!current) return
@@ -393,7 +411,10 @@ export default function App(): React.JSX.Element {
                   <>
                     <select
                       value={selectedLocal}
-                      onChange={(e) => setSelectedLocal(e.target.value)}
+                      onChange={(e) => {
+                  setSelectedLocal(e.target.value)
+                  localStorage.setItem(LS_VERSION, e.target.value)
+                }}
                       className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
                     >
                       {local.map((version) => (
@@ -626,6 +647,19 @@ export default function App(): React.JSX.Element {
                   </select>
                 </div>
 
+                {/* Optional pack name: PCL lets you name a version (e.g. 落幕曲)
+                    and uses it as the folder name, so keep that here. */}
+                <label className="mt-3 block text-[12px] text-slate-500">
+                  版本名称（可选）
+                  <input
+                    className="mt-1 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                    placeholder={versionNamePlaceholder(loaderType, targetVersion, selectedLoader)}
+                    value={versionName}
+                    maxLength={64}
+                    onChange={(e) => setVersionName(e.target.value)}
+                  />
+                </label>
+
                 {/* Full build label, so the target is never ambiguous:
                     `Forge 1.20.1 47.2.0` instead of just `47.2.0`. */}
                 <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[12px]">
@@ -637,6 +671,9 @@ export default function App(): React.JSX.Element {
                           selectedLoader || '…'
                         }`}
                   </span>
+                  {versionName.trim() && (
+                    <span className="ml-2 text-accent">→ 版本名「{versionName.trim()}」</span>
+                  )}
                 </div>
 
                 <div className="mt-4 flex items-center gap-3">
@@ -970,6 +1007,13 @@ function versionOptionLabel(version: LocalVersionInfo): string {
   if (version.requiredJavaMajor) parts.push(`Java ${version.requiredJavaMajor}`)
   if (!version.installed) parts.push('未完整')
   return parts.join(' · ')
+}
+
+/** Ghost text for the name input: what the launcher would name this version. */
+function versionNamePlaceholder(type: string, mc: string, loaderVersion: string): string {
+  if (type === 'vanilla') return `例如：原版 ${mc || '1.21.4'}`
+  const label = LOADER_LABEL[type] ?? type
+  return `例如：${label} ${loaderVersion || '…'} 整合包（留空则用 ${label} ${loaderVersion || '…'} ${mc || ''}）`.trim()
 }
 
 function ProgressCard({ progress, percent }: { progress: Progress | null; percent: number }): React.JSX.Element {  return (
