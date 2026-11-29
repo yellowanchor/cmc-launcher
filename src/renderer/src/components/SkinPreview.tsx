@@ -12,8 +12,8 @@ const PARTS: Array<[number, number, number, number, number, number]> = [
   [20, 20, 8, 12, 40, 52], // torso
   [44, 20, 4, 12, 16, 52], // right arm (classic)
   [36, 52, 4, 12, 88, 52], // left arm (classic)
-  [4, 20, 4, 12, 36, 124], // right leg
-  [20, 52, 4, 12, 68, 124] // left leg
+  [4, 20, 4, 12, 34, 124], // right leg (moved out so the gap is visible)
+  [20, 52, 4, 12, 70, 124] // left leg
 ]
 
 /** Slim arms are one pixel narrower and sit one pixel closer to the body. */
@@ -22,8 +22,8 @@ const SLIM_PARTS: Array<[number, number, number, number, number, number]> = [
   [20, 20, 8, 12, 40, 52],
   [44, 20, 3, 12, 22, 52],
   [36, 52, 3, 12, 88, 52],
-  [4, 20, 4, 12, 36, 124],
-  [20, 52, 4, 12, 68, 124]
+  [4, 20, 4, 12, 34, 124],
+  [20, 52, 4, 12, 70, 124]
 ]
 
 export default function SkinPreview({
