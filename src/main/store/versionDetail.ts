@@ -39,28 +39,49 @@ export function isModFile(file: string): boolean {
   return /\.jar(\.disabled)?$/i.test(file)
 }
 
-/** Read `<gameDir>/mods`; returns [] when the folder does not exist yet. */
-export async function listMods(gameDir: string): Promise<ModFileInfo[]> {
-  const dir = join(gameDir, 'mods')
+/** Folders under a version that the launcher can list and toggle. */
+export type ContentFolder = 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks'
+
+const FOLDER_PATTERN: Record<ContentFolder, RegExp> = {
+  mods: /\.jar(\.disabled)?$/i,
+  resourcepacks: /\.zip(\.disabled)?$/i,
+  shaderpacks: /\.zip(\.disabled)?$/i,
+  datapacks: /\.zip(\.disabled)?$/i
+}
+
+/** Display name for any toggleable file: strips `.disabled` and the extension. */
+export function fileDisplayName(file: string): string {
+  return file.replace(/\.(jar|zip)(\.disabled)?$/i, '')
+}
+
+/** Read `<gameDir>/<folder>`; returns [] when the folder does not exist yet. */
+export async function listFolderFiles(gameDir: string, folder: ContentFolder): Promise<ModFileInfo[]> {
+  const dir = join(gameDir, folder)
   let names: string[] = []
   try {
     names = await readdir(dir)
   } catch {
     return []
   }
-  const mods: ModFileInfo[] = []
+  const pattern = FOLDER_PATTERN[folder]
+  const files: ModFileInfo[] = []
   for (const file of names) {
-    if (!isModFile(file)) continue
+    if (!pattern.test(file)) continue
     let size = 0
     try {
       size = (await stat(join(dir, file))).size
     } catch {
       continue
     }
-    mods.push({ file, name: modDisplayName(file), size, enabled: !/\.disabled$/i.test(file) })
+    files.push({ file, name: fileDisplayName(file), size, enabled: !/\.disabled$/i.test(file) })
   }
   // Enabled first, then alphabetically: the list mirrors what the game loads.
-  return mods.sort((a, b) => (a.enabled === b.enabled ? a.name.localeCompare(b.name) : a.enabled ? -1 : 1))
+  return files.sort((a, b) => (a.enabled === b.enabled ? a.name.localeCompare(b.name) : a.enabled ? -1 : 1))
+}
+
+/** Read `<gameDir>/mods`; returns [] when the folder does not exist yet. */
+export async function listMods(gameDir: string): Promise<ModFileInfo[]> {
+  return listFolderFiles(gameDir, 'mods')
 }
 
 export function versionDirOf(id: string): string {
@@ -202,20 +223,32 @@ export async function updateVersionSettings(
 }
 
 /**
- * Enable / disable one mod by renaming it, which is what the game itself reads
- * (`.jar` loads, `.jar.disabled` does not). Returns the new file state or null
- * when the file is missing or the target name is already taken.
+ * Enable / disable one file inside a version by renaming it, which is what the
+ * game itself reads (`.jar` / `.zip` loads, `.disabled` does not). Returns the
+ * new file state or null when the file is missing or the target name is taken.
  */
-export async function toggleMod(id: string, file: string, enabled: boolean): Promise<ModFileInfo | null> {
+export async function toggleFolderFile(
+  id: string,
+  folder: ContentFolder,
+  file: string,
+  enabled: boolean
+): Promise<ModFileInfo | null> {
   const detail = await readVersionDetail(id)
   if (!detail) return null
-  const modsDir = join(detail.gameDir, 'mods')
-  const target = join(modsDir, basename(file))
+  const dir = join(detail.gameDir, folder)
+  const target = join(dir, basename(file))
   if (!exists(target)) return null
-  const nextName = enabled ? basename(file).replace(/\.disabled$/i, '') : `${basename(file).replace(/\.disabled$/i, '')}.disabled`
-  if (nextName === basename(file)) return (await listMods(detail.gameDir)).find((m) => m.file === file) ?? null
-  const nextPath = join(modsDir, nextName)
+  const base = basename(file).replace(/\.disabled$/i, '')
+  const nextName = enabled ? base : `${base}.disabled`
+  if (nextName === basename(file)) {
+    return (await listFolderFiles(detail.gameDir, folder)).find((m) => m.file === file) ?? null
+  }
+  const nextPath = join(dir, nextName)
   if (exists(nextPath)) return null
   await rename(target, nextPath)
-  return (await listMods(detail.gameDir)).find((m) => m.file === nextName) ?? null
+  return (await listFolderFiles(detail.gameDir, folder)).find((m) => m.file === nextName) ?? null
+}
+
+export async function toggleMod(id: string, file: string, enabled: boolean): Promise<ModFileInfo | null> {
+  return toggleFolderFile(id, 'mods', file, enabled)
 }

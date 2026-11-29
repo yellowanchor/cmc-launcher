@@ -56,9 +56,12 @@ import {
 } from './store/tasks'
 import {
   globalMemoryMBFor,
+  listFolderFiles,
   readVersionDetail,
+  toggleFolderFile,
   toggleMod,
-  updateVersionSettings
+  updateVersionSettings,
+  type ContentFolder
 } from './store/versionDetail'
 import { checkModUpdates } from './core/modUpdates'
 import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, searchContent } from './core/modrinth'
@@ -464,6 +467,24 @@ export function registerIpc(): void {
     return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
   })
 
+  // Mods / resource packs / shader packs / datapacks all live in their own folder
+  // and are toggled the same way (rename to `.disabled`).
+  ipcMain.handle(CH.versionFiles, async (_e, id: string, folder: ContentFolder) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    return ok(await listFolderFiles(detail.gameDir, folder))
+  })
+
+  ipcMain.handle(
+    CH.versionToggleFile,
+    async (_e, id: string, folder: ContentFolder, file: string, enabled: boolean) => {
+      const file2 = await toggleFolderFile(id, folder, file, enabled)
+      if (!file2) return fail('INVALID_ARG', `无法切换 ${file}（文件不存在或重名）`)
+      const detail = await readVersionDetail(id)
+      return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    }
+  )
+
   // Delete a whole version folder (saves / mods / config included). The renderer
   // asks for a red confirmation first; this handler only refuses unsafe ids and a
   // version that is currently running.
@@ -645,13 +666,16 @@ export function registerIpc(): void {
     return updated ? ok(updated) : fail('INTERNAL', `无法保存 ${id} 的图标`)
   })
 
-  // Per-version shortcuts (version folder / mods / saves / logs).
+  // Per-version shortcuts (version folder / mods / resourcepacks / … / logs).
   ipcMain.handle(CH.openInstanceFolder, async (_e, id: string, kind: string) => {
     const detail = await readVersionDetail(id)
     if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
     const named: Record<string, string> = {
       version: detail.versionDir,
       mods: join(detail.gameDir, 'mods'),
+      resourcepacks: join(detail.gameDir, 'resourcepacks'),
+      shaderpacks: join(detail.gameDir, 'shaderpacks'),
+      datapacks: join(detail.gameDir, 'datapacks'),
       saves: join(detail.gameDir, 'saves'),
       config: join(detail.gameDir, 'config'),
       logs: join(detail.gameDir, 'logs')
@@ -660,6 +684,21 @@ export function registerIpc(): void {
     await mkdir(dir, { recursive: true })
     await shell.openPath(dir)
     return ok(dir)
+  })
+
+  // Open a http(s) link in the user's default browser (MC wiki, Modrinth, …).
+  // Only http/https are forwarded so a renderer bug cannot launch local files.
+  ipcMain.handle(CH.openUrl, async (_e, url: string) => {
+    try {
+      const parsed = new URL(String(url))
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return fail('INVALID_ARG', '只允许打开 http/https 链接')
+      }
+      await shell.openExternal(parsed.toString())
+      return ok(true)
+    } catch (error) {
+      return fail('INVALID_ARG', `链接无效：${String(error)}`)
+    }
   })
 
   ipcMain.handle(CH.loaderList, async (_e, type: LoaderType, mcVersion: string) => {

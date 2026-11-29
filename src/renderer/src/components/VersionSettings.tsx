@@ -1,9 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ContentKind } from '@shared/types'
 import * as cmc from '../lib/api'
 import type { JavaCandidate, ModUpdateReport, PickerIcon, VersionDetailView } from '../lib/api'
 import { IconBack, IconCube } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
+import VersionFolderPanel from './VersionFolderPanel'
+import { cn } from '../lib/cn'
+
+/** Left-hand sections of this page; content shows on the right. */
+const SECTIONS = [
+  { id: 'overview', label: '概览' },
+  { id: 'settings', label: '设置' },
+  { id: 'mods', label: 'Mod 管理' },
+  { id: 'resourcepacks', label: '资源包' },
+  { id: 'shaderpacks', label: '光影' },
+  { id: 'datapacks', label: '投影 / 数据包' },
+  { id: 'shortcuts', label: '快捷方式' }
+] as const
+
+type SectionId = (typeof SECTIONS)[number]['id']
 
 const LOADER_LABEL: Record<string, string> = {
   vanilla: '原版',
@@ -28,6 +44,8 @@ export interface VersionSettingsProps {
   /** Refresh the home screen list after a name / folder relevant change. */
   onChanged: () => void
   onError: (message: string | null) => void
+  /** Jump to the resource center with this category preselected. */
+  onOpenResource: (kind: ContentKind) => void
 }
 
 /**
@@ -42,8 +60,10 @@ export default function VersionSettings({
   javaCandidates,
   onBack,
   onChanged,
-  onError
+  onError,
+  onOpenResource
 }: VersionSettingsProps): React.JSX.Element {
+  const [section, setSection] = useState<SectionId>('overview')
   const [detail, setDetail] = useState<VersionDetailView | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -275,7 +295,28 @@ export default function VersionSettings({
       {loading && <p className="text-xs text-slate-500">读取版本信息…</p>}
 
       {detail && (
-        <>
+        <div className="flex min-h-0 flex-1 gap-3">
+          {/* 左侧分区按钮，右侧只展示当前分区 */}
+          <nav className="flex w-32 shrink-0 flex-col gap-1">
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                className={cn(
+                  'rounded-lg border px-3 py-1.5 text-left text-xs transition',
+                  section === item.id
+                    ? 'border-accent-dim bg-ink-800 text-accent'
+                    : 'border-transparent text-slate-400 hover:border-ink-700 hover:text-slate-200'
+                )}
+                onClick={() => setSection(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {section === 'overview' && (
+          <>
           {/* 概览 */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <div className="flex items-start gap-3">
@@ -385,7 +426,11 @@ export default function VersionSettings({
               版本 ID：{detail.id} · 目录：{detail.versionDir}
             </p>
           </div>
+          </>
+          )}
 
+          {section === 'settings' && (
+          <>
           {/* 设置 */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-200">设置</h2>
@@ -515,26 +560,36 @@ export default function VersionSettings({
               </span>
             </label>
           </div>
+          </>
+          )}
 
+          {section === 'mods' && (
+          <>
           {/* Mod 管理 */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-200">
                 Mod 管理 <span className="text-[11px] text-slate-500">({detail.mods.length})</span>
               </h2>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  className="text-[11px] text-slate-500 hover:text-slate-300 disabled:opacity-50"
+                  className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-ink-950 transition hover:bg-accent/90"
+                  onClick={() => onOpenResource('mod')}
+                >
+                  下载 Mod
+                </button>
+                <button
+                  className="rounded-lg border border-ink-600 px-3 py-1 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent disabled:opacity-50"
                   disabled={checkingUpdates || detail.mods.length === 0}
                   onClick={() => void onCheckUpdates()}
                 >
                   {checkingUpdates ? '检查中…' : '检查更新'}
                 </button>
                 <button
-                  className="text-[11px] text-slate-500 hover:text-slate-300"
+                  className="rounded-lg border border-ink-600 px-3 py-1 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent"
                   onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}
                 >
-                  打开 mods 文件夹
+                  打开文件夹
                 </button>
               </div>
             </div>
@@ -612,7 +667,11 @@ export default function VersionSettings({
               </ul>
             )}
           </div>
+          </>
+          )}
 
+          {section === 'shortcuts' && (
+          <>
           {/* 快捷方式 */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-200">快捷方式</h2>
@@ -632,7 +691,46 @@ export default function VersionSettings({
             </div>
             <p className="mt-3 break-all text-[10px] text-slate-600">游戏目录：{detail.gameDir}</p>
           </div>
-        </>
+          </>
+          )}
+
+          {section === 'resourcepacks' && (
+            <VersionFolderPanel
+              versionId={versionId}
+              folder="resourcepacks"
+              title="资源包"
+              kind="resourcepack"
+              onOpenResource={onOpenResource}
+              onError={onError}
+              onChanged={onChanged}
+            />
+          )}
+
+          {section === 'shaderpacks' && (
+            <VersionFolderPanel
+              versionId={versionId}
+              folder="shaderpacks"
+              title="光影"
+              kind="shader"
+              onOpenResource={onOpenResource}
+              onError={onError}
+              onChanged={onChanged}
+            />
+          )}
+
+          {section === 'datapacks' && (
+            <VersionFolderPanel
+              versionId={versionId}
+              folder="datapacks"
+              title="投影 / 数据包"
+              kind="datapack"
+              onOpenResource={onOpenResource}
+              onError={onError}
+              onChanged={onChanged}
+            />
+          )}
+          </div>
+        </div>
       )}
     </div>
   )

@@ -81,6 +81,8 @@ interface Bridge {
     detail: (id: string) => Promise<unknown>
     update: (id: string, patch: VersionSettingPatch) => Promise<unknown>
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
+  files: (id: string, folder: string) => Promise<unknown>
+  toggleFile: (id: string, folder: string, file: string, enabled: boolean) => Promise<unknown>
     pickIcon: (id: string) => Promise<unknown>
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
@@ -129,6 +131,7 @@ interface Bridge {
   }
   openFolder: (target: string) => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
+  openUrl: (url: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
     log: (cb: (line: LogLine) => void) => () => void
@@ -175,6 +178,17 @@ export const updateVersion = (id: string, patch: VersionSettingPatch): Promise<V
 
 export const toggleMod = (id: string, file: string, enabled: boolean): Promise<VersionDetailView> =>
   unwrap<VersionDetailView>(bridge.versions.toggleMod(id, file, enabled))
+
+/** Files of one content folder of a version (mods / resourcepacks / shaderpacks / datapacks). */
+export const versionFiles = (id: string, folder: string): Promise<ModFileInfo[]> =>
+  unwrap<ModFileInfo[]>(bridge.versions.files(id, folder))
+
+export const toggleVersionFile = (
+  id: string,
+  folder: string,
+  file: string,
+  enabled: boolean
+): Promise<VersionDetailView> => unwrap<VersionDetailView>(bridge.versions.toggleFile(id, folder, file, enabled))
 
 /** Opens the file picker, copies the image into the version folder, returns the new detail. */
 export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
@@ -326,6 +340,9 @@ export const openFolder = (target: string): Promise<string> => unwrap<string>(br
 
 export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
   unwrap<string>(bridge.openInstanceFolder(id, kind))
+
+/** Open a link in the system browser (only http/https survive the IPC guard). */
+export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge.openUrl(url))
 
 export const on = bridge.on
 

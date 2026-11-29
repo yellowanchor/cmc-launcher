@@ -121,6 +121,25 @@ describe('version detail', () => {
   it('refuses to toggle a missing mod', async () => {
     expect(await detailStore.toggleMod(versionId, 'nope.jar', true)).toBeNull()
   })
+
+  it('lists and toggles resource pack zips the same way as mods', async () => {
+    await detailStore.updateVersionSettings(versionId, { isolation: false })
+    const packsDir = join(paths.getPaths().gameDir, 'resourcepacks')
+    mkdirSync(packsDir, { recursive: true })
+    writeFileSync(join(packsDir, 'VanillaTweaks.zip'), 'zip')
+
+    const listed = await detailStore.listFolderFiles(paths.getPaths().gameDir, 'resourcepacks')
+    expect(listed.map((file) => file.file)).toEqual(['VanillaTweaks.zip'])
+    expect(listed[0].name).toBe('VanillaTweaks')
+
+    const disabled = await detailStore.toggleFolderFile(versionId, 'resourcepacks', 'VanillaTweaks.zip', false)
+    expect(disabled?.file).toBe('VanillaTweaks.zip.disabled')
+
+    // A jar in the resourcepack folder is not a pack and must be ignored.
+    writeFileSync(join(packsDir, 'stray.jar'), 'jar')
+    const again = await detailStore.listFolderFiles(paths.getPaths().gameDir, 'resourcepacks')
+    expect(again.map((file) => file.file)).toEqual(['VanillaTweaks.zip.disabled'])
+  })
 })
 
 describe('window preference', () => {

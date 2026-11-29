@@ -314,6 +314,18 @@ export default function App(): React.JSX.Element {
   const running = launch.status === 'running'
   const percent = progress && progress.total > 0 ? Math.min(100, (progress.done / progress.total) * 100) : 0
 
+  /**
+   * Jump to the resource center with one category preselected. Used by the
+   * version settings pages (“下载 Mod / 资源包 / 光影 / 数据包” buttons).
+   */
+  const openResource = useCallback((kind: ContentKind) => {
+    setVersionView(null)
+    setTab('download')
+    setDownloadCategory(kind === 'shader' ? 'shaderpack' : kind)
+    setDownloadOpen(true)
+    setDownloadView('form')
+  }, [])
+
   const onInstall = useCallback(async () => {
     if (!targetVersion) return
     setError(null)
@@ -605,6 +617,7 @@ export default function App(): React.JSX.Element {
               onBack={() => setVersionView(null)}
               onChanged={() => void refreshLocal()}
               onError={setError}
+              onOpenResource={openResource}
             />
           )}
 

@@ -14,6 +14,7 @@ import {
   contentProject,
   contentVersions,
   localVersions,
+  openUrl,
   searchContent,
   versions as fetchVersions
 } from '../lib/api'
@@ -111,6 +112,9 @@ const SORTS = [
   { id: 'updated', label: '最近更新' }
 ]
 
+/** Results per page; Modrinth caps a single search at 100. */
+const PAGE_SIZE = 20
+
 const RELEASE_BADGE: Record<string, { label: string; className: string }> = {
   release: { label: 'R', className: 'bg-emerald-600' },
   beta: { label: 'B', className: 'bg-amber-600' },
@@ -175,6 +179,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
 
   const [hits, setHits] = useState<ContentHit[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [mcOptions, setMcOptions] = useState<string[]>([])
 
@@ -190,6 +195,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
   const [depNotes, setDepNotes] = useState<Record<string, string>>({})
 
   const activeMc = mcDraft.trim() || target?.mcVersion || ''
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const loader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
 
   // Fill the version dropdown from the game's own manifest (same list as the
@@ -215,7 +221,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
   }, [])
 
   const runSearch = useCallback(
-    async (nextQuery: string, nextCategory: string, nextSort: string, nextMc: string) => {
+    async (nextQuery: string, nextCategory: string, nextSort: string, nextMc: string, nextPage = 1) => {
       setLoading(true)
       setQuery(nextQuery)
       try {
@@ -225,11 +231,13 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
           mcVersion: nextMc.trim(),
           loader,
           category: nextCategory,
-          limit: 30,
+          limit: PAGE_SIZE,
+          offset: (nextPage - 1) * PAGE_SIZE,
           sortBy: nextSort
         })
         setHits(result.hits)
         setTotal(result.total)
+        setPage(nextPage)
         setExpanded(null)
       } catch (error) {
         onError(`搜索失败：${String(error)}`)
@@ -395,7 +403,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
                 void runSearch(nameDraft, category, sort, value)
               }}
             >
-              <option value="">全部（跟随选中版本{activeMc ? `：${activeMc}` : ''}）</option>
+              <option value="">全部</option>
               {mcOptions.slice(0, 80).map((version) => (
                 <option key={version} value={version}>
                   {version}
@@ -434,7 +442,30 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
           <button className="btn h-8 px-6" onClick={reset}>
             重置条件
           </button>
-          <span className="ml-auto text-[11px] text-slate-500">{total} 个结果</span>
+          {target && (
+            <span className="text-[11px] text-slate-500" title="安装目标版本与加载器会自动带上">
+              安装到 <span className="text-slate-300">{target.name || target.id}</span>
+              {target.mcVersion ? ` · Minecraft ${target.mcVersion}` : ''}
+              {loader ? ` · ${LOADER_LABEL[loader] ?? loader}` : ''}
+            </span>
+          )}
+          <span className="ml-auto text-[11px] text-slate-500">
+            共 {total} 个结果 · 第 {page} / {pageCount} 页
+          </span>
+          <button
+            className="btn h-8 px-3"
+            disabled={page <= 1 || loading}
+            onClick={() => void runSearch(query, category, sort, mcDraft, page - 1)}
+          >
+            上一页
+          </button>
+          <button
+            className="btn h-8 px-3"
+            disabled={page >= pageCount || loading}
+            onClick={() => void runSearch(query, category, sort, mcDraft, page + 1)}
+          >
+            下一页
+          </button>
         </div>
       </section>
 
@@ -507,14 +538,23 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
               {open && (
                 <div className="space-y-3 border-t border-ink-800 p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <a
+                    <button
                       className="btn h-7 px-3 text-[11px]"
-                      href={`https://modrinth.com/${kind === 'mod' ? 'mod' : kind}/${hit.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={() =>
+                        void openUrl(`https://modrinth.com/${kind === 'mod' ? 'mod' : kind}/${hit.slug}`)
+                      }
                     >
                       转到 Modrinth
-                    </a>
+                    </button>
+                    <button
+                      className="btn h-7 px-3 text-[11px]"
+                      title="在 MC 百科搜索这个模组的词条"
+                      onClick={() =>
+                        void openUrl(`https://www.mcmod.cn/s?key=${encodeURIComponent(hit.title)}&site=all&filter=0`)
+                      }
+                    >
+                      转到 MC 百科
+                    </button>
                     <button
                       className="btn h-7 px-3 text-[11px]"
                       onClick={() => void navigator.clipboard.writeText(hit.title)}

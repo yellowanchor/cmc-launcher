@@ -20,6 +20,9 @@ const api = {
     update: (id: string, patch: unknown) => ipcRenderer.invoke(CH.versionUpdate, id, patch),
     toggleMod: (id: string, file: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled),
+    files: (id: string, folder: string) => ipcRenderer.invoke(CH.versionFiles, id, folder),
+    toggleFile: (id: string, folder: string, file: string, enabled: boolean) =>
+      ipcRenderer.invoke(CH.versionToggleFile, id, folder, file, enabled),
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
     delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),
@@ -81,6 +84,7 @@ const api = {
   },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
+  openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),
