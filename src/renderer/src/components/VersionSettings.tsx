@@ -100,6 +100,10 @@ export default function VersionSettings({
   const [modQuery, setModQuery] = useState('')
   const [modBusy, setModBusy] = useState(false)
   const [modNotice, setModNotice] = useState<string | null>(null)
+  const [modIcons, setModIcons] = useState<Record<string, string | null>>({})
+  const [openMod, setOpenMod] = useState<string | null>(null)
+  const [modInfo, setModInfo] = useState<cmc.ModLookup | null>(null)
+  const [modInfoLoading, setModInfoLoading] = useState(false)
 
   // Silent by design: the result stays inside this card, nothing pops up.
   const onCheckUpdates = useCallback(async () => {
@@ -284,6 +288,42 @@ export default function VersionSettings({
       await save({ window: { ...detail.window, mode } })
     },
     [detail, save]
+  )
+
+  const modCount = detail?.mods.length ?? 0
+  useEffect(() => {
+    if (!versionId) return
+    void cmc
+      .versionFileIcons(versionId, 'mods')
+      .then(setModIcons)
+      .catch(() => undefined)
+  }, [versionId, modCount])
+
+  /** Click a row → resolve the jar against Modrinth (cached in the main process). */
+  const openModDetail = useCallback(
+    async (file: string) => {
+      if (openMod === file) {
+        setOpenMod(null)
+        setModInfo(null)
+        return
+      }
+      setOpenMod(file)
+      setModInfo(null)
+      setModInfoLoading(true)
+      try {
+        const info = await cmc.lookupMod(versionId, file)
+        setModInfo(info)
+        // Keep the Modrinth icon on the row after the panel is collapsed.
+        if (info.found && info.iconUrl) {
+          setModIcons((current) => ({ ...current, [file]: info.iconUrl }))
+        }
+      } catch {
+        setModInfo(null)
+      } finally {
+        setModInfoLoading(false)
+      }
+    },
+    [openMod, versionId]
   )
 
   /** Mod 搜索框过滤：名称或文件名包含关键字（不分大小写）。 */
@@ -805,40 +845,109 @@ export default function VersionSettings({
               <p className="text-[11px] text-slate-500">没有匹配「{modQuery}」的 Mod。</p>
             ) : (
               <ul className="max-h-[26rem] space-y-1 overflow-y-auto pr-2">
-                {visibleMods.map((mod) => (
-                  <li
-                    key={mod.file}
-                    className="flex items-start gap-3 rounded-lg px-2 py-2 transition hover:bg-ink-850"
-                    title={mod.file}
-                  >
-                    <IconCube className="mt-0.5 h-8 w-8 shrink-0 rounded-md border border-ink-700 bg-ink-850 p-1.5 text-slate-500" />
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`truncate text-[12.5px] ${mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'}`}
+                {visibleMods.map((mod) => {
+                  const expanded = openMod === mod.file
+                  const icon = modIcons[mod.file] ?? (expanded ? modInfo?.iconUrl : null)
+                  return (
+                  <li key={mod.file} className="rounded-lg transition hover:bg-ink-850">
+                    <div
+                      className="flex cursor-pointer items-start gap-3 px-2 py-2"
+                      onClick={() => void openModDetail(mod.file)}
+                      title={expanded ? '收起详情' : '点开查看详情'}
+                    >
+                      {icon ? (
+                        <img
+                          src={icon}
+                          alt=""
+                          className="mt-0.5 h-8 w-8 shrink-0 rounded-md border border-ink-700 bg-ink-850 object-cover"
+                        />
+                      ) : (
+                        <IconCube className="mt-0.5 h-8 w-8 shrink-0 rounded-md border border-ink-700 bg-ink-850 p-1.5 text-slate-500" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`truncate text-[12.5px] ${mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'}`}
+                          title={modStyle === 'file-first' ? mod.file : mod.name}
+                        >
+                          {modStyle === 'file-first' ? mod.file : mod.name}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-500">{mod.file}</div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-slate-600">
+                          <span>{formatSize(mod.size)}</span>
+                          <span>·</span>
+                          <span className={mod.enabled ? 'text-emerald-400/80' : 'text-slate-500'}>
+                            {mod.enabled ? '已启用' : '已禁用'}
+                          </span>
+                        </div>
+                      </div>
+                      <label
+                        className="relative mt-1 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center"
+                        onClick={(event) => event.stopPropagation()}
                       >
-                        {modStyle === 'file-first' ? mod.file : mod.name}
-                      </div>
-                      <div className="truncate text-[11px] text-slate-500">{mod.file}</div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-slate-600">
-                        <span>{formatSize(mod.size)}</span>
-                        <span>·</span>
-                        <span className={mod.enabled ? 'text-emerald-400/80' : 'text-slate-500'}>
-                          {mod.enabled ? '已启用' : '已禁用'}
-                        </span>
-                      </div>
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={mod.enabled}
+                          onChange={(event) => void toggleMod(mod.file, event.target.checked)}
+                        />
+                        <span className="h-5 w-9 rounded-full bg-ink-700 transition peer-checked:bg-accent" />
+                        <span className="absolute left-0.5 h-4 w-4 rounded-full bg-slate-100 shadow-sm transition peer-checked:translate-x-4" />
+                      </label>
                     </div>
-                    <label className="relative mt-1 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center">
-                      <input
-                        type="checkbox"
-                        className="peer sr-only"
-                        checked={mod.enabled}
-                        onChange={(event) => void toggleMod(mod.file, event.target.checked)}
-                      />
-                      <span className="h-5 w-9 rounded-full bg-ink-700 transition peer-checked:bg-accent" />
-                      <span className="absolute left-0.5 h-4 w-4 rounded-full bg-slate-100 shadow-sm transition peer-checked:translate-x-4" />
-                    </label>
+                    {expanded && (
+                      <div className="mx-2 mb-2 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                        {modInfoLoading ? (
+                          <span className="text-slate-500">正在从 Modrinth 读取详情…</span>
+                        ) : modInfo?.found ? (
+                          <>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[12px] text-slate-200">{modInfo.title}</span>
+                              <span className="text-slate-600">{modInfo.versionNumber}</span>
+                            </div>
+                            {modInfo.description && (
+                              <p className="mt-1 text-slate-400">{modInfo.description}</p>
+                            )}
+                            {modInfo.categories.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {modInfo.categories.map((category) => (
+                                  <span
+                                    key={category}
+                                    className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] text-slate-400"
+                                  >
+                                    {category}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <div className="mt-1 text-slate-500">
+                              文件：{mod.file} · {formatSize(mod.size)}
+                              {modInfo.loaders.length > 0 && ` · ${modInfo.loaders.join(' / ')}`}
+                            </div>
+                            {modInfo.pageUrl && (
+                              <a
+                                className="mt-1 inline-block text-accent hover:underline"
+                                href={modInfo.pageUrl}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                在 Modrinth 查看
+                              </a>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <div>文件：{mod.file}</div>
+                            <div className="mt-0.5">大小：{formatSize(mod.size)}</div>
+                            <div className="mt-0.5">
+                              Modrinth 上没有这个 jar 的记录（可能是私改包或 CurseForge 独占）。
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
           </div>

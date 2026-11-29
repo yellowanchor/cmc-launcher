@@ -120,11 +120,13 @@ export async function applySkin(
     await mkdir(join(target, '..'), { recursive: true })
     await writeFile(target, bytes)
   }
+  // Pack thumbnail: PCL-style lists read `pack.png`, so ship the skin itself.
+  await writeFile(join(scratch, 'pack.png'), bytes)
   const packDir = join(gameDir, 'resourcepacks')
   await mkdir(packDir, { recursive: true })
   const packFile = join(packDir, `${packName}.zip`)
   await rm(packFile, { force: true })
-  await createArchive(packFile, { cwd: scratch, entries: ['pack.mcmeta', 'assets'] })
+  await createArchive(packFile, { cwd: scratch, entries: ['pack.mcmeta', 'pack.png', 'assets'] })
   result.pack = packFile
 
   // 2. Enable it in options.txt (the game only loads packs listed there).

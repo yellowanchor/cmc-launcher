@@ -33,6 +33,8 @@ const api = {
     toggleMod: (id: string, file: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled),
     files: (id: string, folder: string) => ipcRenderer.invoke(CH.versionFiles, id, folder),
+    importFiles: (id: string, folder: string) => ipcRenderer.invoke(CH.versionImportFiles, id, folder),
+    fileIcons: (id: string, folder: string) => ipcRenderer.invoke(CH.versionFileIcons, id, folder),
     toggleFile: (id: string, folder: string, file: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.versionToggleFile, id, folder, file, enabled),
     screenshots: (id: string) => ipcRenderer.invoke(CH.versionScreenshots, id),
@@ -51,6 +53,7 @@ const api = {
     skinApply: (id: string, accountId: string) => ipcRenderer.invoke(CH.versionSkinApply, id, accountId),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
     checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id),
+    lookupMod: (id: string, file: string) => ipcRenderer.invoke(CH.modsLookup, id, file),
     installModsFromFile: (id: string) => ipcRenderer.invoke(CH.modsInstallFromFile, id),
     setAllModsEnabled: (id: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.modsSetAllEnabled, id, enabled)

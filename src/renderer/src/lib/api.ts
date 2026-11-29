@@ -91,6 +91,8 @@ interface Bridge {
     update: (id: string, patch: VersionSettingPatch) => Promise<unknown>
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
   files: (id: string, folder: string) => Promise<unknown>
+  fileIcons: (id: string, folder: string) => Promise<unknown>
+  importFiles: (id: string, folder: string) => Promise<unknown>
   toggleFile: (id: string, folder: string, file: string, enabled: boolean) => Promise<unknown>
   screenshots: (id: string) => Promise<unknown>
     pickIcon: (id: string) => Promise<unknown>
@@ -109,6 +111,7 @@ interface Bridge {
     skinApply: (id: string, accountId: string) => Promise<unknown>
     checkModUpdates: (id: string) => Promise<unknown>
     installModsFromFile: (id: string) => Promise<unknown>
+    lookupMod: (id: string, file: string) => Promise<unknown>
     setAllModsEnabled: (id: string, enabled: boolean) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
@@ -224,6 +227,20 @@ export const toggleMod = (id: string, file: string, enabled: boolean): Promise<V
 export const versionFiles = (id: string, folder: string): Promise<ModFileInfo[]> =>
   unwrap<ModFileInfo[]>(bridge.versions.files(id, folder))
 
+/** Copy archives from disk into a version folder; returns the refreshed list. */
+export const importVersionFiles = (
+  id: string,
+  folder: 'resourcepacks' | 'shaderpacks' | 'datapacks'
+): Promise<{ copied: number; files: ModFileInfo[] }> =>
+  unwrap<{ copied: number; files: ModFileInfo[] }>(bridge.versions.importFiles(id, folder))
+
+/** `pack.png` / jar icons for a version folder, keyed by file name. */
+export const versionFileIcons = (
+  id: string,
+  folder: 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks'
+): Promise<Record<string, string | null>> =>
+  unwrap<Record<string, string | null>>(bridge.versions.fileIcons(id, folder))
+
 export const toggleVersionFile = (
   id: string,
   folder: string,
@@ -306,6 +323,21 @@ export const versionIcon = (id: string): Promise<string | null> =>
 /** Silent mod update check against Modrinth; nothing is downloaded or replaced. */
 export const checkModUpdates = (id: string): Promise<ModUpdateReport> =>
   unwrap<ModUpdateReport>(bridge.versions.checkModUpdates(id))
+
+/** What Modrinth knows about one local jar (title/description/icon). */
+export interface ModLookup {
+  found: boolean
+  title: string
+  description: string
+  categories: string[]
+  iconUrl: string | null
+  pageUrl: string | null
+  versionNumber: string
+  loaders: string[]
+}
+
+export const lookupMod = (id: string, file: string): Promise<ModLookup> =>
+  unwrap<ModLookup>(bridge.versions.lookupMod(id, file))
 
 /** Copy jars picked from disk into this version's `mods/` folder. */
 export const installModsFromFile = (id: string): Promise<{ copied: number; detail: VersionDetailView }> =>

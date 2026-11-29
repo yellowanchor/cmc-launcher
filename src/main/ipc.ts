@@ -24,6 +24,8 @@ import {
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
 import { exists } from './util/fsx'
+import { readFolderIcons, type IconFolder } from './core/fileIcons'
+import { lookupModInfo } from './core/modrinthLookup'
 import { loadSettings, saveSettings } from './store/settings'
 import {
   addOfflineAccount,
@@ -558,6 +560,45 @@ export function registerIpc(): void {
     return ok(await listFolderFiles(detail.gameDir, folder))
   })
 
+  // Thumbnails for `mods/`, `resourcepacks/` and `shaderpacks/` rows. Missing or
+  // non-PNG archives come back as `null` so the UI can draw its fallback cube.
+  ipcMain.handle(CH.versionFileIcons, async (_e, id: string, folder: IconFolder) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    return ok(await readFolderIcons(join(detail.gameDir, folder), folder))
+  })
+
+  // PCL's 「安装」 button on the resource-pack / shader / datapack pages: copy
+  // archives picked from disk into that folder (same-name files are skipped).
+  ipcMain.handle(CH.versionImportFiles, async (_e, id: string, folder: ContentFolder) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const filter =
+      folder === 'resourcepacks'
+        ? [{ name: '资源包', extensions: ['zip'] }]
+        : folder === 'shaderpacks'
+          ? [{ name: '光影包', extensions: ['zip'] }]
+          : [{ name: '数据包', extensions: ['zip', 'jar'] }]
+    const picked = await dialog.showOpenDialog({
+      title: '选择文件',
+      properties: ['openFile', 'multiSelections'],
+      filters: filter
+    })
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return ok({ copied: 0, files: await listFolderFiles(detail.gameDir, folder) })
+    }
+    const targetDir = join(detail.gameDir, folder)
+    await mkdir(targetDir, { recursive: true })
+    let copied = 0
+    for (const source of picked.filePaths) {
+      const target = join(targetDir, basename(source))
+      if (await exists(target)) continue
+      await copyFile(source, target)
+      copied += 1
+    }
+    return ok({ copied, files: await listFolderFiles(detail.gameDir, folder) })
+  })
+
   ipcMain.handle(
     CH.versionToggleFile,
     async (_e, id: string, folder: ContentFolder, file: string, enabled: boolean) => {
@@ -592,6 +633,16 @@ export function registerIpc(): void {
     }
     const next = await readVersionDetail(id)
     return ok({ copied, detail: next })
+  })
+
+  // PCL-style "click a row to see details": resolve one jar against Modrinth.
+  ipcMain.handle(CH.modsLookup, async (_e, id: string, file: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    if (!detail.mods.some((mod) => mod.file === file)) {
+      return fail('INVALID_ARG', `${file} 不在 mods 文件夹里`)
+    }
+    return ok(await lookupModInfo(join(detail.gameDir, 'mods', file)))
   })
 
   ipcMain.handle(CH.modsSetAllEnabled, async (_e, id: string, enabled: boolean) => {
