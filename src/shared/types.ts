@@ -626,6 +626,8 @@ export const CH = {
   versionSkinApply: 'version:skin:apply',
   versionPickIcon: 'version:pickIcon',
   modsCheckUpdates: 'mods:checkUpdates',
+  modsInstallFromFile: 'mods:installFromFile',
+  modsSetAllEnabled: 'mods:setAllEnabled',
   contentSearch: 'content:search',
   contentProject: 'content:project',
   contentVersions: 'content:versions',

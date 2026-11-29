@@ -50,7 +50,10 @@ const api = {
     skinClear: (accountId: string) => ipcRenderer.invoke(CH.versionSkinClear, accountId),
     skinApply: (id: string, accountId: string) => ipcRenderer.invoke(CH.versionSkinApply, id, accountId),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
-    checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id)
+    checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id),
+    installModsFromFile: (id: string) => ipcRenderer.invoke(CH.modsInstallFromFile, id),
+    setAllModsEnabled: (id: string, enabled: boolean) =>
+      ipcRenderer.invoke(CH.modsSetAllEnabled, id, enabled)
   },
   icons: {
     list: () => ipcRenderer.invoke(CH.iconList)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ContentKind } from '@shared/types'
 import * as cmc from '../lib/api'
 import type { JavaCandidate, ModUpdateReport, PickerIcon, VersionDetailView } from '../lib/api'
-import { IconBack, IconCube } from './Icons'
+import { IconBack, IconCube, IconMore } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 import VersionFolderPanel from './VersionFolderPanel'
@@ -97,6 +97,9 @@ export default function VersionSettings({
   const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
   const [updateReport, setUpdateReport] = useState<ModUpdateReport | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
+  const [modQuery, setModQuery] = useState('')
+  const [modBusy, setModBusy] = useState(false)
+  const [modNotice, setModNotice] = useState<string | null>(null)
 
   // Silent by design: the result stays inside this card, nothing pops up.
   const onCheckUpdates = useCallback(async () => {
@@ -282,6 +285,16 @@ export default function VersionSettings({
     },
     [detail, save]
   )
+
+  /** Mod 搜索框过滤：名称或文件名包含关键字（不分大小写）。 */
+  const visibleMods = useMemo(() => {
+    const list = detail?.mods ?? []
+    const q = modQuery.trim().toLowerCase()
+    if (!q) return list
+    return list.filter(
+      (mod) => mod.name.toLowerCase().includes(q) || mod.file.toLowerCase().includes(q)
+    )
+  }, [detail, modQuery])
 
   const toggleMod = useCallback(
     async (file: string, enabled: boolean) => {
@@ -643,34 +656,104 @@ export default function VersionSettings({
 
           {section === 'mods' && (
           <>
-          {/* Mod 管理 */}
+          {/* PCL2-style Mod 管理: search, action row, count pill, rich rows. */}
           <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-200">
-                Mod 管理 <span className="text-[11px] text-slate-500">({detail.mods.length})</span>
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h2 className="shrink-0 text-sm font-semibold text-slate-200">Mod 管理</h2>
+              <span className="min-w-0 truncate text-right text-[11px] text-slate-500" title={`${detail.gameDir}\mods`}>
+                {detail.gameDir}\mods
+              </span>
+            </div>
+
+            <label className="mb-3 flex items-center gap-2 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 focus-within:border-accent-dim">
+              <IconMore className="h-4 w-4 shrink-0 text-slate-500" />
+              <input
+                value={modQuery}
+                onChange={(event) => setModQuery(event.target.value)}
+                placeholder="搜索 Mod 名称 / 文件名"
+                className="w-full bg-transparent text-[12.5px] text-slate-100 placeholder:text-slate-500 outline-none"
+              />
+              {modQuery && (
                 <button
-                  className="rounded-lg bg-accent px-3 py-1 text-[11px] font-medium text-ink-950 transition hover:bg-accent/90"
-                  onClick={() => onOpenResource('mod')}
+                  onClick={() => setModQuery('')}
+                  className="shrink-0 text-[11px] text-slate-500 hover:text-slate-300"
                 >
-                  下载 Mod
+                  清除
                 </button>
+              )}
+            </label>
+
+            <div className="mb-3 flex flex-wrap gap-2">
+              <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}>
+                打开文件夹
+              </GhostButton>
+              <GhostButton
+                disabled={modBusy}
+                onClick={() => {
+                  void (async () => {
+                    setModBusy(true)
+                    try {
+                      const result = await cmc.installModsFromFile(versionId)
+                      apply(result.detail)
+                      setModNotice(result.copied > 0 ? `已导入 ${result.copied} 个 Mod` : '没有新增文件（同名 jar 已跳过）')
+                      onChanged()
+                    } catch (error) {
+                      onError(error instanceof Error ? error.message : String(error))
+                    } finally {
+                      setModBusy(false)
+                    }
+                  })()
+                }}
+              >
+                从文件安装
+              </GhostButton>
+              <GhostButton onClick={() => onOpenResource('mod')}>下载新 Mod</GhostButton>
+              <GhostButton
+                disabled={modBusy || detail.mods.length === 0}
+                onClick={() => {
+                  void (async () => {
+                    setModBusy(true)
+                    try {
+                      const allEnabled = detail.mods.every((mod) => mod.enabled)
+                      apply(await cmc.setAllModsEnabled(versionId, !allEnabled))
+                      onError(null)
+                    } catch (error) {
+                      onError(error instanceof Error ? error.message : String(error))
+                    } finally {
+                      setModBusy(false)
+                    }
+                  })()
+                }}
+              >
+                {detail.mods.length > 0 && detail.mods.every((mod) => mod.enabled) ? '全选（禁用）' : '全选（启用）'}
+              </GhostButton>
+            </div>
+
+            {modNotice && (
+              <p className="mb-2 text-[11px] text-emerald-400/90">{modNotice}</p>
+            )}
+
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-medium text-accent">
+                  全部 ({detail.mods.length})
+                </span>
+                {modQuery.trim() && (
+                  <span className="text-[11px] text-slate-500">筛选 {visibleMods.length}</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                {checkingUpdates && <span>检查更新中…</span>}
                 <button
-                  className="rounded-lg border border-ink-600 px-3 py-1 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent disabled:opacity-50"
+                  className="text-slate-400 transition hover:text-accent disabled:opacity-50"
                   disabled={checkingUpdates || detail.mods.length === 0}
                   onClick={() => void onCheckUpdates()}
                 >
-                  {checkingUpdates ? '检查中…' : '检查更新'}
-                </button>
-                <button
-                  className="rounded-lg border border-ink-600 px-3 py-1 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent"
-                  onClick={() => void cmc.openInstanceFolder(versionId, 'mods')}
-                >
-                  打开文件夹
+                  检查更新
                 </button>
               </div>
             </div>
+
             {updateReport && (
               <div className="mb-2 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2 text-[11px]">
                 {updateReport.error ? (
@@ -713,33 +796,47 @@ export default function VersionSettings({
                 )}
               </div>
             )}
+
             {detail.mods.length === 0 ? (
               <p className="text-[11px] text-slate-500">
-                这个版本还没有模组。把 .jar 拖进 mods 文件夹，或等资源中心（P3）接入后一键安装。
+                这个版本还没有模组。点「从文件安装」选一个 .jar，或去资源中心一键下载。
               </p>
+            ) : visibleMods.length === 0 ? (
+              <p className="text-[11px] text-slate-500">没有匹配「{modQuery}」的 Mod。</p>
             ) : (
-              <ul className="max-h-64 overflow-y-auto pr-1">
-                {detail.mods.map((mod) => (
+              <ul className="max-h-[26rem] space-y-1 overflow-y-auto pr-2">
+                {visibleMods.map((mod) => (
                   <li
                     key={mod.file}
-                    className="flex items-center gap-2 border-b border-ink-800 py-1.5 last:border-b-0"
+                    className="flex items-start gap-3 rounded-lg px-2 py-2 transition hover:bg-ink-850"
                     title={mod.file}
                   >
-                    <input
-                      type="checkbox"
-                      checked={mod.enabled}
-                      onChange={(e) => void toggleMod(mod.file, e.target.checked)}
-                    />
-                    <span
-                      className={`min-w-0 flex-1 truncate text-[12px] ${
-                        mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'
-                      }`}
-                    >
-                      {modStyle === 'file-first' ? mod.file : mod.name}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-slate-600">
-                      {formatSize(mod.size)}
-                    </span>
+                    <IconCube className="mt-0.5 h-8 w-8 shrink-0 rounded-md border border-ink-700 bg-ink-850 p-1.5 text-slate-500" />
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`truncate text-[12.5px] ${mod.enabled ? 'text-slate-200' : 'text-slate-500 line-through'}`}
+                      >
+                        {modStyle === 'file-first' ? mod.file : mod.name}
+                      </div>
+                      <div className="truncate text-[11px] text-slate-500">{mod.file}</div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-slate-600">
+                        <span>{formatSize(mod.size)}</span>
+                        <span>·</span>
+                        <span className={mod.enabled ? 'text-emerald-400/80' : 'text-slate-500'}>
+                          {mod.enabled ? '已启用' : '已禁用'}
+                        </span>
+                      </div>
+                    </div>
+                    <label className="relative mt-1 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center">
+                      <input
+                        type="checkbox"
+                        className="peer sr-only"
+                        checked={mod.enabled}
+                        onChange={(event) => void toggleMod(mod.file, event.target.checked)}
+                      />
+                      <span className="h-5 w-9 rounded-full bg-ink-700 transition peer-checked:bg-accent" />
+                      <span className="absolute left-0.5 h-4 w-4 rounded-full bg-slate-100 shadow-sm transition peer-checked:translate-x-4" />
+                    </label>
                   </li>
                 ))}
               </ul>
@@ -839,15 +936,18 @@ export default function VersionSettings({
 
 function GhostButton({
   children,
-  onClick
+  onClick,
+  disabled
 }: {
   children: React.ReactNode
   onClick: () => void
+  disabled?: boolean
 }): React.JSX.Element {
   return (
     <button
+      disabled={disabled}
       onClick={onClick}
-      className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 transition hover:border-accent-dim hover:text-accent"
+      className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 transition hover:border-accent-dim hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>

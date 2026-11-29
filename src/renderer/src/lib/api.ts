@@ -108,6 +108,8 @@ interface Bridge {
     skinClear: (accountId: string) => Promise<unknown>
     skinApply: (id: string, accountId: string) => Promise<unknown>
     checkModUpdates: (id: string) => Promise<unknown>
+    installModsFromFile: (id: string) => Promise<unknown>
+    setAllModsEnabled: (id: string, enabled: boolean) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
@@ -304,6 +306,14 @@ export const versionIcon = (id: string): Promise<string | null> =>
 /** Silent mod update check against Modrinth; nothing is downloaded or replaced. */
 export const checkModUpdates = (id: string): Promise<ModUpdateReport> =>
   unwrap<ModUpdateReport>(bridge.versions.checkModUpdates(id))
+
+/** Copy jars picked from disk into this version's `mods/` folder. */
+export const installModsFromFile = (id: string): Promise<{ copied: number; detail: VersionDetailView }> =>
+  unwrap<{ copied: number; detail: VersionDetailView }>(bridge.versions.installModsFromFile(id))
+
+/** Enable or disable every mod in one go (PCL2's 全选 button). */
+export const setAllModsEnabled = (id: string, enabled: boolean): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.setAllModsEnabled(id, enabled))
 
 /** Resource centre (Modrinth). */
 export const searchContent = (input: {

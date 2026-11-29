@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import {
   CH,
   fail,
@@ -564,6 +564,43 @@ export function registerIpc(): void {
       return detail ? ok(detail) : fail('NOT_FOUND', `版本 ${id} 不在本地`)
     }
   )
+
+  // PCL2-style Mod 管理: import jars picked from disk and bulk-toggle the whole
+  // mods folder. Both return the refreshed detail so the renderer stays in sync.
+  ipcMain.handle(CH.modsInstallFromFile, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const picked = await dialog.showOpenDialog({
+      title: '选择要安装的 Mod',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Mod', extensions: ['jar'] }]
+    })
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return ok({ copied: 0, detail })
+    }
+    const modsDir = join(detail.gameDir, 'mods')
+    await mkdir(modsDir, { recursive: true })
+    let copied = 0
+    for (const source of picked.filePaths) {
+      const target = join(modsDir, basename(source))
+      if (await exists(target)) continue
+      await copyFile(source, target)
+      copied += 1
+    }
+    const next = await readVersionDetail(id)
+    return ok({ copied, detail: next })
+  })
+
+  ipcMain.handle(CH.modsSetAllEnabled, async (_e, id: string, enabled: boolean) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    for (const mod of detail.mods) {
+      if (mod.enabled === enabled) continue
+      await toggleMod(id, mod.file, enabled)
+    }
+    const next = await readVersionDetail(id)
+    return ok(next)
+  })
 
   // Screenshots live in `<gameDir>/screenshots`; the main process sends 360px
   // JPEG thumbnails so the renderer never has to load multi-MB originals.

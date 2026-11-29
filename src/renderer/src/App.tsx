@@ -781,7 +781,7 @@ export default function App(): React.JSX.Element {
 
       <main
         className={`grid flex-1 gap-4 overflow-hidden p-4 ${
-          tab === 'settings'
+          tab === 'settings' || versionView
             ? 'grid-cols-[minmax(0,1fr)]'
             : tab === 'download'
               ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
@@ -1777,7 +1777,7 @@ export default function App(): React.JSX.Element {
 
         </section>
 
-        {tab !== 'settings' && (
+        {tab !== 'settings' && !versionView && (
         <section className="flex min-h-0 flex-col rounded-xl border border-ink-700 bg-ink-900">
           {tab === 'download' && downloadOpen ? (
             downloadView === 'tasks' ? (
