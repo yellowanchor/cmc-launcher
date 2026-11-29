@@ -23,6 +23,8 @@ export interface Paths {
   versionsDir: string
   jdkDir: string
   logsDir: string
+  /** Cache for catalogue JSON (CurseForge responses etc.). */
+  cacheDir: string
 }
 
 interface ElectronAppLike {
@@ -82,7 +84,8 @@ function buildPaths(root: string): Paths {
     librariesDir: join(gameDir, 'libraries'),
     versionsDir: join(gameDir, 'versions'),
     jdkDir: join(gameDir, 'jdk'),
-    logsDir: join(dataDir, 'logs')
+    logsDir: join(dataDir, 'logs'),
+    cacheDir: join(dataDir, 'cache')
   }
 }
 
@@ -114,6 +117,7 @@ export function getPaths(): Paths {
     p.versionsDir,
     p.jdkDir,
     p.logsDir,
+    p.cacheDir,
     join(p.dataDir, 'tmp', 'proc')
   ]) {
     mkdirSync(dir, { recursive: true })

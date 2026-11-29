@@ -22,6 +22,10 @@ import type {
   ContentSearchResult,
   ContentVersion
 } from '@shared/types'
+import { createHash } from 'node:crypto'
+import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getPaths } from '../paths'
 import { loadSettings } from '../store/settings'
 import { log } from '../util/log'
 
@@ -77,24 +81,130 @@ async function apiKey(): Promise<string> {
   return key
 }
 
-async function getJson<T>(path: string, timeoutMs = 20000): Promise<T> {
-  const key = await apiKey()
-  const res = await fetch(`${API}${path}`, {
-    headers: {
-      'x-api-key': key,
-      accept: 'application/json',
-      'user-agent': USER_AGENT
-    },
-    signal: AbortSignal.timeout(timeoutMs)
-  })
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    if (res.status === 403) {
-      throw new Error('CurseForge 拒绝了这个 API Key（403），请到设置里检查是否填写正确')
-    }
-    throw new Error(`HTTP ${res.status}${text ? ` ${text.slice(0, 80)}` : ''}`)
+/**
+ * CurseForge hands every account roughly 5000 API calls per day, so a launcher
+ * must not spend one request per keystroke. Three layers keep the budget low:
+ *
+ *  1. in-memory cache (same session, instant);
+ *  2. on-disk cache in `CMC/cache/curseforge`, so restarts reuse it;
+ *  3. single-flight + a 3-slot queue, so a burst of pages dedupes to one call.
+ *
+ * Search results are cached for 10 minutes, everything else for 6 hours —
+ * file lists and project details barely change, while "newest" should refresh.
+ */
+const CACHE_DIR = 'curseforge'
+const memory = new Map<string, { at: number; data: unknown }>()
+const inflight = new Map<string, Promise<unknown>>()
+
+function ttlFor(path: string): number {
+  if (path.includes('/mods/search')) return 10 * 60 * 1000
+  if (path.includes('/categories')) return 6 * 60 * 60 * 1000
+  return 6 * 60 * 60 * 1000
+}
+
+function cacheFile(path: string): string {
+  const hash = createHash('sha1').update(path).digest('hex')
+  return join(getPaths().cacheDir, CACHE_DIR, `${hash}.json`)
+}
+
+async function readDisk<T>(path: string): Promise<T | null> {
+  try {
+    const file = cacheFile(path)
+    const info = await stat(file)
+    if (Date.now() - info.mtimeMs > ttlFor(path)) return null
+    const raw = JSON.parse(await readFile(file, 'utf8')) as { path: string; data: T }
+    return raw.path === path ? raw.data : null
+  } catch {
+    return null
   }
-  return (await res.json()) as T
+}
+
+async function writeDisk(path: string, data: unknown): Promise<void> {
+  try {
+    const dir = join(getPaths().cacheDir, CACHE_DIR)
+    const file = cacheFile(path)
+    await writeFile(file, JSON.stringify({ path, data }), 'utf8')
+    // Keep the folder from growing without bound; drop expired entries lazily.
+    for (const name of await readdir(dir)) {
+      const full = join(dir, name)
+      const info = await stat(full).catch(() => null)
+      if (info && Date.now() - info.mtimeMs > 7 * 24 * 60 * 60 * 1000) {
+        await unlink(full).catch(() => undefined)
+      }
+    }
+  } catch {
+    // A read-only cache must not break search.
+  }
+}
+
+/** Simple fair queue: at most 3 CurseForge requests in flight. */
+let active = 0
+const waiting: (() => void)[] = []
+async function acquire(): Promise<void> {
+  if (active < 3) {
+    active++
+    return
+  }
+  await new Promise<void>((resolve) => waiting.push(resolve))
+  active++
+}
+function release(): void {
+  active--
+  waiting.shift()?.()
+}
+
+async function request<T>(path: string, timeoutMs: number): Promise<T> {
+  const key = await apiKey()
+  await acquire()
+  try {
+    const res = await fetch(`${API}${path}`, {
+      headers: {
+        'x-api-key': key,
+        accept: 'application/json',
+        'user-agent': USER_AGENT
+      },
+      signal: AbortSignal.timeout(timeoutMs)
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      if (res.status === 429) {
+        throw new Error('CurseForge 今天的调用额度用完了（429），明天再试，或先切回 Modrinth')
+      }
+      if (res.status === 403) {
+        throw new Error(
+          'CurseForge 拒绝了 API Key（403）：Key 无效、已被撤销，或账号的 API 权限还没批下来'
+        )
+      }
+      throw new Error(`HTTP ${res.status}${text ? ` ${text.slice(0, 80)}` : ''}`)
+    }
+    return (await res.json()) as T
+  } finally {
+    release()
+  }
+}
+
+async function getJson<T>(path: string, timeoutMs = 20000): Promise<T> {
+  const hit = memory.get(path)
+  if (hit && Date.now() - hit.at <= ttlFor(path)) return hit.data as T
+
+  const disk = await readDisk<T>(path)
+  if (disk !== null) {
+    memory.set(path, { at: Date.now(), data: disk })
+    return disk
+  }
+
+  const running = inflight.get(path)
+  if (running) return (await running) as T
+
+  const task = request<T>(path, timeoutMs)
+    .then(async (data) => {
+      memory.set(path, { at: Date.now(), data })
+      await writeDisk(path, data)
+      return data
+    })
+    .finally(() => inflight.delete(path))
+  inflight.set(path, task)
+  return task
 }
 
 interface RawLogo {
