@@ -221,6 +221,7 @@ export const contentInstall = (input: {
   versionId: string
   projectVersionId: string
   target: ContentTarget
+  includeDependencies?: boolean
 }): Promise<ContentInstallResult> => unwrap<ContentInstallResult>(bridge.content.install(input))
 
 /** Built-in icon library (shipped art plus anything dropped into `CMC/icons/`). */

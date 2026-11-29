@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   ContentHit,
+  ContentInstallPlan,
   ContentKind,
+  ContentProject,
   ContentTarget,
   ContentVersion,
   LocalVersionInfo
 } from '@shared/types'
 import {
   contentInstall,
+  contentPlan,
+  contentProject,
   contentVersions,
   localVersions,
   searchContent,
@@ -180,6 +184,10 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
   const [loadingVersions, setLoadingVersions] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
   const [installNote, setInstallNote] = useState<Record<string, string>>({})
+  const [autoDeps, setAutoDeps] = useState(true)
+  const [plans, setPlans] = useState<Record<string, ContentInstallPlan>>({})
+  const [projects, setProjects] = useState<Record<string, ContentProject>>({})
+  const [depNotes, setDepNotes] = useState<Record<string, string>>({})
 
   const activeMc = mcDraft.trim() || target?.mcVersion || ''
   const loader = target?.loader && target.loader.type !== 'vanilla' ? target.loader.type : ''
@@ -254,11 +262,17 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
     }
     setExpanded(hit.id)
     setVersionChip('')
-    if (versionsByProject[hit.id]) return
+    if (versionsByProject[hit.id]) {
+      const cached = versionsByProject[hit.id][0]
+      if (cached) void loadPlan(hit, groupKeyOf(cached, ''), cached)
+      return
+    }
     setLoadingVersions(true)
     try {
       const list = await contentVersions(hit.id)
       setVersionsByProject((prev) => ({ ...prev, [hit.id]: list }))
+      const first = list[0]
+      if (first) void loadPlan(hit, groupKeyOf(first, ''), first)
     } catch (error) {
       onError(`读取版本列表失败：${String(error)}`)
     } finally {
@@ -277,19 +291,70 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
       const result = await contentInstall({
         versionId: target.id,
         projectVersionId: version.id,
-        target: KIND_TARGET[kind]
+        target: KIND_TARGET[kind],
+        includeDependencies: autoDeps
       })
       const files = [...(result.installed ?? [])]
       setInstallNote((prev) => ({
         ...prev,
         [hit.id]: `已安装 ${files.length} 个文件到 ${KIND_TARGET[kind]}/${
           files.length > 0 ? `：${files.join('、')}` : ''
-        }`
+        }${autoDeps ? '' : '（未自动装前置）'}`
       }))
     } catch (error) {
       setInstallNote((prev) => ({ ...prev, [hit.id]: `安装失败：${String(error)}` }))
     } finally {
       setInstallingId(null)
+    }
+  }
+
+  /** `Fabric 26.3` — the PCL-style group label for one file. */
+  const groupKeyOf = (version: ContentVersion, chip: string): string => {
+    const mc = chip || version.gameVersions[0] || '未知版本'
+    const loaderName = version.loaders[0]
+      ? (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0])
+      : '通用'
+    return `${loaderName} ${mc}`
+  }
+
+  /** Resolve the dependency list of one (loader + MC) group and cache it. */
+  const loadPlan = async (hit: ContentHit, group: string, version: ContentVersion) => {
+    const key = `${hit.id}::${group}`
+    if (plans[key]) return
+    const mcVersion = version.gameVersions[0] ?? activeMc
+    try {
+      const plan = await contentPlan({ projectVersionId: version.id, mcVersion, loader })
+      setPlans((prev) => ({ ...prev, [key]: plan }))
+      for (const dep of plan.dependencies) {
+        if (projects[dep.projectId]) continue
+        void contentProject(dep.projectId)
+          .then((project) => setProjects((prev) => ({ ...prev, [dep.projectId]: project })))
+          .catch(() => undefined)
+      }
+    } catch {
+      // Dependencies are an optional convenience; the version is still installable.
+    }
+  }
+
+  /** Install one dependency on its own (the user is doing it by hand). */
+  const installDependency = async (projectId: string, versionId: string) => {
+    if (!target) {
+      onError('请先在启动页选择一个版本，再安装资源。')
+      return
+    }
+    const key = `${projectId}::${versionId}`
+    setDepNotes((prev) => ({ ...prev, [key]: '正在安装…' }))
+    try {
+      const result = await contentInstall({
+        versionId: target.id,
+        projectVersionId: versionId,
+        target: KIND_TARGET[kind],
+        includeDependencies: false
+      })
+      const files = [...(result.installed ?? [])]
+      setDepNotes((prev) => ({ ...prev, [key]: `已安装${files.length ? `：${files.join('、')}` : ''}` }))
+    } catch (error) {
+      setDepNotes((prev) => ({ ...prev, [key]: `安装失败：${String(error)}` }))
     }
   }
 
@@ -388,9 +453,7 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
             ? versions.filter((version) => version.gameVersions.includes(versionChip))
             : versions
           const groups = chipFiltered.reduce<Record<string, ContentVersion[]>>((acc, version) => {
-            const mc = versionChip || version.gameVersions[0] || '未知版本'
-            const loaderName = version.loaders[0] ? (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0]) : '通用'
-            const key = `${loaderName} ${mc}`
+            const key = groupKeyOf(version, versionChip)
             acc[key] = [...(acc[key] ?? []), version]
             return acc
           }, {})
@@ -458,6 +521,17 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
                     >
                       复制名称
                     </button>
+                    <label
+                      className="flex items-center gap-1 text-[11px] text-slate-400"
+                      title="关掉之后只装本体，前置在下面「前置资源」里自己点安装"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={autoDeps}
+                        onChange={(event) => setAutoDeps(event.target.checked)}
+                      />
+                      自动安装前置
+                    </label>
                     {installNote[hit.id] && (
                       <span className="text-[11px] text-emerald-400">{installNote[hit.id]}</span>
                     )}
@@ -470,7 +544,11 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
                           ? 'bg-accent-dim text-ink-950'
                           : 'border border-ink-700 text-slate-400 hover:text-slate-200'
                       }`}
-                      onClick={() => setVersionChip('')}
+                      onClick={() => {
+                        setVersionChip('')
+                        const list = versionsByProject[hit.id] ?? []
+                        if (list[0]) void loadPlan(hit, groupKeyOf(list[0], ''), list[0])
+                      }}
                     >
                       全部
                     </button>
@@ -482,7 +560,13 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
                             ? 'bg-accent-dim text-ink-950'
                             : 'border border-ink-700 text-slate-400 hover:text-slate-200'
                         }`}
-                        onClick={() => setVersionChip(version)}
+                        onClick={() => {
+                          setVersionChip(version)
+                          const first = (versionsByProject[hit.id] ?? []).find((entry) =>
+                            entry.gameVersions.includes(version)
+                          )
+                          if (first) void loadPlan(hit, groupKeyOf(first, version), first)
+                        }}
                       >
                         {version}
                       </button>
@@ -492,50 +576,115 @@ export default function ResourceBrowser({ kind, target, onError }: ResourceBrows
                   {loadingVersions && <div className="text-[11px] text-slate-500">读取版本列表…</div>}
 
                   {!loadingVersions &&
-                    groupKeys.map((group) => (
-                      <details key={group} open className="rounded border border-ink-800 bg-ink-950">
-                        <summary className="cursor-pointer px-3 py-2 text-xs text-slate-300">{group}</summary>
-                        <div className="space-y-1 px-2 pb-2">
-                          {(groups[group] ?? []).map((version) => {
-                            const badge = RELEASE_BADGE[version.releaseType] ?? RELEASE_BADGE.release
-                            return (
-                              <div
-                                key={version.id}
-                                className="flex items-center gap-2 rounded border border-ink-800 bg-ink-900 px-2 py-1.5"
-                              >
-                                <span
-                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-[11px] font-semibold text-white ${badge.className}`}
-                                >
-                                  {badge.label}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-xs text-slate-200">
-                                    {hit.title} {version.versionNumber} for {group}
-                                  </div>
-                                  <div className="truncate text-[11px] text-slate-500">
-                                    {(version.loaders[0] && (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0])) ||
-                                      '通用'}
-                                    ，{version.fileName}，下载 {formatCount(version.downloads)} 次，更新于{' '}
-                                    {formatRelative(version.datePublished)}
-                                    {version.releaseType !== 'release'
-                                      ? `，${RELEASE_TEXT[version.releaseType] ?? '测试版'}`
-                                      : ''}
-                                  </div>
-                                </div>
-                                <button
-                                  className="btn btn-primary h-7 shrink-0 px-3 text-[11px]"
-                                  disabled={installingId === version.id || !target}
-                                  onClick={() => void install(hit, version)}
-                                  title={target ? '' : '请先在启动页选择版本'}
-                                >
-                                  {installingId === version.id ? '安装中…' : '安装'}
-                                </button>
+                    groupKeys.map((group, groupIndex) => {
+                      const groupVersions = groups[group] ?? []
+                      const first = groupVersions[0]
+                      const plan = plans[`${hit.id}::${group}`]
+                      return (
+                        <details
+                          key={group}
+                          open={groupIndex === 0}
+                          className="rounded border border-ink-800 bg-ink-950"
+                          onToggle={(event) => {
+                            if (event.currentTarget.open && first) void loadPlan(hit, group, first)
+                          }}
+                        >
+                          <summary className="cursor-pointer px-3 py-2 text-xs text-slate-300">
+                            {group}
+                          </summary>
+
+                          {plan && plan.dependencies.length > 0 && (
+                            <div className="mx-2 mb-2 rounded border border-ink-800 bg-ink-900 p-2">
+                              <div className="mb-1 text-[11px] text-slate-400">前置资源</div>
+                              <div className="space-y-1">
+                                {plan.dependencies.map((dep) => {
+                                  const project = projects[dep.projectId]
+                                  const noteKey = `${dep.projectId}::${dep.versionId}`
+                                  return (
+                                    <div
+                                      key={dep.versionId}
+                                      className="flex items-center gap-2 rounded border border-ink-800 bg-ink-950 px-2 py-1.5"
+                                    >
+                                      {project?.iconUrl ? (
+                                        <img
+                                          src={project.iconUrl}
+                                          alt=""
+                                          className="h-8 w-8 shrink-0 rounded bg-ink-850 object-cover"
+                                        />
+                                      ) : (
+                                        <div className="h-8 w-8 shrink-0 rounded bg-ink-850" />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-xs text-slate-200">
+                                          {project?.title ?? dep.title}
+                                          {project?.slug && (
+                                            <span className="text-[11px] text-slate-500"> | {project.slug}</span>
+                                          )}
+                                        </div>
+                                        <div className="truncate text-[11px] text-slate-500">
+                                          {dep.versionNumber}，{dep.fileName}，{(dep.size / 1024 / 1024).toFixed(1)} MB
+                                          {project ? `，下载 ${formatCount(project.downloads)} 次` : ''}
+                                          {depNotes[noteKey] ? ` · ${depNotes[noteKey]}` : ''}
+                                        </div>
+                                      </div>
+                                      <button
+                                        className="btn h-7 shrink-0 px-3 text-[11px]"
+                                        disabled={!target}
+                                        onClick={() => void installDependency(dep.projectId, dep.versionId)}
+                                        title={target ? '只安装这个前置' : '请先在启动页选择版本'}
+                                      >
+                                        安装前置
+                                      </button>
+                                    </div>
+                                  )
+                                })}
                               </div>
-                            )
-                          })}
-                        </div>
-                      </details>
-                    ))}
+                            </div>
+                          )}
+
+                          <div className="space-y-1 px-2 pb-2">
+                            {groupVersions.map((version) => {
+                              const badge = RELEASE_BADGE[version.releaseType] ?? RELEASE_BADGE.release
+                              return (
+                                <div
+                                  key={version.id}
+                                  className="flex items-center gap-2 rounded border border-ink-800 bg-ink-900 px-2 py-1.5"
+                                >
+                                  <span
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-[11px] font-semibold text-white ${badge.className}`}
+                                  >
+                                    {badge.label}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-xs text-slate-200">
+                                      {hit.title} {version.versionNumber} for {group}
+                                    </div>
+                                    <div className="truncate text-[11px] text-slate-500">
+                                      {(version.loaders[0] &&
+                                        (LOADER_LABEL[version.loaders[0]] ?? version.loaders[0])) ||
+                                        '通用'}
+                                      ，{version.fileName}，下载 {formatCount(version.downloads)} 次，更新于{' '}
+                                      {formatRelative(version.datePublished)}
+                                      {version.releaseType !== 'release'
+                                        ? `，${RELEASE_TEXT[version.releaseType] ?? '测试版'}`
+                                        : ''}
+                                    </div>
+                                  </div>
+                                  <button
+                                    className="btn btn-primary h-7 shrink-0 px-3 text-[11px]"
+                                    disabled={installingId === version.id || !target}
+                                    onClick={() => void install(hit, version)}
+                                    title={target ? '' : '请先在启动页选择版本'}
+                                  >
+                                    {installingId === version.id ? '安装中…' : '安装'}
+                                  </button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </details>
+                      )
+                    })}
 
                   {!loadingVersions && chipFiltered.length === 0 && (
                     <div className="text-[11px] text-slate-500">这个筛选条件下没有版本。</div>

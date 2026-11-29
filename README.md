@@ -186,6 +186,7 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 - **结果行**：图标、`标题 | slug`、分类标签、两行简介，底部一行 `◎ 加载器 1.16+` / `↓ 2.58 亿` / `↑ 11 小时前` / `◎ Modrinth`。
 - **展开详情**：`转到 Modrinth` / `复制名称` 按钮；版本 chips（`全部` + 该项目的正式版，pre-release 过滤掉）；下面按「加载器 + MC 版本」分组折叠（如 `Fabric 26.3`），每行是一个具体文件：发布通道徽标（R/B/A）、`Sodium mc26.3-0.9.4-beta.2-fabric for Fabric 26.3`、`Fabric，sodium-…jar，下载 13.9 万次，更新于 4 天前，测试版`，右侧「安装」。
 - 安装会解析 `required` 依赖（按 project 去重，能拿到 `version_id` 就用它，否则取该 MC 版本最新），连同前置一起下载到 `<gameDir>/<mods|resourcepacks|shaderpacks|datapacks>`，界面回显 `已安装 N 个文件到 mods/：…`。
+- **前置资源**（对齐 PCL）：展开某个「加载器 + MC 版本」分组后，分组内先显示 `前置资源` 卡片——每个必需前置一行（图标、`Sodium | sodium`、具体文件名与大小、下载量、右侧「安装前置」按钮），下面才是 `版本列表`。顶部的 `自动安装前置` 复选框默认勾选；取消勾选后点「安装」只装本体，前置由用户按需点「安装前置」逐个装（两条路径都验证过：勾选时 Iris 一次拉 Iris + Sodium；取消后先只落 Iris，再点「安装前置」补上 Sodium）。
 - 实测例子：装 Iris Shaders（1.11.7+mc26.3）→ 自动带上 Sodium，`已安装 2 个文件到 mods/`；单装 Sodium 也能从分组列表的「安装」直接落到 `versions/测试/mods/`。
 - 三个 Modrinth API 细节（踩过）：`/search` 的 `facets` 必须是**字符串数组的数组**（`[["project_type:mod"],["versions:1.21.4"]]`），多嵌套一层 JSON 会 `HTTP 400`；批量取版本要用 `GET /versions?ids=[...]`（不是 POST）；搜索命中里的 `versions` 是 MC 版本、`categories` 混着加载器与分类（用 `LOADER_TAGS` 拆开）。
 - 图标来自 `cdn.modrinth.com`，因此 `index.html` 的 CSP 从 `img-src 'self' data:` 放宽到 `img-src 'self' data: https:`（`connect-src` 不变，所有网络请求仍在主进程）。

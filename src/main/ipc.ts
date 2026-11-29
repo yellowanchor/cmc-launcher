@@ -580,6 +580,9 @@ export function registerIpc(): void {
         versionId: string
         projectVersionId: string
         target: ContentTarget
+        /** When false the launcher installs exactly one file and lets the user
+         *  pick the dependencies by hand from the 前置资源 list. */
+        includeDependencies?: boolean
       }
     ) => {
       const detail = await readVersionDetail(input.versionId)
@@ -587,10 +590,14 @@ export function registerIpc(): void {
       try {
         const [version] = await fetchVersionsByIds([input.projectVersionId])
         if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
-        const plan = await buildInstallPlan(version, {
+        const fullPlan = await buildInstallPlan(version, {
           mcVersion: detail.mcVersion,
           loader: detail.loader.type
         })
+        const plan =
+          input.includeDependencies === false
+            ? { ...fullPlan, dependencies: [], unresolved: [] }
+            : fullPlan
         await ensureInstance({ versionId: detail.id, mcVersion: detail.mcVersion })
         const result = await installContentPlan({
           versionId: detail.id,
