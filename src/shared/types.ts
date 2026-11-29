@@ -45,6 +45,14 @@ export type ProcessPriority = 'high' | 'normal' | 'low'
  */
 export type WindowSizeMode = 'fullscreen' | 'default' | 'launcher' | 'custom' | 'maximized'
 
+/**
+ * What the launcher window does once the game is running (PCL's
+ * `LaunchArgumentVisible`): `close` quits the launcher and leaves the game alive,
+ * `hide-exit-close` hides then quits when the game exits, `hide-exit-reopen` hides
+ * then comes back, `minimize` minimizes, `keep` (PCL's default) does nothing.
+ */
+export type LauncherVisibility = 'close' | 'hide-exit-close' | 'hide-exit-reopen' | 'minimize' | 'keep'
+
 export interface Settings {
   /**
    * `auto` sizes the heap from free physical memory (and the version's mod
@@ -61,6 +69,8 @@ export interface Settings {
    * mapping PCL uses); `normal` is PCL's own default.
    */
   processPriority: ProcessPriority
+  /** What the launcher window does after the game starts (and when it exits). */
+  launcherVisibility: LauncherVisibility
   /** How big the game window should be (see {@link WindowSizeMode}). */
   windowMode: WindowSizeMode
   /** Custom window width in pixels; only used when `windowMode === 'custom'`. */

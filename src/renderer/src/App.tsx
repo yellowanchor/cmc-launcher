@@ -707,6 +707,29 @@ export default function App(): React.JSX.Element {
                 </p>
               </div>
 
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">启动器可见性</h2>
+                <select
+                  value={settings?.launcherVisibility ?? 'keep'}
+                  onChange={(e) =>
+                    void patchSettings({
+                      launcherVisibility: e.target.value as Settings['launcherVisibility']
+                    })
+                  }
+                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                >
+                  <option value="close">游戏启动后立即关闭（游戏继续运行）</option>
+                  <option value="hide-exit-close">游戏启动后隐藏，游戏退出后自动关闭</option>
+                  <option value="hide-exit-reopen">游戏启动后隐藏，游戏退出后重新打开</option>
+                  <option value="minimize">游戏启动后最小化</option>
+                  <option value="keep">游戏启动后仍保持不变</option>
+                </select>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  与 PCL 的「启动器可见性」一致，默认保持不变。选「立即关闭」时启动器窗口会立刻消失，
+                  后台等你退出游戏后再自行结束（Electron 直接退出会把它启动的游戏一起结束，所以改成等效实现）。
+                </p>
+              </div>
+
               <MemoryCard
                 settings={settings}
                 versionId={current?.id}

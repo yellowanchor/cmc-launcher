@@ -46,6 +46,7 @@ import { optimizeSystemMemory } from './util/memoryOptimize'
 import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
 import { describeWindowSize, resolveWindowSize } from './core/windowSize'
+import { describeVisibility, visibilityPlan, type VisibilityStep } from './util/visibility'
 
 let mainWindow: Electron.BrowserWindow | null = null
 let running: { game: RunningGame; instanceId: string } | null = null
@@ -70,6 +71,33 @@ function primaryWorkArea(): { width: number; height: number } | null {
     return width > 0 && height > 0 ? { width, height } : null
   } catch {
     return null
+  }
+}
+
+/** Execute one launcher-visibility step against the launcher window. */
+function applyWindowAction(step: VisibilityStep): void {
+  const win = mainWindow
+  log('launch', `launcher window action: ${step.action}`)
+  switch (step.action) {
+    case 'close':
+      if (step.keepGame) keepGameOnQuit = true
+      log('launch', '按设置关闭启动器窗口')
+      app.quit()
+      break
+    case 'hide':
+      win?.hide()
+      break
+    case 'minimize':
+      win?.minimize()
+      break
+    case 'show':
+      if (win && !win.isDestroyed()) {
+        win.show()
+        win.focus()
+      }
+      break
+    default:
+      break
   }
 }
 
@@ -194,6 +222,9 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   })
   log('launch', `window size = ${describeWindowSize(windowSize)} (${windowSize.mode})`)
 
+  const visibility = visibilityPlan(settings.launcherVisibility)
+  log('launch', `启动器可见性：${describeVisibility(settings.launcherVisibility)}`)
+
   const game = spawnGame(plan, {
     onLog: (stream, text) => log(stream === 'system' ? 'stdout' : stream, text),
     onExit: (code, error) => {
@@ -209,12 +240,17 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
         code,
         exitMessage: code === 0 ? undefined : `游戏异常退出 (code ${code})`
       })
+      if (visibility.afterExit.action !== 'none') applyWindowAction(visibility.afterExit)
     }
   })
 
   running = { game, instanceId: instance?.id ?? 'default' }
   if (instance) await updateInstance(instance.id, { lastPlayed: new Date().toISOString() })
   emitLaunch({ status: 'running', instanceId: instance?.id, pid: game.child.pid })
+  if (visibility.afterStart.action !== 'none') {
+    // Let the renderer paint the "running" state before the window disappears.
+    setTimeout(() => applyWindowAction(visibility.afterStart), 900).unref?.()
+  }
   return ok({ pid: game.child.pid ?? null })
 }
 
@@ -439,7 +475,20 @@ export function registerIpc(): void {
   })
 }
 
+/**
+ * When the user picks "游戏启动后立即关闭", the launcher quits while the game must
+ * survive: `window-all-closed` / `before-quit` call `stopGame()`, so that path has
+ * to skip killing the child exactly once.
+ */
+let keepGameOnQuit = false
+
 export function stopGame(): void {
+  if (keepGameOnQuit) {
+    log('launch', '启动器关闭，游戏继续运行')
+    keepGameOnQuit = false
+    running = null
+    return
+  }
   running?.game.stop()
 }
 

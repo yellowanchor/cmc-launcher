@@ -10,6 +10,7 @@ import {
   clampWindowSize,
   normalizeWindowMode
 } from '../core/windowSize'
+import { normalizeVisibility } from '../util/visibility'
 
 const DEFAULT_JVM_ARGS = [
   '-XX:+UseG1GC',
@@ -63,6 +64,8 @@ export function defaultSettings(): Settings {
     memoryOptimize: false,
     // PCL's own default is 中 (Normal); see Settings.vb"LaunchArgumentPriority".
     processPriority: 'normal',
+    // PCL's default is 5 ("保持不变").
+    launcherVisibility: 'keep',
     // PCL's default window size is "默认" = 854×480.
     windowMode: 'default',
     windowWidth: DEFAULT_WINDOW_WIDTH,
@@ -92,6 +95,7 @@ export async function loadSettings(): Promise<Settings> {
     memoryOptimize: stored.memoryOptimize === true,
     processPriority: normalizePriority(stored.processPriority),
     windowMode: normalizeWindowMode(stored.windowMode),
+    launcherVisibility: normalizeVisibility(stored.launcherVisibility),
     windowWidth: clampWindowSize(stored.windowWidth, base.windowWidth),
     windowHeight: clampWindowSize(stored.windowHeight, base.windowHeight),
     jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
@@ -112,6 +116,7 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     memoryOptimize: next.memoryOptimize === true,
     processPriority: normalizePriority(next.processPriority),
     windowMode: normalizeWindowMode(next.windowMode),
+    launcherVisibility: normalizeVisibility(next.launcherVisibility),
     windowWidth: clampWindowSize(next.windowWidth, DEFAULT_WINDOW_WIDTH),
     windowHeight: clampWindowSize(next.windowHeight, DEFAULT_WINDOW_HEIGHT),
     jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())

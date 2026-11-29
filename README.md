@@ -168,6 +168,20 @@ src/shared/types.ts      跨进程类型与 IPC 通道常量
 
 启动器在游戏进程创建**之后**用一条 PowerShell：`$p.PriorityClass = '<class>'` 设置，并开启 `PriorityBoostEnabled`（窗口获得焦点时仍会提升）。设置完会**回读**一次 `PriorityClass` 做校验——因为 PowerShell 对「访问被拒绝」这类错误仍返回退出码 0，只看退出码会把失败当成功。任何失败都只写日志、绝不影响启动（`src/main/util/processPriority.ts`）。
 
+## 启动器可见性（对齐 PCL）
+
+游戏启动后启动器窗口怎么处理，五档对应 PCL 的 `LaunchArgumentVisible`（`PageSetupLaunch.xaml:62-70`，行为见 `ModLaunch.vb:2179-2196`），默认「保持不变」与 PCL 一样：
+
+| 选项 | 启动后 | 游戏退出后 |
+| --- | --- | --- |
+| 游戏启动后立即关闭 | 窗口立刻隐藏 | 启动器进程退出 |
+| 游戏启动后隐藏，游戏退出后自动关闭 | 窗口隐藏 | 启动器进程退出 |
+| 游戏启动后隐藏，游戏退出后重新打开 | 窗口隐藏 | 窗口重新显示并聚焦 |
+| 游戏启动后最小化 | 窗口最小化 | 不变 |
+| 游戏启动后仍保持不变（默认） | 不变 | 不变 |
+
+**为什么「立即关闭」是隐藏而不是真的退出**：Chromium 会把 Electron 的进程树放进一个 `KILL_ON_JOB_CLOSE` 的作业对象，主进程一退出，由它 `spawn` 的游戏进程会被一起干掉（实测：`detached: true` 也逃不掉）。所以 CMC 在「立即关闭」档位选择隐藏窗口、等游戏退出后再真正退出——用户看到的效果一致，游戏也不会被误杀。启动日志会打印 `launcher window action: hide|show|minimize|close`，便于排查。
+
 ## 窗口大小（对齐 PCL）
 
 设置页「窗口大小」五档，取值与 PCL `LaunchArgumentWindowType`（`PageSetupLaunch.xaml:77-89`）一致，解析规则移植自 `ModLaunch.vb:1517-1538`：
