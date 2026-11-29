@@ -812,7 +812,6 @@ export default function App(): React.JSX.Element {
                       <VersionPicker
                         versions={local}
                         current={current ?? undefined}
-                        icons={versionIcons}
                         label={versionOptionLabel}
                         onSelect={selectVersion}
                         onDelete={setConfirmDelete}

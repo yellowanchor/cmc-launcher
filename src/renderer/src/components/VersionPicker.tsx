@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalVersionInfo } from '@shared/types'
 import { IconTrash } from './Icons'
-import { VersionIcon } from './LoaderIcons'
 
 interface Props {
   versions: LocalVersionInfo[]
   current: LocalVersionInfo | undefined
-  /** One icon URL per version id (custom art first, loader art second). */
-  icons: Record<string, string | null>
   label: (version: LocalVersionInfo) => string
   onSelect: (id: string) => void
   onDelete: (version: LocalVersionInfo) => void
@@ -17,8 +14,11 @@ interface Props {
  * Version dropdown with a delete button per row. A native `<select>` cannot host
  * buttons, so this is a small popup list — same information, but each row can
  * carry its own actions (PCL's version switcher works the same way).
+ *
+ * No version art in here: the card next to the picker already shows the icon of
+ * the selected pack, and repeating it inside every row only added noise.
  */
-export function VersionPicker({ versions, current, icons, label, onSelect, onDelete }: Props): React.JSX.Element {
+export function VersionPicker({ versions, current, label, onSelect, onDelete }: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
 
@@ -45,11 +45,6 @@ export function VersionPicker({ versions, current, icons, label, onSelect, onDel
         onClick={() => setOpen((value) => !value)}
         className="flex w-full items-center gap-2 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-left text-sm text-slate-100 transition hover:border-ink-500"
       >
-        <VersionIcon
-          type={current?.loader?.type ?? 'vanilla'}
-          iconUrl={current ? icons[current.id] ?? null : null}
-          className="h-7 w-7 shrink-0"
-        />
         <span className="min-w-0 flex-1 truncate">
           {current ? label(current) : '还没有安装版本'}
         </span>
@@ -76,15 +71,10 @@ export function VersionPicker({ versions, current, icons, label, onSelect, onDel
                     onSelect(version.id)
                     setOpen(false)
                   }}
-                  className={`flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left text-[12.5px] ${
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left text-[12.5px] ${
                     active ? 'text-accent' : 'text-slate-300'
                   }`}
                 >
-                  <VersionIcon
-                    type={version.loader?.type ?? 'vanilla'}
-                    iconUrl={icons[version.id] ?? null}
-                    className="h-6 w-6 shrink-0"
-                  />
                   <span className="min-w-0 flex-1 truncate">{label(version)}</span>
                   {!version.installed && (
                     <span className="shrink-0 text-[10px] text-amber-500">未完整</span>
