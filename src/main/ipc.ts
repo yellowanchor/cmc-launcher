@@ -29,6 +29,7 @@ import { lookupModInfo } from './core/modrinthLookup'
 import { loadSettings, saveSettings } from './store/settings'
 import {
   addOfflineAccount,
+  renameAccount,
   currentAccount,
   loadAccounts,
   removeAccount,
@@ -1439,6 +1440,14 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(CH.accountsSelect, async (_e, id: string) => ok(accountsView(await selectAccount(id))))
+
+  ipcMain.handle(CH.accountsRename, async (_e, id: string, name: string) => {
+    try {
+      return ok(accountsView(await renameAccount(id, name)))
+    } catch (error) {
+      return fail('INVALID_ARG', error instanceof Error ? error.message : String(error))
+    }
+  })
 
   ipcMain.handle(CH.accountsRemove, async (_e, id: string) => ok(accountsView(await removeAccount(id))))
 

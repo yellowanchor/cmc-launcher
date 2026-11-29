@@ -75,3 +75,21 @@ describe('account storage', () => {
     await expect(accounts.addOfflineAccount('bad name')).rejects.toThrow()
   })
 })
+
+describe('renameAccount', () => {
+  it('renames an offline account and re-derives its uuid', async () => {
+    const added = await accounts.addOfflineAccount('Renamer')
+    const id = added.current as string
+    const before = added.accounts.find((entry) => entry.id === id)
+    const renamed = await accounts.renameAccount(id, 'Renamed')
+    const after = renamed.accounts.find((entry) => entry.id === id)
+    expect(after?.name).toBe('Renamed')
+    expect(after?.uuid).not.toBe(before?.uuid)
+    expect(renamed.current).toBe(id)
+  })
+
+  it('rejects names the offline login rule refuses', async () => {
+    const added = await accounts.addOfflineAccount('BadName')
+    await expect(accounts.renameAccount(added.current as string, 'a')).rejects.toThrow()
+  })
+})

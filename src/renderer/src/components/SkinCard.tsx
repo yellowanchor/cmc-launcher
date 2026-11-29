@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import SkinPreview from './SkinPreview'
 import * as cmc from '../lib/api'
 
 type PresetChoice = 'random' | 'steve' | 'alex' | 'custom'
@@ -10,48 +11,6 @@ const PRESETS: Array<{ id: PresetChoice; label: string }> = [
   { id: 'custom', label: '自定义' }
 ]
 
-
-/** Front-facing paper-doll render of a 64×64 skin: head, body, arms, legs. */
-function SkinPreview({ dataUrl }: { dataUrl: string | null }): React.JSX.Element {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const context = canvas.getContext('2d')
-    if (!context) return
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    if (!dataUrl) return
-    const image = new Image()
-    image.onload = () => {
-      const scale = 6
-      // [sx, sy, sw, sh, dx, dy] — front faces of each body part in the 64×64 sheet.
-      const parts: Array<[number, number, number, number, number, number]> = [
-        [8, 8, 8, 8, 40, 4], // head
-        [20, 20, 8, 12, 40, 52], // torso
-        [44, 20, 4, 12, 16, 52], // right arm
-        [36, 52, 4, 12, 88, 52], // left arm
-        [4, 20, 4, 12, 40, 124], // right leg
-        [20, 52, 4, 12, 64, 124] // left leg
-      ]
-      context.imageSmoothingEnabled = false
-      for (const [sx, sy, sw, sh, dx, dy] of parts) {
-        context.drawImage(image, sx, sy, sw, sh, dx, dy, sw * scale, sh * scale)
-      }
-    }
-    image.src = dataUrl
-  }, [dataUrl])
-
-  return (
-    <canvas
-      ref={canvasRef}
-      width={128}
-      height={196}
-      className="h-24 w-20"
-      style={{ imageRendering: 'pixelated' }}
-    />
-  )
-}
 
 /**
  * 「离线皮肤」卡片：内置 Steve / Alex 贴图 + 自定义 PNG。

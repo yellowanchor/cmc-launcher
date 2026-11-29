@@ -147,6 +147,7 @@ interface Bridge {
     list: () => Promise<unknown>
     addOffline: (name: string) => Promise<unknown>
     select: (id: string) => Promise<unknown>
+    rename: (id: string, name: string) => Promise<unknown>
     remove: (id: string) => Promise<unknown>
   }
   appearance: {
@@ -475,6 +476,8 @@ export const accounts = {
   list: (): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.list()),
   addOffline: (name: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.addOffline(name)),
   select: (id: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.select(id)),
+  rename: (id: string, name: string): Promise<AccountsView> =>
+    unwrap<AccountsView>(bridge.accounts.rename(id, name)),
   remove: (id: string): Promise<AccountsView> => unwrap<AccountsView>(bridge.accounts.remove(id))
 }
 

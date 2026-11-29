@@ -17,6 +17,8 @@ import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
 import ResourceBrowser from './components/ResourceBrowser'
 import { ResizeHandles } from './components/ResizeHandles'
+import AccountDialog from './components/AccountDialog'
+import { IconPlug, IconPortrait, IconShield } from './components/Icons'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ComponentSlot } from './components/ComponentSlot'
 import { AiSettingsCard } from './components/AiSettingsCard'
@@ -89,6 +91,13 @@ const ACCOUNT_LABEL: Record<string, string> = {
   authlib: '皮肤站'
 }
 
+/** Home account card tabs, mirroring PCL's 正版 / 离线 / 皮肤站 switch. */
+const ACCOUNT_TABS: Array<{ id: 'msa' | 'offline' | 'authlib'; label: string }> = [
+  { id: 'msa', label: '正版' },
+  { id: 'offline', label: '离线' },
+  { id: 'authlib', label: '皮肤站' }
+]
+
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('play')
   /** When set, the left column shows that version's settings instead of a tab. */
@@ -100,7 +109,9 @@ export default function App(): React.JSX.Element {
   const [electronVersion, setElectronVersion] = useState('')
   const [accountView, setAccountView] = useState<AccountsView | null>(null)
   const [addingAccount, setAddingAccount] = useState(false)
-  const [newAccountType, setNewAccountType] = useState<'offline' | 'msa' | 'authlib'>('offline')
+  /** Which account type the home card is showing; the list under it is filtered by this. */
+  const [accountTab, setAccountTab] = useState<'msa' | 'offline' | 'authlib'>('offline')
+  const [accountDialog, setAccountDialog] = useState<'skin' | 'rename' | 'switch' | null>(null)
   const [wallpaper, setWallpaper] = useState<string | null>(null)
   const [javas, setJavas] = useState<JavaCandidate[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -135,6 +146,15 @@ export default function App(): React.JSX.Element {
    */
   const currentAvatarSrc =
     currentAccount?.type === 'msa' ? remoteAvatarUrl(currentAccountKey, 64) : faceAvatarDataUrl(currentAccountKey)
+
+  /**
+   * The account rendered by the home card: the current one when it matches the
+   * active tab, otherwise the first saved account of that type.
+   */
+  const shownAccount =
+    accountView?.accounts.find((entry) => entry.type === accountTab && entry.id === accountView.current) ??
+    accountView?.accounts.find((entry) => entry.type === accountTab) ??
+    null
 
   // Errors are transient notifications here, not a state the user has to clear.
   useEffect(() => {
@@ -904,9 +924,9 @@ export default function App(): React.JSX.Element {
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">账户</h2>
-                  <div className="flex items-center gap-2">
+                  {accountTab === 'offline' ? (
                     <button
-                      title="添加账户"
+                      title="添加离线账户"
                       className={`flex h-6 w-6 items-center justify-center rounded-md border text-sm leading-none transition ${
                         addingAccount
                           ? 'border-accent-dim text-accent'
@@ -916,69 +936,98 @@ export default function App(): React.JSX.Element {
                     >
                       +
                     </button>
-                  </div>
+                  ) : (
+                    <span className="text-[10px] text-slate-600">P5 接入后支持登录</span>
+                  )}
                 </div>
 
-                {accountView && accountView.accounts.length > 0 && (
-                  <div className="mb-3 flex items-center gap-2">
-                    {/* Skin head: real uuid → mc-heads (may be unreachable in CN),
-                        otherwise / on failure → locally drawn face so the slot is
-                        never empty. */}
+                {/* PCL-style account-type switch: each tab lists the accounts saved for it. */}
+                <div className="mb-3 flex gap-1.5">
+                  {ACCOUNT_TABS.map((tabEntry) => {
+                    const count = accountView?.accounts.filter((entry) => entry.type === tabEntry.id).length ?? 0
+                    const active = accountTab === tabEntry.id
+                    return (
+                      <button
+                        key={tabEntry.id}
+                        onClick={() => {
+                          setAccountTab(tabEntry.id)
+                          setAddingAccount(false)
+                        }}
+                        className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] transition ${
+                          active
+                            ? 'border-accent-dim bg-accent/10 text-accent'
+                            : 'border-ink-700 text-slate-400 hover:border-ink-600 hover:text-slate-200'
+                        }`}
+                      >
+                        {tabEntry.id === 'msa' ? (
+                          <IconShield className="h-3.5 w-3.5" />
+                        ) : tabEntry.id === 'offline' ? (
+                          <IconPlug className="h-3.5 w-3.5" />
+                        ) : (
+                          <IconPortrait className="h-3.5 w-3.5" />
+                        )}
+                        {tabEntry.label}
+                        {count > 0 && (
+                          <span className={`text-[10px] ${active ? 'text-accent/70' : 'text-slate-600'}`}>{count}</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {shownAccount ? (
+                  <div className="mb-3 flex items-start gap-3">
                     <img
-                      key={accountView.current ?? 'none'}
-                      src={currentAvatarSrc}
+                      key={shownAccount.id}
+                      src={
+                        shownAccount.id === currentAccount?.id
+                          ? currentAvatarSrc
+                          : faceAvatarDataUrl(shownAccount.name)
+                      }
                       alt=""
-                      className="h-9 w-9 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
+                      className="h-12 w-12 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
                       onError={(e) => {
                         const img = e.target as HTMLImageElement
                         if (img.dataset.fallback === '1') return
                         img.dataset.fallback = '1'
-                        img.src = faceAvatarDataUrl(currentAccountKey)
+                        img.src = faceAvatarDataUrl(shownAccount.name)
                       }}
                     />
-                    <select
-                      value={accountView.current ?? ''}
-                      onChange={(e) => void onSelectAccount(e.target.value)}
-                      className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    >
-                      {accountView.accounts.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {account.name}（{ACCOUNT_LABEL[account.type] ?? account.type}）
-                        </option>
-                      ))}
-                    </select>
-                    {accountView.current && (
-                      <button
-                        className="shrink-0 rounded-lg border border-ink-600 px-3 py-2 text-[11px] text-slate-400 hover:border-rose-400/60 hover:text-rose-300"
-                        onClick={() => void onRemoveAccount(accountView.current as string)}
-                      >
-                        删除
-                      </button>
-                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm text-slate-100">{shownAccount.name}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {ACCOUNT_LABEL[shownAccount.type] ?? shownAccount.type} · {shownAccount.uuid.slice(0, 8)}
+                        {shownAccount.id !== accountView?.current && ' · 未使用'}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <AccountActionButton onClick={() => setAccountDialog('skin')}>皮肤与披风</AccountActionButton>
+                        <AccountActionButton
+                          disabled={shownAccount.type !== 'offline'}
+                          onClick={() => setAccountDialog('rename')}
+                        >
+                          修改信息
+                        </AccountActionButton>
+                        <AccountActionButton onClick={() => setAccountDialog('switch')}>切换账号</AccountActionButton>
+                        {shownAccount.id !== accountView?.current && (
+                          <AccountActionButton accent onClick={() => void onSelectAccount(shownAccount.id)}>
+                            使用这个账户
+                          </AccountActionButton>
+                        )}
+                      </div>
+                    </div>
                   </div>
+                ) : (
+                  <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
+                    {accountTab === 'offline'
+                      ? '还没有离线账户，点右上角「+」添加一个，名字随便填。'
+                      : accountTab === 'msa'
+                        ? '正版账户需要微软登录，计划在 P5 接入；接入后这里会列出已登录的正版账户。'
+                        : '皮肤站账户走 authlib-injector，同样计划在 P5 接入；接入后可直接在这里切换。'}
+                  </p>
                 )}
 
-                {accountView && accountView.accounts.length === 0 && !addingAccount && (
-                  <p className="mb-3 text-[11px] text-slate-500">还没有账户，点右上角 + 添加一个。</p>
-                )}
-
-                {addingAccount && (
+                {addingAccount && accountTab === 'offline' && (
                   <div className="mb-3 rounded-lg border border-ink-700 bg-ink-850 p-3">
-                    <label className="mb-1 block text-[11px] text-slate-400">账户类型</label>
-                    <select
-                      value={newAccountType}
-                      onChange={(e) => setNewAccountType(e.target.value as 'offline' | 'msa' | 'authlib')}
-                      className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
-                    >
-                      <option value="offline">离线登录</option>
-                      <option value="msa" disabled>
-                        微软正版（P5 接入）
-                      </option>
-                      <option value="authlib" disabled>
-                        皮肤站 / authlib（P5 接入）
-                      </option>
-                    </select>
-
                     <label className="mb-1 block text-[11px] text-slate-400">
                       玩家名（3–16 位字母 / 数字 / 下划线）
                     </label>
@@ -1993,6 +2042,22 @@ export default function App(): React.JSX.Element {
         </button>
       )}
 
+      <AccountDialog
+        mode={accountDialog}
+        accountId={shownAccount?.id ?? null}
+        accountName={shownAccount?.name ?? ''}
+        versionId={current?.id ?? null}
+        accounts={accountView?.accounts ?? []}
+        current={accountView?.current ?? null}
+        onClose={() => setAccountDialog(null)}
+        onChanged={(view) => {
+          setAccountView(view)
+          const next = view.accounts.find((entry) => entry.id === view.current)
+          if (next) setUsername(next.name)
+        }}
+        onError={(message) => setError(message)}
+      />
+
       {/* Warnings / errors: a toast at the bottom centre that fades away by
           itself, instead of pushing the layout around with an inline banner. */}
       {error && (
@@ -2091,6 +2156,33 @@ function SmallButton({ children, onClick }: { children: React.ReactNode; onClick
     <button
       onClick={onClick}
       className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs text-slate-200 transition hover:border-accent-dim hover:text-accent"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Compact action used by the home account card (皮肤与披风 / 修改信息 / 切换账号). */
+function AccountActionButton({
+  children,
+  onClick,
+  disabled,
+  accent
+}: {
+  children: React.ReactNode
+  onClick: () => void
+  disabled?: boolean
+  accent?: boolean
+}): React.JSX.Element {
+  return (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      className={`rounded-lg border px-2.5 py-1 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
+        accent
+          ? 'border-accent-dim bg-accent/10 text-accent hover:bg-accent/15'
+          : 'border-ink-600 text-slate-300 hover:border-accent-dim hover:text-accent'
+      }`}
     >
       {children}
     </button>

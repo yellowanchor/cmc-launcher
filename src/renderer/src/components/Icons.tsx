@@ -235,3 +235,38 @@ export function IconClock({ className }: IconProps): React.JSX.Element {
     </svg>
   )
 }
+
+/** 正版 (official) account: a shield, matches "verified". */
+export function IconShield({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M12 3.5 19 6.3v5.2c0 4.1-2.7 7.6-7 8.9-4.3-1.3-7-4.8-7-8.9V6.3Z" />
+      <path d="m9.2 12.1 1.9 1.9 3.7-3.8" />
+    </>,
+    className
+  )
+}
+
+/** 离线 account: a plug with a slash through it. */
+export function IconPlug({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <path d="M9 4v4M15 4v4" />
+      <path d="M7.5 8h9v2.2c0 2.6-2 4.8-4.5 4.8s-4.5-2.2-4.5-4.8Z" />
+      <path d="M12 15v5" />
+    </>,
+    className
+  )
+}
+
+/** 皮肤站 account: a framed portrait. */
+export function IconPortrait({ className }: IconProps): React.JSX.Element {
+  return svg(
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <circle cx="12" cy="10.5" r="2.6" />
+      <path d="M7.5 17c.9-2 2.5-3 4.5-3s3.6 1 4.5 3" />
+    </>,
+    className
+  )
+}

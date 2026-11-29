@@ -83,6 +83,23 @@ export async function addOfflineAccount(name: string): Promise<AccountsFile> {
   return saveAccounts({ version: 1, current: account.id, accounts })
 }
 
+
+/** Rename an offline account (MSA / authlib names come from the server). */
+export async function renameAccount(id: string, name: string): Promise<AccountsFile> {
+  const trimmed = name.trim()
+  offlineAccount(trimmed) // validates the 3-16 [A-Za-z0-9_] rule
+  const file = await loadAccounts()
+  const target = file.accounts.find((a) => a.id === id)
+  if (!target || target.type !== 'offline') return file
+  return saveAccounts({
+    version: 1,
+    current: file.current,
+    accounts: file.accounts.map((a) =>
+      a.id === id ? { ...a, name: trimmed, uuid: offlineUuid(trimmed), lastUsed: Date.now() } : a
+    )
+  })
+}
+
 export async function selectAccount(id: string): Promise<AccountsFile> {
   const file = await loadAccounts()
   if (!file.accounts.some((a) => a.id === id)) return file
