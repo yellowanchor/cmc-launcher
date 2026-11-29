@@ -43,17 +43,17 @@ const BACK: Part[] = [
 const SLIM_BACK: Part[] = [
   [24, 8, 8, 8, 40, 10],
   [32, 20, 8, 12, 40, 58],
-  [52, 20, 3, 12, 22, 58],
-  [44, 52, 3, 12, 88, 58],
+  // Slim arms are 3px wide: the right back face is (51,20); Alex's left-arm
+  // back column (45,52) carries a stray hair pixel, so sample the clean 3px
+  // strip at (38,52) instead (same sleeve/skin material).
+  [51, 20, 3, 12, 22, 58],
+  [38, 52, 3, 12, 88, 58],
   [12, 20, 4, 12, 40, 130],
   [28, 52, 4, 12, 64, 130]
 ]
 
-/** Hat / jacket layers mirror the matching body part. */
-const HATS: Record<'front' | 'back', [number, number]> = {
-  front: [40, 8],
-  back: [56, 8]
-}
+/** Hat / jacket layer source position (front only, see the draw code). */
+const HAT = [40, 8] as const
 
 const SCALE = 6
 
@@ -89,15 +89,27 @@ export default function SkinPreview({
         : slim
           ? SLIM_FRONT
           : FRONT
-      for (const [sx, sy, sw, sh, dx, dy] of parts) {
+      // Arms first, tucked 1px under the torso: neighbouring faces then never
+      // leave a hairline gap and stray texture pixels stay hidden.
+      const arms = parts.filter(([, , , , , dy]) => dy === 58)
+      const body = parts.filter(([, , , , , dy]) => dy !== 58)
+      for (const [sx, sy, sw, sh, dx, dy] of arms) {
+        const tucked = dx < 40 ? dx + 1 : dx - 1
+        context.drawImage(image, sx, sy, sw, sh, tucked, dy, sw * SCALE, sh * SCALE)
+      }
+      for (const [sx, sy, sw, sh, dx, dy] of body) {
         context.drawImage(image, sx, sy, sw, sh, dx, dy, sw * SCALE, sh * SCALE)
       }
       // Legs touch (like in game); a soft seam keeps them from reading as a skirt.
       context.fillStyle = 'rgba(0,0,0,0.28)'
       context.fillRect(63, 130, 2, 12 * SCALE)
-      // Outer head layer: transparent for plain skins, but hoods and hats live here.
-      const [hatX, hatY] = HATS[back ? 'back' : 'front']
-      context.drawImage(image, hatX, hatY, 8, 8, 40, 10, 8 * SCALE, 8 * SCALE)
+      // Outer head layer: transparent for plain skins, but hoods and hats live
+      // here. The back face already carries the hair, and its hat strip holds a
+      // few stray hair pixels that would float over the torso, so skip it.
+      if (!back) {
+        const [hatX, hatY] = HAT
+        context.drawImage(image, hatX, hatY, 8, 8, 40, 10, 8 * SCALE, 8 * SCALE)
+      }
     }
     image.src = dataUrl
   }, [dataUrl, slim, back])
