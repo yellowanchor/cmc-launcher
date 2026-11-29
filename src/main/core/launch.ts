@@ -42,6 +42,8 @@ export interface LaunchRequest {
   /** Major version of the runtime that will actually run the game. */
   javaMajor?: number
   memoryMB: number
+  /** GC preset flags for this launch (see core/gc.ts); omitted → none. */
+  gcArgs?: string[]
   jvmArgs: string[]
   ctx: RuleContext
   extraGameArgs?: string[]
@@ -51,19 +53,6 @@ export interface LaunchRequest {
   processPriority?: ProcessPriority
 }
 
-/**
- * Extra GC flags that are only safe on modern JVMs.
- *
- * Deliberately empty: every G1 heap-sizing flag we would like to tune is either
- * nonexistent (`G1NewSpaceSizePercent`) or marked *experimental* on current JVMs
- * (JDK 25 rejects `-XX:G1NewSizePercent` without `-XX:+UnlockExperimentalVMOptions`),
- * and any rejected flag aborts the JVM before Minecraft draws a window — which
- * the user sees as "the window flashed and closed". The launcher therefore only
- * ships well-established product flags (see store/settings.ts).
- */
-export function jvmTuningArgs(_javaMajor: number): string[] {
-  return []
-}
 
 /** Translate a fatal JVM / Minecraft message into one actionable sentence. */
 export function crashHint(output: string): string | null {
@@ -172,7 +161,7 @@ export function buildLaunchPlan(request: LaunchRequest): LaunchPlan {
   const memoryFlags = [`-Xms${Math.min(1024, request.memoryMB)}M`, `-Xmx${request.memoryMB}M`]
   const jvm: string[] = [
     ...memoryFlags,
-    ...jvmTuningArgs(request.javaMajor ?? 0),
+    ...(request.gcArgs ?? []),
     '-Dfile.encoding=UTF-8',
     '-Dstdout.encoding=UTF-8',
     '-Dstderr.encoding=UTF-8',

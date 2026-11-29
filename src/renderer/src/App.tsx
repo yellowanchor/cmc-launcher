@@ -3,6 +3,13 @@ import * as cmc from './lib/api'
 import VersionSettings from './components/VersionSettings'
 import { MemoryCard } from './components/MemoryCard'
 import { IconDownload, IconMore, IconPlay, IconSettings } from './components/Icons'
+import {
+  GC_MODES,
+  GC_MODE_DESCRIPTIONS,
+  GC_MODE_LABELS,
+  describeGcEngine,
+  pickGcEngine
+} from '@shared/gc'
 import type {
   AccountsView,
   JavaCandidate,
@@ -736,6 +743,38 @@ export default function App(): React.JSX.Element {
                 onChange={setSettings}
                 onError={setError}
               />
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">内存管理（GC）</h2>
+                <select
+                  value={settings?.gcMode ?? 'tuned-g1gc'}
+                  onChange={(e) => void patchSettings({ gcMode: e.target.value as Settings['gcMode'] })}
+                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                >
+                  {GC_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {GC_MODE_LABELS[mode]}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  {GC_MODE_DESCRIPTIONS[settings?.gcMode ?? 'tuned-g1gc']}
+                  {settings && settings.gcMode !== 'custom' && (
+                    <>
+                      {' '}
+                      当前会使用{' '}
+                      <span className="text-slate-300">
+                        {describeGcEngine(
+                          pickGcEngine(settings.gcMode, current?.requiredJavaMajor ?? 21),
+                          current?.requiredJavaMajor ?? 21
+                        )}
+                      </span>
+                      （按选中版本的 Java {current?.requiredJavaMajor ?? 21} 判断）。选定后会覆盖「附加 JVM
+                      参数」里的 GC 相关参数。
+                    </>
+                  )}
+                </p>
+              </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">

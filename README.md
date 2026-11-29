@@ -214,6 +214,25 @@ Minecraft 把 `fullscreen:` 存进 `options.txt`，之后每次启动都以存�
 * **启动游戏前进行内存优化**：可手动「立即优化」，也可勾选在每次启动前自动跑。PCL 用 `NtSetSystemInformation(SystemMemoryListInformation)` 清 standby list（需要管理员提权 + ntdll 调用，Node 做不到）；CMC 走无提权的 `EmptyWorkingSet` 精简后台进程工作集：不需要管理员、不会动系统缓存、能回收一部分可用内存（实测可多出 ~200 MB），UI 文案里也如实写了这一点。实现见 `src/main/util/memoryOptimize.ts`。
 * 硬件信息来自 `os.totalmem()/freemem()`，与 Windows 的「可用物理内存」一致；卡片每 2 秒刷新一次，分段条是 已使用 / 游戏分配 / 空闲 三段。
 
+## 内存管理（GC）（对齐 PCL）
+
+设置页的「内存管理（GC）」五档与 PCL 的 `LaunchAdvanceGC`（`PageSetupLaunch.xaml` 「内存管理」+ `ModLaunch.vb` `#Region "内存管理"`）一一对应，默认值与 PCL 相同（**调优 G1GC**）：
+
+| 档位 | Java 21+ | Java 15–20 | Java 14 及以下 | 说明 |
+| --- | --- | --- | --- | --- |
+| 尽量使用 ZGC | 分代 ZGC | 非分代 ZGC | G1GC | ZGC 回收时几乎不卡顿，但内存占用更高 |
+| 尽量使用分代 ZGC | 分代 ZGC | G1GC | G1GC | 只在 Java 21+ 用 ZGC |
+| 标准 G1GC | G1GC | G1GC | G1GC | Mojang 官方参数 |
+| 调优 G1GC | G1GC | G1GC | G1GC | PCL 调优参数（默认） |
+| 自定义 | 不添加 | 不添加 | 不添加 | 只使用「附加 JVM 参数」 |
+
+几条实现要点：
+
+* **先发 `-XX:+UnlockExperimentalVMOptions`**。PCL 每个预设都先加这个参数，因为 `-XX:G1NewSizePercent` 在新 JDK 上属于实验选项——少这一句 JVM 会直接 abort（表现就是「窗口闪一下没了」）。
+* **ZGC 有版本/系统门槛**：Java 15 起才有 ZGC，Java 21 起才有分代 ZGC，且需要 Windows 10 1809（build 17763）以上；不满足时自动回落到 G1GC，而不是启动失败。
+* **预设会覆盖「附加 JVM 参数」里的 GC 参数**（`stripGcArgs()` 用 PCL 同款正则剔除 `-XX:*GC`、`G1*Percent`、`(Max|Min)GCPauseMillis` 等），只有「自定义」档才原样使用你填的参数。启动日志会打印 `GC 设置：<档位>（Java N）→ <实际用的 GC>`。
+* 实测覆盖 Java 8 / 17 / 21 / 25 × 四个预设 = 16 种组合全部被 JVM 接受（`scripts/smoke/launch-smoke.ts` 的 `CMC_SMOKE_MODE=gc` 探针），并真机启动了 1.21.4（调优 G1GC）与 26.3（ZGC）到主菜单。
+
 ## 云存档思路（P4）
 
 不依赖任何中心服务器：每个用户在自己的网盘里开一级目录 **`mcsave/`**，启动器登录该网盘账号后直接读写它。

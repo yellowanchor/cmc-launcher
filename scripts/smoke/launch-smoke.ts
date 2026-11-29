@@ -16,7 +16,7 @@
  */
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
-import type { ProcessPriority } from '@shared/types'
+import type { GcMode, ProcessPriority } from '@shared/types'
 import { writeJson } from '../../src/main/util/fsx'
 
 process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? process.cwd()
@@ -72,6 +72,28 @@ async function main(): Promise<void> {
     return
   }
 
+  if (process.env['CMC_SMOKE_MODE'] === 'gc') {
+    // Verify every GC preset is actually accepted by the installed JVMs: a single
+    // rejected -XX flag aborts the JVM before Minecraft can draw a window.
+    const { gcArgs } = await import('../../src/main/core/gc')
+    const { runCapture } = await import('../../src/main/util/proc')
+    const found = await scanJava(true)
+    const modes = ['auto-zgc', 'generational-zgc', 'g1gc', 'tuned-g1gc'] as const
+    const wanted = process.env['CMC_SMOKE_GC_JAVA']?.split(',').map((v) => Number(v)) ?? [8, 17, 21, 25]
+    for (const candidate of found) {
+      if (!wanted.includes(candidate.major)) continue
+      for (const mode of modes) {
+        const args = [...gcArgs(mode, candidate.major), '-version']
+        const result = await runCapture(candidate.path, args, { timeoutMs: 20000 })
+        const ok = result.code === 0
+        const detail = ok ? '' : ` ${result.text.split('\n').slice(0, 3).join(' | ')}`
+        console.log(`GC-PROBE java=${candidate.major} mode=${mode} code=${result.code} ${ok ? 'OK' : 'FAIL'}${detail}`)
+        if (ok) console.log(`   args=${args.slice(0, -1).join(' ')}`)
+      }
+    }
+    return
+  }
+
   const started = Date.now()
   const report: Record<string, unknown> = { version: VERSION, username: USERNAME }
 
@@ -118,6 +140,12 @@ async function main(): Promise<void> {
     const { applyWindowPreference } = await import('../../src/main/core/optionsTxt')
     const optionsPatch = await applyWindowPreference(gameDir, windowSize)
     console.log(`REPORT-OPTIONS ${optionsPatch}`)
+    // `CMC_SMOKE_GC=auto-zgc|generational-zgc|g1gc|tuned-g1gc|custom` mirrors the
+    // settings page so a smoke run can prove the preset JVM accepts the flags.
+    const { gcArgs, stripGcArgs } = await import('../../src/main/core/gc')
+    const gcMode = (process.env['CMC_SMOKE_GC'] ?? 'tuned-g1gc') as GcMode
+    const gcPresetArgs = gcArgs(gcMode, requiredMajor)
+    console.log(`GC-MODE ${gcMode} -> ${gcPresetArgs.join(' ') || '(none)'}`)
     const plan = buildLaunchPlan({
       instanceId: 'smoke',
       versionId: VERSION,
@@ -127,7 +155,8 @@ async function main(): Promise<void> {
       javaPath,
       javaMajor: requiredMajor,
       memoryMB: 2048,
-      jvmArgs: [],
+      gcArgs: gcPresetArgs,
+      jvmArgs: gcMode === 'custom' ? [] : stripGcArgs([]),
       ctx: currentContext(),
       windowSize,
       // `CMC_SMOKE_PRIORITY=high|normal|low` lets the smoke run prove that the

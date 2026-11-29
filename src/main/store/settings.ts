@@ -1,6 +1,7 @@
 import { totalmem } from 'node:os'
 import { existsSync } from 'node:fs'
-import type { ProcessPriority, Settings } from '@shared/types'
+import type { GcMode, ProcessPriority, Settings } from '@shared/types'
+import { GC_MODES } from '@shared/gc'
 import { getPaths } from '../paths'
 import { readJson, writeJson } from '../util/fsx'
 import { clampMemoryMB } from '../core/memory'
@@ -52,6 +53,11 @@ export function defaultJvmArgs(): string[] {
 }
 
 /** Only the three levels PCL exposes; anything else falls back to `normal`. */
+/** PCL's default is 4 = 调优 G1GC; anything unknown falls back to it. */
+export function normalizeGcMode(raw: unknown): GcMode {
+  return GC_MODES.includes(raw as GcMode) ? (raw as GcMode) : 'tuned-g1gc'
+}
+
 export function normalizePriority(raw: unknown): ProcessPriority {
   if (raw === 'high' || raw === 'low') return raw
   return 'normal'
@@ -70,6 +76,8 @@ export function defaultSettings(): Settings {
     windowMode: 'default',
     windowWidth: DEFAULT_WINDOW_WIDTH,
     windowHeight: DEFAULT_WINDOW_HEIGHT,
+    // PCL ships 调优 G1GC by default (Settings.vb "LaunchAdvanceGC", 4).
+    gcMode: 'tuned-g1gc',
     javaPath: null,
     jvmArgs: [...DEFAULT_JVM_ARGS],
     download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
@@ -98,6 +106,7 @@ export async function loadSettings(): Promise<Settings> {
     launcherVisibility: normalizeVisibility(stored.launcherVisibility),
     windowWidth: clampWindowSize(stored.windowWidth, base.windowWidth),
     windowHeight: clampWindowSize(stored.windowHeight, base.windowHeight),
+    gcMode: normalizeGcMode(stored.gcMode),
     jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
     backgroundImage:
       typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
@@ -119,6 +128,7 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     launcherVisibility: normalizeVisibility(next.launcherVisibility),
     windowWidth: clampWindowSize(next.windowWidth, DEFAULT_WINDOW_WIDTH),
     windowHeight: clampWindowSize(next.windowHeight, DEFAULT_WINDOW_HEIGHT),
+    gcMode: normalizeGcMode(next.gcMode),
     jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
   }
   await writeJson(getPaths().settingsFile, merged)

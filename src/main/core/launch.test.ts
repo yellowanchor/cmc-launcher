@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crashHint, jvmTuningArgs } from './launch'
-
-describe('jvmTuningArgs', () => {
-  it('adds no experimental GC flags on any JVM', () => {
-    // JDK 25 rejects -XX:G1NewSizePercent without UnlockExperimentalVMOptions,
-    // and JDK 8 does not know the mistyped G1NewSpaceSizePercent at all.
-    for (const major of [8, 17, 21, 25]) {
-      const args = jvmTuningArgs(major)
-      expect(args.filter((arg) => arg.startsWith('-XX'))).toEqual([])
-    }
-  })
-})
+import { crashHint } from './launch'
 
 describe('crashHint', () => {
   it('explains an unknown JVM option instead of a silent flash', () => {

@@ -47,6 +47,8 @@ import { offlineAccount } from './auth/offline'
 import { log } from './util/log'
 import { describeWindowSize, resolveWindowSize } from './core/windowSize'
 import { applyWindowPreference } from './core/optionsTxt'
+import { gcArgs, stripGcArgs } from './core/gc'
+import { GC_MODE_LABELS, describeGcEngine, pickGcEngine } from '@shared/gc'
 import { normalizeWindowPreference } from './store/versionDetail'
 import { describeVisibility, visibilityPlan, type VisibilityStep } from './util/visibility'
 
@@ -220,6 +222,18 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const optionsPatch = await applyWindowPreference(gameDir, windowSize).catch(() => 'missing' as const)
   if (optionsPatch === 'patched') log('launch', 'options.txt: fullscreen 已按窗口设置同步')
 
+  // GC preset decides the collector flags; in the other modes the user's own GC
+  // flags are dropped first so the preset really wins (PCL does the same).
+  const gcPresetArgs = gcArgs(settings.gcMode, requiredMajor)
+  const userJvmArgs = [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])]
+  log(
+    'launch',
+    `GC 设置：${GC_MODE_LABELS[settings.gcMode]}（Java ${requiredMajor}）→ ${describeGcEngine(
+      pickGcEngine(settings.gcMode, requiredMajor),
+      requiredMajor
+    )}`
+  )
+
   const plan = buildLaunchPlan({
     instanceId: instance?.id ?? 'default',
     versionId,
@@ -229,7 +243,8 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     javaPath,
     javaMajor: requiredMajor,
     memoryMB,
-    jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
+    gcArgs: gcPresetArgs,
+    jvmArgs: settings.gcMode === 'custom' ? userJvmArgs : stripGcArgs(userJvmArgs),
     ctx: currentContext(),
     windowSize,
     processPriority: settings.processPriority

@@ -65,6 +65,12 @@ export type WindowSizeMode = 'fullscreen' | 'default' | 'launcher' | 'custom' | 
  */
 export type LauncherVisibility = 'close' | 'hide-exit-close' | 'hide-exit-reopen' | 'minimize' | 'keep'
 
+/**
+ * Garbage collector presets, named after PCL's 「内存管理」 combobox
+ * (`LaunchAdvanceGC` 0..4 in the upstream source).
+ */
+export type GcMode = 'auto-zgc' | 'generational-zgc' | 'g1gc' | 'tuned-g1gc' | 'custom'
+
 export interface Settings {
   /**
    * `auto` sizes the heap from free physical memory (and the version's mod
@@ -89,6 +95,12 @@ export interface Settings {
   windowWidth: number
   /** Custom window height in pixels; only used when `windowMode === 'custom'`. */
   windowHeight: number
+  /**
+   * Which garbage collector arguments the launcher adds. Mirrors PCL's 「内存管理」
+   * (`LaunchAdvanceGC`): the ZGC modes fall back to G1GC on old Java / old Windows,
+   * `custom` adds nothing and leaves the JVM arguments alone.
+   */
+  gcMode: GcMode
   javaPath: string | null
   jvmArgs: string[]
   download: {
