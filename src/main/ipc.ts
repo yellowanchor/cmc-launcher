@@ -57,6 +57,7 @@ import {
   updateVersionSettings
 } from './store/versionDetail'
 import { iconFilePath, listPickerIcons } from './store/icons'
+import { applyDefaultIcon } from './store/defaultIcon'
 import { currentContext } from './core/rules'
 import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from './core/memory'
 import { optimizeSystemMemory } from './util/memoryOptimize'
@@ -432,7 +433,6 @@ export function registerIpc(): void {
 
   // Built-in icon library (shipped art + files dropped into CMC/icons/).
   ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))
-
   // Pick one of the built-in icons for a version; `null` clears it again.
   ipcMain.handle(CH.versionSetIcon, async (_e, id: string, iconId: string | null) => {
     const detail = await readVersionDetail(id)
@@ -503,6 +503,7 @@ export function registerIpc(): void {
         // A custom name means the user wants this to look like a pack.
         await ensureInstance({ versionId: targetId, name: targetId, mcVersion: versionId })
       }
+      await applyDefaultIcon(targetId, 'vanilla')
       markStep(taskId, 'done', 'done')
       finishTask(taskId, 'done')
       return ok(result)
@@ -549,6 +550,7 @@ export function registerIpc(): void {
         mcVersion: input.mcVersion,
         loader: { type: input.type, version: input.version }
       })
+      await applyDefaultIcon(result.versionId, input.type)
       markStep(taskId, 'done', 'done')
       finishTask(taskId, 'done')
       return ok(result)

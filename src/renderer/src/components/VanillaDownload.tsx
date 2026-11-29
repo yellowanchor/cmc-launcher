@@ -1,6 +1,7 @@
 import type { LoaderType, LoaderVersionInfo, VersionSummary } from '@shared/types'
 import { defaultVersionName } from '@shared/loaders'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 import { IconCube } from './Icons'
 
 /**
@@ -95,6 +96,33 @@ export function VanillaDownload({
   )
   const picked = useMemo(() => versions.find((v) => v.id === target), [target, versions])
 
+  // Picking a version should hand the user straight to the install card instead
+  // of leaving it below the (possibly long) version list.
+  const installRef = useRef<HTMLDivElement | null>(null)
+  const wantsScroll = useRef(false)
+  const pick = (id: string): void => {
+    wantsScroll.current = true
+    onPick(id)
+  }
+  useEffect(() => {
+    if (!wantsScroll.current || !target) return
+    wantsScroll.current = false
+    installRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [target])
+
+  // Preview the icon this install will get (vanilla = grass block, fabric = cloth …).
+  const [iconMap, setIconMap] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let alive = true
+    void builtinIconMap().then((map) => {
+      if (alive) setIconMap(map)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const loaderIcon = fallbackIconUrl(loaderType, iconMap)
+
   // PCL-style default name shown before the user types anything (`26.3-Fabric 0.20.1`).
   const resolvedName = versionName.trim()
     ? versionName.trim()
@@ -108,7 +136,7 @@ export function VanillaDownload({
           <div className="flex flex-col gap-2">
             {latestRelease && (
               <button
-                onClick={() => onPick(latestRelease.id)}
+                onClick={() => pick(latestRelease.id)}
                 className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition ${
                   target === latestRelease.id
                     ? 'border-accent-dim bg-ink-800'
@@ -126,7 +154,7 @@ export function VanillaDownload({
             )}
             {latestSnapshot && (
               <button
-                onClick={() => onPick(latestSnapshot.id)}
+                onClick={() => pick(latestSnapshot.id)}
                 className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition ${
                   target === latestSnapshot.id
                     ? 'border-accent-dim bg-ink-800'
@@ -169,7 +197,7 @@ export function VanillaDownload({
             {bucket.versions.map((version) => (
               <button
                 key={version.id}
-                onClick={() => onPick(version.id)}
+                onClick={() => pick(version.id)}
                 className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
                   target === version.id
                     ? 'bg-ink-800 text-accent'
@@ -187,9 +215,21 @@ export function VanillaDownload({
       ))}
 
       {target && (
-        <div className="rounded-xl border border-accent-dim bg-ink-900 p-4">
+        <div ref={installRef} className="rounded-xl border border-accent-dim bg-ink-900 p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-200">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-ink-600 bg-ink-850">
+                {loaderIcon ? (
+                  <img
+                    src={loaderIcon}
+                    alt=""
+                    className="h-6 w-6 object-contain"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                ) : (
+                  <IconCube className="h-4 w-4 text-slate-400" />
+                )}
+              </span>
               安装 Minecraft {target}
               {picked && picked.type !== 'release' && (
                 <span className="ml-2 rounded border border-amber-700 px-1.5 py-0.5 text-[10px] text-amber-400">
