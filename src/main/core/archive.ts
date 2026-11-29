@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { getPaths } from '../paths'
 import { basename, dirname, extname, join } from 'node:path'
@@ -151,16 +151,119 @@ export function assertSafeEntries(entries: ArchiveEntry[]): void {
 export interface ExtractOptions {
   /** Number of leading path segments to drop while extracting. */
   stripComponents?: number
+  /**
+   * Only extract entries matching these bsdtar patterns (`overrides/*`).
+   *
+   * Without it we would unpack the whole pack (which for a 1.2 GB pack means
+   * decompressing every mod twice) just to copy a few config files out.
+   */
+  include?: string[]
+  /** Called while entries are written, for the 任务管理 disk progress. */
+  onProgress?: (info: ExtractProgress) => void
 }
 
-/** Extract the whole archive into `destDir` (created when missing). */
+export interface ExtractProgress {
+  files: number
+  filesTotal: number
+  bytes: number
+  bytesTotal: number
+}
+
+interface DetailedEntry extends ArchiveEntry {
+  bytes: number
+}
+
+/** `tar -tvf` so the progress bar knows how many bytes each entry will cost. */
+async function listEntriesDetailed(path: string): Promise<DetailedEntry[]> {
+  const result = await runTar(['-tvf', path])
+  const lines = decodeListing(result.stdout).split(/\r?\n/)
+  const entries: DetailedEntry[] = []
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, '')
+    if (!line) continue
+    // -rw-r--r--  0 0     12345 Nov 29 18:00 some/name.txt
+    const match = /^([dl-])[rwxst-]{9}\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+(.*)$/.exec(line)
+    if (!match) continue
+    const name = match[3].replace(/\\/g, '/')
+    entries.push({ name, isDir: match[1] === 'd', bytes: match[1] === 'd' ? 0 : Number(match[2] ?? 0) })
+  }
+  return entries
+}
+
+/** Extract the whole archive (or only `include` matches) into `destDir`. */
 export async function extractAll(path: string, destDir: string, options: ExtractOptions = {}): Promise<void> {
   mkdirSync(destDir, { recursive: true })
-  const args = ['-xf', path, '-C', destDir]
+  const include = (options.include ?? []).filter(Boolean)
+  const args = ['-xf', path, '-C', destDir, '-v']
   if (options.stripComponents && options.stripComponents > 0) {
     args.push(`--strip-components=${options.stripComponents}`)
   }
-  await runTar(args)
+  for (const pattern of include) args.push(`--include=${pattern}`)
+
+  let sizes = new Map<string, number>()
+  let filesTotal = 0
+  let bytesTotal = 0
+  if (options.onProgress) {
+    const detailed = await listEntriesDetailed(path).catch(() => [] as DetailedEntry[])
+    const matched = detailed.filter(
+      (entry) => !entry.isDir && (include.length === 0 || include.some((pattern) => matchPattern(entry.name, pattern)))
+    )
+    sizes = new Map(matched.map((entry) => [entry.name, entry.bytes]))
+    filesTotal = matched.length
+    bytesTotal = matched.reduce((sum, entry) => sum + entry.bytes, 0)
+    options.onProgress({ files: 0, filesTotal, bytes: 0, bytesTotal })
+  }
+
+  let files = 0
+  let bytes = 0
+  await runTarStreaming(args, (name) => {
+    if (!options.onProgress) return
+    const entry = name.replace(/\\/g, '/')
+    files += 1
+    bytes += sizes.get(entry) ?? 0
+    options.onProgress({ files, filesTotal: Math.max(filesTotal, files), bytes, bytesTotal: Math.max(bytesTotal, bytes) })
+  })
+  if (options.onProgress && files === 0) {
+    options.onProgress({ files: filesTotal, filesTotal, bytes: bytesTotal, bytesTotal })
+  }
+}
+
+/** Minimal glob for bsdtar's `--include` patterns (only `*` matters for us). */
+function matchPattern(name: string, pattern: string): boolean {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+  return new RegExp(`^${escaped}$`).test(name)
+}
+
+/** Same as `runTar` but reports every path bsdtar prints (`-v`). */
+function runTarStreaming(args: string[], onLine: (line: string) => void): Promise<void> {
+  const mapped = args.map((arg) => (arg.startsWith('-') ? arg : toTarPath(arg)))
+  return new Promise((resolve, reject) => {
+    const child = spawn(TAR, mapped, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const pending: Buffer[] = []
+    let stderr: Buffer[] = []
+    child.stdout?.on('data', (chunk: Buffer) => {
+      pending.push(chunk)
+      const buffer = Buffer.concat(pending)
+      const text = decodeListing(buffer)
+      if (text.endsWith('\n') || text.endsWith('\r')) {
+        pending.length = 0
+        for (const line of text.split(/\r?\n/)) {
+          const name = line.trim()
+          if (name) onLine(name)
+        }
+      }
+    })
+    child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk))
+    child.on('error', (error) => reject(error))
+    child.on('close', (code) => {
+      const detail = decodeListing(Buffer.concat(stderr)).trim().slice(0, 400)
+      if (code === 0) {
+        resolve()
+        return
+      }
+      reject(new Error(`压缩包操作失败（tar 退出码 ${code}）${detail ? `：${detail}` : ''}`))
+    })
+  })
 }
 
 /** Read a single text entry (metadata files such as modrinth.index.json). */
@@ -177,8 +280,13 @@ export async function readEntryText(path: string, entryName: string): Promise<st
 }
 
 /** Copy a directory tree (folder-style "懒人包") into `destDir`. */
-export function copyTree(source: string, destDir: string): number {
+export function copyTree(
+  source: string,
+  destDir: string,
+  onProgress?: (files: number, bytes: number) => void
+): number {
   let copied = 0
+  let bytes = 0
   const walk = (from: string, to: string): void => {
     mkdirSync(to, { recursive: true })
     for (const entry of readdirSync(from, { withFileTypes: true })) {
@@ -188,6 +296,12 @@ export function copyTree(source: string, destDir: string): number {
       else if (entry.isFile()) {
         copyFileSync(src, dst)
         copied += 1
+        try {
+          bytes += statSync(src).size
+        } catch {
+          /* size is only for the progress bar */
+        }
+        onProgress?.(copied, bytes)
       }
     }
   }

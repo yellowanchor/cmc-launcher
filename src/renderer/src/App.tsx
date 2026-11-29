@@ -1344,6 +1344,7 @@ export default function App(): React.JSX.Element {
                 <TaskCenter
                   tasks={tasks}
                   onClear={() => void cmc.tasks.clear().then(setTasks).catch(() => undefined)}
+                  onCancel={(id) => void cmc.tasks.cancel(id).then(setTasks).catch(() => undefined)}
                   onClose={() => setDownloadView('form')}
                 />
               </div>

@@ -222,6 +222,8 @@ CurseForge 的特殊处理：它的导出清单里**只有 projectID / fileID**�
 
 实测：用 1.21.4 + Fabric 0.19.3 的 `.mrpack`（带一个 `overrides/config` 文件）导入 → 生成 `versions/1.21.4-Fabric 0.19.3/`（含 `install.json`、`CMC/modpack.json`、`config/cmc-demo.json`），启动日志 `Loading Minecraft 1.21.4 with Fabric Loader 0.19.3` 并进入主菜单。
 
+**覆盖文件（overrides）怎么解压**：早期版本对每个 override 目录都「整包解到临时目录 → 复制出来」，1.17 GB 的包等于解压两遍再拷一遍，任务页就会长时间停在「解压整合包 99%」。现在用 bsdtar 的 `--include` 边过滤边解压，直接写进游戏目录（`extractAll(path, destDir, { stripComponents, include: ['overrides/*'], onProgress })`），实测 1.17 GB 包 / 1025 个覆盖文件 **3.16 秒**完成，进度按文件数与字节实时上报（驱动任务页的「磁盘速度」）。
+
 ## 已知环境坑（都在代码里做了规避）
 
 1. **G: 盘上的 pnpm junction 是畸形的**（目标被写成 `\??\Global\G:\…`），Node 的 `realpathSync` 不解析 → `ERR_MODULE_NOT_FOUND`。必须用 `pnpm-workspace.yaml` 的 `nodeLinker: hoisted` + `publicHoistPattern: ['*']`（`.npmrc` 里写这些键会被 pnpm 11 忽略）。
@@ -321,8 +323,10 @@ docs/ai-analysis.md      AI 分析的完整说明（触发条件/提供方/脱�
 
 `src/main/store/tasks.ts` 在主进程维护任务列表，`src/renderer/src/components/TaskCenter.tsx` 渲染：
 
-* 每个安装任务有固定阶段：准备安装 → 获取版本清单 → 下载版本 JSON → 下载游戏主文件 → 下载支持库 → 解压原生库 → 下载资源文件 → 写入版本元数据。`updateTaskProgress()` 把 `Progress.phase` 映射到阶段，并记录每个阶段的 `done/total`。
-* 总进度按**阶段均值**计算（`taskPercent`），不是按字节：资源阶段报的是文件数、jar 阶段报的是字节，混在一起会让进度条长时间停在 0%。「已下载」显示汇总的文件数，下载速度单独用最近 4 秒的字节采样。
+* 每个安装任务有固定阶段：准备安装 → 获取版本清单 → 下载版本 JSON → 下载游戏主文件 → 下载支持库 → 解压原生库 → 下载资源文件 → 写入版本元数据；整合包导入多两步「下载整合包文件 → 解压整合包」。`updateTaskProgress()` 把 `Progress.phase` 映射到阶段，并记录每个阶段的 `done/total`。
+* 总进度按**阶段均值**计算（`taskPercent`），不是按字节：资源阶段报的是文件数、jar 阶段报的是字节，混在一起会让进度条长时间停在 0%。「已下载」显示汇总的文件数。
+* **下载速度与磁盘速度分开统计**：网络相位（`client`/`libraries`/`assets`/`modpackDownload`）进 `speedBps`，解压相位（`modpack`）进 `diskBps`。整合包解压会往磁盘写 1 GB+ 而几乎不下载，混在一个数字里就会出现「4.9 KB/s 却卡在 99%」的错觉。
+* **取消**：卡片右上角的「取消」调用 `tasks:cancel` → `cancelTask()` 触发该任务绑定的 `AbortController`（安装链路共用 `launchController`），下载与解压都会立刻停下，任务标记为「已取消」。
 * 任务通过 `cmc:tasks` 事件增量推给界面，渲染层首帧还会 `tasks.list()` 补一次，避免错过早期事件；已完成的任务保留 30 分钟再清理（`DONE_TTL_MS`）。
 * 有任务运行时关闭启动器会中断下载，界面在这一栏下方有对应提示。
 

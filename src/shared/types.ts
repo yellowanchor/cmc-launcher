@@ -150,6 +150,8 @@ export type ProgressPhase =
   | 'natives'
   | 'assets'
   | 'modpack'
+  /** Network phase while importing a pack (kept apart so 磁盘速度 stays disk-only). */
+  | 'modpackDownload'
   | 'done'
   | 'error'
 
@@ -192,6 +194,10 @@ export interface TaskView {
   bytesTotal: number
   /** Bytes per second over the last few samples (0 when idle). */
   speedBps: number
+  /** Disk write throughput during extraction (kept apart from speedBps). */
+  diskBps: number
+  /** Bytes written so far by the disk phase, used to compute diskBps. */
+  diskBytesDone?: number
   /** Files still missing right now — PCL2's 剩余文件. */
   remaining: number
   message?: string
@@ -505,6 +511,7 @@ export type ApiErrorCode =
   | 'AUTH_FAILED'
   | 'DISK_FULL'
   | 'INVALID_ARG'
+  | 'CANCELLED'
   | 'INTERNAL'
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; code: ApiErrorCode; message: string }
@@ -577,6 +584,7 @@ export const CH = {
   openFolder: 'shell:openFolder',
   tasksList: 'tasks:list',
   tasksClear: 'tasks:clear',
+  tasksCancel: 'tasks:cancel',
   aiConfigGet: 'ai:config:get',
   aiConfigSet: 'ai:config:set',
   aiTest: 'ai:test',

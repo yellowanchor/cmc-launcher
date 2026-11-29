@@ -26,6 +26,8 @@ const MAX_SAMPLES = 40
 
 const tasks = new Map<string, TaskView>()
 const samples = new Map<string, Sample[]>()
+const diskSamples = new Map<string, Sample[]>()
+const aborters = new Map<string, () => void>()
 let seq = 0
 let listener: ((tasks: TaskView[]) => void) | null = null
 
@@ -81,14 +83,32 @@ export function beginTask(title: string, kind: TaskView['kind'], steps: StepSeed
     bytesDone: 0,
     bytesTotal: 0,
     speedBps: 0,
+    diskBps: 0,
     remaining: 0,
     startedAt: now,
     updatedAt: now
   })
   samples.set(id, [])
+  diskSamples.set(id, [])
   log('task', `begin ${title}`)
   emit()
   return id
+}
+
+/** Let a task be cancelled from the UI (`取消` in 任务管理). */
+export function bindTaskAbort(taskId: string, abort: () => void): void {
+  aborters.set(taskId, abort)
+}
+
+export function cancelTask(taskId: string): TaskView[] {
+  const task = tasks.get(taskId)
+  if (!task || task.status !== 'running') return snapshot()
+  log('task', `cancel ${task.title}`)
+  const abort = aborters.get(taskId)
+  aborters.delete(taskId)
+  abort?.()
+  finishTask(taskId, 'failed', '已取消')
+  return snapshot()
 }
 
 function stepOf(task: TaskView, id: string): TaskStep | undefined {
@@ -121,7 +141,8 @@ const PHASE_STEP: Partial<Record<ProgressPhase, string>> = {
   libraries: 'libraries',
   natives: 'natives',
   assets: 'assets',
-  modpack: 'modpack'
+  modpack: 'modpack',
+  modpackDownload: 'modpackFiles'
 }
 
 /**
@@ -158,21 +179,34 @@ export function updateTaskProgress(taskId: string, progress: Progress): void {
   task.remaining = Math.max(0, progress.total - progress.done)
 
   const now = Date.now()
-  const list = samples.get(taskId) ?? []
-  const bytes = Math.max(task.bytesDone, progress.bytesDone)
-  if (bytes > task.bytesDone || list.length === 0) {
+  // Disk-heavy phases (modpack extraction, installer patching) write far more
+  // bytes than they download, so they get their own meter — otherwise the
+  // 下载速度 card shows 5 KB/s while 1.5 GB is being written to disk.
+  const diskPhase = progress.phase === 'modpack'
+  const list = (diskPhase ? diskSamples.get(taskId) : samples.get(taskId)) ?? []
+  const bytes = diskPhase
+    ? Math.max(task.diskBytesDone ?? 0, progress.bytesDone)
+    : Math.max(task.bytesDone, progress.bytesDone)
+  if (bytes > (diskPhase ? (task.diskBytesDone ?? 0) : task.bytesDone) || list.length === 0) {
     list.push({ at: now, bytes })
     if (list.length > MAX_SAMPLES) list.splice(0, list.length - MAX_SAMPLES)
-    samples.set(taskId, list)
+    if (diskPhase) diskSamples.set(taskId, list)
+    else samples.set(taskId, list)
   }
 
   const oldest = list.find((sample) => now - sample.at <= SPEED_WINDOW_MS)
   const latest = list[list.length - 1]
-  if (oldest && latest && latest.at > oldest.at) {
-    task.speedBps = Math.max(0, ((latest.bytes - oldest.bytes) * 1000) / (latest.at - oldest.at))
+  const bps = oldest && latest && latest.at > oldest.at ? Math.max(0, ((latest.bytes - oldest.bytes) * 1000) / (latest.at - oldest.at)) : 0
+  if (diskPhase) {
+    task.diskBps = bps
+    task.diskBytesDone = bytes
+    // A finished extraction leaves the disk idle again.
+    if (progress.done >= progress.total && progress.total > 0) task.diskBps = 0
+  } else if (bps > 0) {
+    task.speedBps = bps
   }
 
-  task.bytesDone = bytes
+  if (!diskPhase) task.bytesDone = bytes
   task.bytesTotal = Math.max(task.bytesTotal, progress.bytesTotal)
   task.updatedAt = now
   emit()
@@ -185,6 +219,8 @@ export function finishTask(taskId: string, status: 'done' | 'failed', message?: 
   task.message = message
   task.remaining = 0
   task.speedBps = 0
+  task.diskBps = 0
+  aborters.delete(taskId)
   task.updatedAt = Date.now()
   if (status === 'done') {
     for (const step of task.steps) if (step.status !== 'failed') step.status = 'done'

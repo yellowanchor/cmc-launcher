@@ -135,7 +135,7 @@ interface Bridge {
     clearBackground: () => Promise<unknown>
     backgroundData: () => Promise<unknown>
   }
-  tasks: { list: () => Promise<unknown>; clear: () => Promise<unknown> }
+  tasks: { list: () => Promise<unknown>; clear: () => Promise<unknown>; cancel: (id: string) => Promise<unknown> }
   ai: {
     config: () => Promise<unknown>
     save: (patch: unknown) => Promise<unknown>
@@ -181,7 +181,8 @@ export const appInfo = (): Promise<AppInfo> => unwrap<AppInfo>(bridge.appInfo())
 /** Download / install jobs shown on the 任务管理 page. */
 export const tasks = {
   list: (): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.list()),
-  clear: (): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.clear())
+  clear: (): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.clear()),
+  cancel: (id: string): Promise<TaskView[]> => unwrap<TaskView[]>(bridge.tasks.cancel(id))
 }
 
 export const versions = (includeSnapshots = false): Promise<VersionSummary[]> =>

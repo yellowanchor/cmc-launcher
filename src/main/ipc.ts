@@ -57,6 +57,8 @@ import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
   beginTask,
+  bindTaskAbort,
+  cancelTask,
   clearTasks,
   finishTask,
   listTasks,
@@ -173,6 +175,7 @@ const INSTALL_STEPS: StepSeed[] = [
   { id: 'libraries', label: '下载支持库' },
   { id: 'natives', label: '解压原生库' },
   { id: 'assets', label: '下载资源文件' },
+  { id: 'modpackFiles', label: '下载整合包文件' },
   { id: 'modpack', label: '解压整合包' },
   { id: 'done', label: '写入版本元数据' }
 ]
@@ -429,6 +432,10 @@ export function registerIpc(): void {
 
   ipcMain.handle(CH.tasksList, () => ok(listTasks()))
   ipcMain.handle(CH.tasksClear, () => ok(clearTasks()))
+  ipcMain.handle(CH.tasksCancel, (_e, id: string) => {
+    if (typeof id !== 'string' || !id) return fail('INVALID_ARG', '缺少任务 ID')
+    return ok(cancelTask(id))
+  })
 
   ipcMain.handle(CH.appInfo, () =>
     ok({
@@ -772,6 +779,8 @@ export function registerIpc(): void {
     try {
       launchController?.abort()
       launchController = new AbortController()
+      // 任务管理里的「取消」按钮走的就是这个 signal。
+      bindTaskAbort(taskId, () => launchController?.abort())
       const result = await installVanilla(targetId, {
         aliasOf: targetId === versionId ? undefined : versionId,
         mcVersion: versionId,
@@ -788,7 +797,12 @@ export function registerIpc(): void {
       finishTask(taskId, 'done')
       return ok(result)
     } catch (error) {
-      finishTask(taskId, 'failed', String(error))
+      const cancelled = launchController?.signal.aborted === true
+      finishTask(taskId, 'failed', cancelled ? '已取消' : String(error))
+      if (cancelled) {
+        log('install', `cancelled: ${taskId}`)
+        return fail('CANCELLED', '已取消')
+      }
       emitProgress({
         phase: 'error',
         done: 0,
@@ -817,6 +831,8 @@ export function registerIpc(): void {
     try {
       launchController?.abort()
       launchController = new AbortController()
+      // 任务管理里的「取消」按钮走的就是这个 signal。
+      bindTaskAbort(taskId, () => launchController?.abort())
       const result = await installLoader({
         ...input,
         onProgress,
@@ -838,7 +854,12 @@ export function registerIpc(): void {
       finishTask(taskId, 'done')
       return ok(result)
     } catch (error) {
-      finishTask(taskId, 'failed', String(error))
+      const cancelled = launchController?.signal.aborted === true
+      finishTask(taskId, 'failed', cancelled ? '已取消' : String(error))
+      if (cancelled) {
+        log('install', `cancelled: ${taskId}`)
+        return fail('CANCELLED', '已取消')
+      }
       emitProgress({
         phase: 'error',
         done: 0,
@@ -936,6 +957,8 @@ export function registerIpc(): void {
       if (!input?.path) return fail('INVALID_ARG', '缺少整合包路径')
       launchController?.abort()
       launchController = new AbortController()
+      // 任务管理里的「取消」按钮走的就是这个 signal。
+      bindTaskAbort(taskId, () => launchController?.abort())
       const result = await installModpack({
         path: input.path,
         ...(input.name?.trim() ? { name: input.name.trim() } : {}),
@@ -964,7 +987,12 @@ export function registerIpc(): void {
         destDir: result.destDir
       })
     } catch (error) {
-      finishTask(taskId, 'failed', String(error))
+      const cancelled = launchController?.signal.aborted === true
+      finishTask(taskId, 'failed', cancelled ? '已取消' : String(error))
+      if (cancelled) {
+        log('install', `cancelled: ${taskId}`)
+        return fail('CANCELLED', '已取消')
+      }
       emitProgress({
         phase: 'error',
         done: 0,

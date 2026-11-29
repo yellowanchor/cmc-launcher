@@ -82,7 +82,8 @@ const api = {
   },
   tasks: {
     list: () => ipcRenderer.invoke(CH.tasksList),
-    clear: () => ipcRenderer.invoke(CH.tasksClear)
+    clear: () => ipcRenderer.invoke(CH.tasksClear),
+    cancel: (id: string) => ipcRenderer.invoke(CH.tasksCancel, id)
   },
   ai: {
     config: () => ipcRenderer.invoke(CH.aiConfigGet),

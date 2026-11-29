@@ -10,7 +10,15 @@ import { downloadMany, type DownloadTask } from '../net/download'
 import { getPaths, instanceGameDir, versionMetaDir } from '../paths'
 import { ensureInstance } from '../store/instances'
 import { installLoader, installVanilla } from './install'
-import { assertSafeEntries, copyTree, extractAll, listEntries, readEntryText, type ArchiveEntry } from './archive'
+import {
+  assertSafeEntries,
+  copyTree,
+  extractAll,
+  listEntries,
+  readEntryText,
+  type ArchiveEntry,
+  type ExtractProgress
+} from './archive'
 
 /**
  * Modpack import.
@@ -539,13 +547,27 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
     emit({ phase: 'modpack', done: 0, total: 1, bytesDone: 0, bytesTotal: 0, current: '整合包', message: '正在解压整合包…' })
 
     let copied = 0
+    const diskProgress = (files: number, bytes: number, filesTotal: number, bytesTotal: number): void => {
+      emit({
+        phase: 'modpack',
+        done: files,
+        total: Math.max(filesTotal, files),
+        bytesDone: bytes,
+        bytesTotal: Math.max(bytesTotal, bytes),
+        current: '整合包',
+        message: `解压整合包 ${files}${filesTotal > 0 ? `/${filesTotal}` : ''} 个文件`
+      })
+    }
     if (isFolder) {
       const source = descriptor.packRoot || request.path
-      copied = copyTree(source, destDir)
+      copied = copyTree(source, destDir, (files, bytes) => diskProgress(files, bytes, 0, 0))
       log('modpack', `copied ${copied} file(s) from ${source} into ${destDir}`)
     } else {
       const gameRoot = detectGameRoot(await archiveNames(request.path))
-      await extractAll(request.path, destDir, { stripComponents: gameRoot?.strip ?? 0 })
+      await extractAll(request.path, destDir, {
+        stripComponents: gameRoot?.strip ?? 0,
+        onProgress: (info) => diskProgress(info.files, info.bytes, info.filesTotal, info.bytesTotal)
+      })
       log('modpack', `extracted archive into ${destDir} (strip=${gameRoot?.strip ?? 0})`)
     }
 
@@ -633,7 +655,7 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
     for (const entry of entries) {
       index += 1
       emit({
-        phase: 'modpack',
+        phase: 'modpackDownload',
         done: index,
         total: entries.length,
         bytesDone: 0,
@@ -670,14 +692,14 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
       signal: request.signal,
       onProgress: (_done, _total, bytesDone, bytesTotal, label) => {
         done = Math.max(done, _done)
-        emit({ phase: 'modpack', done, total, bytesDone, bytesTotal, current: label, message: `下载整合包文件 ${done}/${total}` })
+        emit({ phase: 'modpackDownload', done, total, bytesDone, bytesTotal, current: label, message: `下载整合包文件 ${done}/${total}` })
       }
     })
     installedFiles = total - failed.length
     for (const item of failed) failedFiles.push({ path: item.task.label ?? '', error: item.error.message })
   }
 
-  const copiedOverrides = await extractOverrides(request.path, descriptor, gameDir)
+  const copiedOverrides = await extractOverrides(request.path, descriptor, gameDir, emit)
   log('modpack', `overrides copied: ${copiedOverrides} entries into ${gameDir}`)
 
   await writePackMarker(versionId, descriptor, request.path, copiedOverrides)
@@ -748,20 +770,49 @@ async function writePackMarker(versionId: string, descriptor: ModpackDescriptor,
   })
 }
 
-/** Extract only the override folders into the instance directory. */
-async function extractOverrides(archivePath: string, descriptor: ModpackDescriptor, gameDir: string): Promise<number> {
+/**
+ * Extract only the override folders into the instance directory.
+ *
+ * The old implementation extracted the *whole* archive into a scratch folder and
+ * then copied the overrides out of it — for a 1.2 GB pack with three override
+ * folders that meant 3× decompression plus a copy, which is why 解压整合包 sat
+ * at 99% for minutes. bsdtar can filter while extracting (`--include`), so we
+ * write straight into the game directory and stream progress to 任务管理.
+ */
+async function extractOverrides(
+  archivePath: string,
+  descriptor: ModpackDescriptor,
+  gameDir: string,
+  emit?: (progress: Progress) => void
+): Promise<number> {
   let copied = 0
-  for (const dir of descriptor.overrideDirs) {
+  for (const [index, dir] of descriptor.overrideDirs.entries()) {
     const prefix = dir.endsWith('/') ? dir : `${dir}/`
     const entries = await listEntries(archivePath).catch(() => [] as ArchiveEntry[])
-    const names = entries.filter((entry) => !entry.isDir && entry.name.startsWith(prefix)).map((entry) => entry.name)
-    if (names.length === 0) continue
-    const scratch = join(getPaths().dataDir, 'tmp', 'overrides', `${Date.now()}-${copied}`)
-    await ensureDir(scratch)
+    const count = entries.filter((entry) => !entry.isDir && entry.name.startsWith(prefix)).length
+    if (count === 0) continue
     const depth = prefix.split('/').filter(Boolean).length
-    await extractAll(archivePath, scratch, { stripComponents: depth })
-    copied += copyTree(scratch, gameDir)
-    await fsp.rm(scratch, { recursive: true, force: true }).catch(() => undefined)
+    log('modpack', `extracting ${prefix} into ${gameDir} (${count} entries)`)
+    await extractAll(archivePath, gameDir, {
+      stripComponents: depth,
+      include: [`${prefix}*`],
+      ...(emit
+        ? {
+            onProgress: (info: ExtractProgress) => {
+              emit({
+                phase: 'modpack',
+                done: index * 1_000_000 + info.files,
+                total: index * 1_000_000 + Math.max(info.filesTotal, info.files) + 999_999,
+                bytesDone: info.bytes,
+                bytesTotal: Math.max(info.bytesTotal, info.bytes),
+                current: prefix,
+                message: `解压覆盖文件 ${info.files}/${info.filesTotal}`
+              })
+            }
+          }
+        : {})
+    })
+    copied += count
   }
   return copied
 }

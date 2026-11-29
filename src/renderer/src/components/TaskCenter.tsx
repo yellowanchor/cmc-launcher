@@ -10,10 +10,11 @@ import { useMemo } from 'react'
 interface Props {
   tasks: TaskView[]
   onClear: () => void
+  onCancel: (id: string) => void
   onClose: () => void
 }
 
-export function TaskCenter({ tasks, onClear, onClose }: Props): React.JSX.Element {
+export function TaskCenter({ tasks, onClear, onCancel, onClose }: Props): React.JSX.Element {
   const active = tasks.filter((task) => task.status === 'running')
   const stats = useMemo(() => overall(tasks), [tasks])
 
@@ -42,6 +43,7 @@ export function TaskCenter({ tasks, onClear, onClose }: Props): React.JSX.Elemen
           <StatCard label="总进度" value={`${stats.percent.toFixed(2)} %`} />
           <StatCard label="任务数" value={`${active.length}`} />
           <StatCard label="下载速度" value={formatSpeed(stats.speedBps)} />
+          <StatCard label="磁盘速度" value={formatSpeed(stats.diskBps)} />
           <StatCard label="剩余文件" value={`${stats.remaining}`} />
           <StatCard label="已下载" value={`${stats.filesDone} / ${stats.filesTotal} 个文件`} />
           <p className="px-1 text-[10.5px] leading-relaxed text-slate-500">
@@ -58,7 +60,7 @@ export function TaskCenter({ tasks, onClear, onClose }: Props): React.JSX.Elemen
             </div>
           )}
           {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
+            <TaskCard key={task.id} task={task} onCancel={onCancel} />
           ))}
         </div>
       </div>
@@ -75,9 +77,10 @@ function StatCard({ label, value }: { label: string; value: string }): React.JSX
   )
 }
 
-function TaskCard({ task }: { task: TaskView }): React.JSX.Element {
+function TaskCard({ task, onCancel }: { task: TaskView; onCancel: (id: string) => void }): React.JSX.Element {
   const percent = taskPercent(task)
   const doneSteps = task.steps.filter((step) => step.status === 'done').length
+  const running = task.status === 'running'
 
   return (
     <div className="rounded-xl border border-ink-700 bg-ink-900 p-3.5">
@@ -89,13 +92,24 @@ function TaskCard({ task }: { task: TaskView }): React.JSX.Element {
             {task.message ? ` · ${task.message}` : ''}
           </div>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="text-base font-semibold text-accent">
-            {task.status === 'running' ? `${percent.toFixed(1)}%` : task.status === 'done' ? '完成' : '失败'}
+        <div className="flex shrink-0 items-start gap-2">
+          <div className="text-right">
+            <div className="text-base font-semibold text-accent">
+              {running ? `${percent.toFixed(1)}%` : task.status === 'done' ? '完成' : '失败'}
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              {doneSteps}/{task.steps.length} 个阶段
+            </div>
           </div>
-          <div className="text-[10.5px] text-slate-500">
-            {doneSteps}/{task.steps.length} 个阶段
-          </div>
+          {running && (
+            <button
+              className="rounded-lg border border-rose-800 bg-rose-950/40 px-2 py-1 text-[11px] text-rose-300 transition hover:border-rose-500 hover:text-rose-200"
+              onClick={() => onCancel(task.id)}
+              title="取消这个任务的全部操作"
+            >
+              取消
+            </button>
+          )}
         </div>
       </div>
 
@@ -158,12 +172,14 @@ function statusLabel(task: TaskView): string {
 function overall(tasks: TaskView[]): {
   percent: number
   speedBps: number
+  diskBps: number
   remaining: number
   filesDone: number
   filesTotal: number
 } {
   let percent = 0
   let speedBps = 0
+  let diskBps = 0
   let remaining = 0
   let filesDone = 0
   let filesTotal = 0
@@ -173,12 +189,20 @@ function overall(tasks: TaskView[]): {
     count += 1
     percent += taskPercent(task)
     speedBps += task.speedBps
+    diskBps += task.diskBps
     remaining += task.remaining
     const files = taskFiles(task)
     filesDone += files.done
     filesTotal += files.total
   }
-  return { percent: count > 0 ? percent / count : 0, speedBps, remaining, filesDone, filesTotal }
+  return {
+    percent: count > 0 ? percent / count : 0,
+    speedBps,
+    diskBps,
+    remaining,
+    filesDone,
+    filesTotal
+  }
 }
 
 /**
