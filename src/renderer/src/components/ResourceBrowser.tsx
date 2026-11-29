@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ZombieLoader } from './ZombieLoader'
+import { IconClock, IconDownload, IconLayers } from './Icons'
 import type {
   ContentHit,
   ContentInstallPlan,
@@ -687,10 +688,19 @@ export default function ResourceBrowser({
                   </div>
                   <p className="line-clamp-2 text-xs text-slate-400">{hit.description}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                    <span>◎ {loadersSummary(hit)}</span>
-                    <span>↓ {formatCount(hit.downloads)}</span>
-                    <span>↑ {formatRelative(hit.updated)}</span>
-                    <span>◎ Modrinth</span>
+                    <span className="flex items-center gap-1">
+                      <IconLayers className="h-3 w-3" />
+                      {loadersSummary(hit)}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <IconDownload className="h-3 w-3" />
+                      {formatCount(hit.downloads)}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <IconClock className="h-3 w-3" />
+                      {formatRelative(hit.updated)}
+                    </span>
+                    <span>Modrinth</span>
                   </div>
                 </div>
               </button>

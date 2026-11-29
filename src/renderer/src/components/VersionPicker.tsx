@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LocalVersionInfo } from '@shared/types'
-import { IconTrash } from './Icons'
+import { IconChevronDown, IconTrash } from './Icons'
 
 interface Props {
   versions: LocalVersionInfo[]
@@ -51,7 +51,11 @@ export function VersionPicker({ versions, current, label, onSelect, onDelete }: 
         {current && !current.installed && (
           <span className="shrink-0 text-[10px] text-amber-500">未完整</span>
         )}
-        <span className={`text-[10px] text-slate-500 transition ${open ? 'rotate-180' : ''}`}>▾</span>
+        <IconChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
       {open && (

@@ -1,5 +1,6 @@
 import type { TaskStep, TaskView } from '@shared/types'
 import { useMemo } from 'react'
+import { IconCheck, IconCross } from './Icons'
 
 /**
  * 任务管理 — modelled on PCL2's task page: a stats column on the left
@@ -132,11 +133,12 @@ function TaskCard({ task, onCancel }: { task: TaskView; onCancel: (id: string) =
 }
 
 function StepRow({ step }: { step: TaskStep }): React.JSX.Element {
-  const marks: Record<TaskStep['status'], string> = {
-    pending: '·',
-    running: '›',
-    done: '✓',
-    failed: '✗'
+  const markClass = 'h-3 w-3'
+  const marks: Record<TaskStep['status'], React.JSX.Element> = {
+    pending: <span className="text-slate-600">·</span>,
+    running: <span className="text-accent">›</span>,
+    done: <IconCheck className={markClass} />,
+    failed: <IconCross className={markClass} />
   }
   const tone =
     step.status === 'done'

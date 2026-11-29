@@ -9,6 +9,7 @@ import {
 } from '@shared/ai'
 import * as cmc from '../lib/api'
 import { AiContextPreview } from './AiContextPreview'
+import { IconCheck, IconCross } from './Icons'
 
 interface Props {
   versionId?: string
@@ -377,8 +378,10 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
         ) : null}
 
         {status ? (
-          <p className={`text-xs ${status.ok ? 'text-accent' : 'text-red-400'}`}>
-            {status.ok ? '✓ ' : '✗ '}
+          <p
+            className={`flex items-center gap-1.5 text-xs ${status.ok ? 'text-accent' : 'text-red-400'}`}
+          >
+            {status.ok ? <IconCheck className="h-3.5 w-3.5" /> : <IconCross className="h-3.5 w-3.5" />}
             {status.message}
           </p>
         ) : null}

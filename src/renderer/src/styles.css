@@ -75,20 +75,44 @@ body {
   opacity: 0.55;
 }
 
-/* Native dropdown panels are painted by the OS, so they need explicit colours. */
+/* Every dropdown shares one look: same border radius, ink-600 outline and a
+   rounded chevron drawn in SVG (matching components/Icons.tsx) instead of the
+   OS arrow or the old two-gradient notch. */
+/* `.input` is a class selector, so it out-ranks the bare element rule: match
+   `select.input` as well or every dropdown keeps the class padding and loses
+   the chevron (the class shorthand also resets background-image). */
+select,
 select.input {
   appearance: none;
-  padding-right: 1.5rem;
-  background-image:
-    linear-gradient(45deg, transparent 50%, #7c8b9c 50%),
-    linear-gradient(135deg, #7c8b9c 50%, transparent 50%);
-  background-position:
-    calc(100% - 13px) calc(50% + 1px),
-    calc(100% - 9px) calc(50% + 1px);
-  background-size:
-    4px 4px,
-    4px 4px;
+  -webkit-appearance: none;
+  padding-right: 1.75rem;
+  background-color: var(--color-ink-850);
+  border: 1px solid var(--color-ink-600);
+  border-radius: 0.5rem;
+  color: var(--color-ink-100, #e6edf5);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c8b9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 0.7rem 0.7rem;
+  cursor: pointer;
+}
+
+select:hover:not(:disabled),
+select.input:hover:not(:disabled) {
+  border-color: var(--color-ink-500);
+}
+
+select:focus {
+  border-color: var(--color-accent-dim);
+}
+
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 select.input option,
@@ -212,6 +236,157 @@ html[data-anim='off'] *::after {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 1ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .card-enter {
+    animation: none;
+  }
+}
+
+/* Search wait animation: a 2.5D block zombie jogging around a dotted ring.
+   The mob is six CSS-3D cuboids (see ZombieLoader.tsx); the walk cycle uses
+   steps(1, end) so limbs snap between 4 poses — Minecraft animates mobs at a
+   low tick rate, and easing them smoothly looked wrong. */
+.zombie-runner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 54px;
+  height: 76px;
+  offset-path: circle(30px at 52px 52px);
+  offset-rotate: 0deg;
+  animation: zombie-run 4.2s linear infinite;
+}
+
+.zombie-flip {
+  width: 100%;
+  height: 100%;
+  animation: zombie-face 4.2s steps(1, end) infinite;
+}
+
+.z3d-shadow {
+  position: absolute;
+  left: 50%;
+  top: 50px;
+  width: 26px;
+  height: 8px;
+  margin-left: -13px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0) 70%);
+  filter: blur(1px);
+}
+
+.z3d-scene {
+  position: absolute;
+  inset: 0;
+  perspective: 420px;
+}
+
+.z3d-root {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(-12deg) rotateY(-42deg) scale(1.16);
+  animation: z3d-bob 0.8s steps(1, end) infinite;
+}
+
+.z3d-leg,
+.z3d-arm {
+  transform-style: preserve-3d;
+  animation-duration: 0.8s;
+  animation-timing-function: steps(1, end);
+  animation-iteration-count: infinite;
+}
+
+.z3d-leg {
+  transform-origin: 50% 0%;
+  animation-name: z3d-leg-swing;
+}
+
+.z3d-arm {
+  transform-origin: 50% 6%;
+  animation-name: z3d-arm-swing;
+}
+
+.z3d-leg-back,
+.z3d-arm-front {
+  animation-delay: -0.4s;
+}
+
+@keyframes zombie-run {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes zombie-face {
+  0%,
+  49.99% {
+    transform: scaleX(-1);
+  }
+  50%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes z3d-bob {
+  0%,
+  49.99% {
+    transform: translateY(-1px) rotateX(-12deg) rotateY(-42deg) scale(1.16);
+  }
+  50%,
+  100% {
+    transform: translateY(0) rotateX(-12deg) rotateY(-42deg) scale(1.16);
+  }
+}
+
+@keyframes z3d-leg-swing {
+  0%,
+  100% {
+    transform: rotateX(28deg);
+  }
+  25% {
+    transform: rotateX(4deg);
+  }
+  50% {
+    transform: rotateX(-28deg);
+  }
+  75% {
+    transform: rotateX(4deg);
+  }
+}
+
+@keyframes z3d-arm-swing {
+  0%,
+  100% {
+    transform: rotateX(-22deg);
+  }
+  25% {
+    transform: rotateX(0deg);
+  }
+  50% {
+    transform: rotateX(22deg);
+  }
+  75% {
+    transform: rotateX(0deg);
+  }
+}
+
+html[data-anim='off'] .zombie-runner,
+html[data-anim='off'] .zombie-flip,
+html[data-anim='off'] .z3d-root,
+html[data-anim='off'] .z3d-leg,
+html[data-anim='off'] .z3d-arm {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

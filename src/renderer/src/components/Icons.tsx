@@ -143,3 +143,95 @@ export function IconSparkle({ className }: IconProps): React.JSX.Element {
     className
   )
 }
+
+/** Chevron used by every dropdown so the arrow matches the nav glyphs. */
+export function IconChevronDown({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? 'h-3.5 w-3.5'}
+    >
+      <path d="M6 9.5l6 6 6-6" />
+    </svg>
+  )
+}
+
+/** Small tick for "ok" states. */
+export function IconCheck({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? 'h-3.5 w-3.5'}
+    >
+      <path d="M5 12.5l4.5 4.5L19 7" />
+    </svg>
+  )
+}
+
+/** Small cross for "failed" states. */
+export function IconCross({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      className={className ?? 'h-3.5 w-3.5'}
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+
+/** Stacked layers, used for the supported-loader badges. */
+export function IconLayers({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? 'h-3.5 w-3.5'}
+    >
+      <path d="M12 3.5l8 4-8 4-8-4z" />
+      <path d="M4 12l8 4 8-4" />
+      <path d="M4 16.5l8 4 8-4" />
+    </svg>
+  )
+}
+
+/** Clock, used for "last updated" timestamps. */
+export function IconClock({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? 'h-3.5 w-3.5'}
+    >
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  )
+}
