@@ -136,6 +136,9 @@ export default function App(): React.JSX.Element {
   const [draggingFile, setDraggingFile] = useState(false)
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [curseKeyDraft, setCurseKeyDraft] = useState('')
+  const [testingCurseKey, setTestingCurseKey] = useState(false)
+  const [curseStatus, setCurseStatus] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   /** Live log panel visibility (persisted as settings.showLogPanel, default off). */
   const [showLog, setShowLog] = useState(false)
   /**
@@ -635,6 +638,12 @@ export default function App(): React.JSX.Element {
       setError(errText(e))
     }
   }, [])
+
+  // The CurseForge key is edited in a password input, so keep a draft mirror
+  // and only write it back on blur / test.
+  useEffect(() => {
+    setCurseKeyDraft(settings?.curseForgeKey ?? '')
+  }, [settings?.curseForgeKey])
 
   // 设置 → 界面 controls the motion system through a root attribute so CSS can
   // kill every transition in one place (see styles.css `data-anim`).
@@ -1543,6 +1552,50 @@ export default function App(): React.JSX.Element {
                       </select>
                     </dd>
                   </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-[12px] text-slate-400">CurseForge Key</dt>
+                    <dd className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                      <input
+                        type="password"
+                        value={settings?.curseForgeKey ?? ''}
+                        onChange={(event) => setCurseKeyDraft(event.target.value)}
+                        onBlur={() => {
+                          if (curseKeyDraft === (settings?.curseForgeKey ?? '')) return
+                          void patchSettings({ curseForgeKey: curseKeyDraft.trim() })
+                        }}
+                        placeholder="粘贴 CurseForge 控制台里的 API Key"
+                        className="min-w-0 flex-1 rounded-lg border border-ink-600 bg-ink-850 px-2 py-1.5 text-left text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+                      />
+                      <button
+                        className="btn h-8 shrink-0 px-3 text-[11px]"
+                        disabled={testingCurseKey}
+                        onClick={() => {
+                          void (async () => {
+                            setTestingCurseKey(true)
+                            try {
+                              await patchSettings({ curseForgeKey: curseKeyDraft.trim() })
+                              const result = await cmc.testCurseKey(curseKeyDraft.trim())
+                              setCurseStatus({ tone: result.ok ? 'ok' : 'bad', text: result.message })
+                            } catch (error) {
+                              setError(errText(error))
+                            } finally {
+                              setTestingCurseKey(false)
+                            }
+                          })()
+                        }}
+                      >
+                        {testingCurseKey ? '测试中…' : '测试'}
+                      </button>
+                    </dd>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    在 console.curseforge.com 的 API Keys 页创建；只存在本机 CMC/settings.json，不会进仓库。
+                    {curseStatus && (
+                      <span className={curseStatus.tone === 'ok' ? ' ml-1 text-accent' : ' ml-1 text-red-400'}>
+                        {curseStatus.text}
+                      </span>
+                    )}
+                  </p>
                 </dl>
               </div>
 

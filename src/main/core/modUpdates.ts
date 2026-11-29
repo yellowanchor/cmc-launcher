@@ -1,8 +1,9 @@
 import AdmZip from 'adm-zip'
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LoaderType, ModUpdate, ModUpdateReport } from '@shared/types'
-import { exists, sha1File } from '../util/fsx'
+import type { LoaderType, ModUpdate, ModUpdateApplyResult, ModUpdateReport } from '@shared/types'
+import { exists, ensureDir, sha1File } from '../util/fsx'
+import { downloadOne } from '../net/download'
 import { log } from '../util/log'
 
 const MODRINTH = 'https://api.modrinth.com/v2'
@@ -189,6 +190,8 @@ export async function checkModUpdates(input: {
     const newest = latest[mod.hash]
     if (!newest || newest.id === installed.id) continue
     const project = projects.get(newest.project_id) ?? projects.get(installed.project_id)
+    const primary = newest.files?.find((file) => file.primary) ?? newest.files?.[0]
+    const hashes = (newest as { hashes?: { sha1?: string } }).hashes
     const update: ModUpdate = {
       file: mod.file,
       name: project?.title ?? mod.displayName,
@@ -201,7 +204,12 @@ export async function checkModUpdates(input: {
       pageUrl: project?.slug
         ? `https://modrinth.com/mod/${project.slug}/version/${newest.id}`
         : `https://modrinth.com/mod/${newest.project_id}`,
-      changelog: newest.changelog ?? null
+      changelog: newest.changelog ?? null,
+      versionId: newest.id,
+      downloadUrl: primary?.url ?? null,
+      fileName: primary?.filename ?? null,
+      sha1: hashes?.sha1 ?? null,
+      fileSize: (newest as { files?: { size?: number }[] }).files?.[0]?.size ?? null
     }
     report.updates.push(update)
   }
@@ -212,4 +220,63 @@ export async function checkModUpdates(input: {
     `update check: ${report.updates.length} update(s) of ${report.known}/${report.total} known mod(s)`
   )
   return report
+}
+
+
+/**
+ * Replace every outdated jar with the Modrinth file from the update report.
+ *
+ * Old jars are moved into `mods/.cmc-backup/<timestamp>/` instead of deleted, so a
+ * bad batch update can be undone by moving them back.
+ */
+export async function applyModUpdates(
+  gameDir: string,
+  updates: ModUpdate[],
+  onProgress?: (done: number, total: number, label: string) => void
+): Promise<ModUpdateApplyResult> {
+  const modsDir = join(gameDir, 'mods')
+  await ensureDir(modsDir)
+  const result: ModUpdateApplyResult = { updated: 0, failed: [], backupDir: null }
+  const usable = updates.filter((update) => update.downloadUrl)
+  if (usable.length === 0) return result
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const backupRel = join('.cmc-backup', stamp)
+  const backupDir = join(modsDir, backupRel)
+  await mkdir(backupDir, { recursive: true })
+  result.backupDir = backupRel
+
+  let done = 0
+  for (const update of usable) {
+    const targetName = update.fileName ?? update.file
+    const dest = join(modsDir, targetName)
+    try {
+      onProgress?.(done, usable.length, update.name)
+      // A `.disabled` jar means the user turned it off; keep that state.
+      const disabled = /\.jar\.disabled$/i.test(update.file)
+      const finalDest = disabled ? `${dest}.disabled` : dest
+      await downloadOne(
+        { urls: [update.downloadUrl as string], dest: finalDest, sha1: update.sha1 ?? undefined, size: update.fileSize ?? undefined, label: update.name },
+        { timeoutMs: 60000, retries: 3 }
+      )
+      const oldPath = join(modsDir, update.file)
+      if (exists(oldPath) && oldPath !== finalDest) {
+        await rename(oldPath, join(backupDir, update.file))
+      }
+      result.updated++
+      log('mods', `updated ${update.file} -> ${targetName} (${update.latestVersion})`)
+    } catch (error) {
+      result.failed.push({ file: update.file, reason: error instanceof Error ? error.message : String(error) })
+      log('mods', `update failed for ${update.file}: ${String(error)}`)
+    } finally {
+      done++
+      onProgress?.(done, usable.length, update.name)
+    }
+  }
+  // Drop an empty backup folder when nothing had to be preserved.
+  if (exists(backupDir) && (await readdir(backupDir)).length === 0) {
+    await rm(backupDir, { recursive: true, force: true })
+    result.backupDir = null
+  }
+  return result
 }

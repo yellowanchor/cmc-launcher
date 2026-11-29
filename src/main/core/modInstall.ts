@@ -48,13 +48,17 @@ export function targetFileName(
 
 export async function installContentPlan(input: {
   versionId: string
-  gameDir: string
+  /** Instance game dir; ignored when `dir` is given. */
+  gameDir?: string
+  /** Explicit destination folder (used by catalogue-agnostic installs). */
+  dir?: string
   target: ContentTarget
   plan: ContentInstallPlan
   onProgress?: (done: number, total: number, bytesDone: number, bytesTotal: number, label: string) => void
   signal?: AbortSignal
 }): Promise<ContentInstallResult> {
-  const dir = join(input.gameDir, CONTENT_TARGET_DIR[input.target])
+  const dir = input.dir ?? join(input.gameDir ?? '', CONTENT_TARGET_DIR[input.target])
+  if (!input.dir && !input.gameDir) throw new Error('installContentPlan: gameDir or dir is required')
   await ensureDir(dir)
 
   const items = [input.plan.root, ...input.plan.dependencies]

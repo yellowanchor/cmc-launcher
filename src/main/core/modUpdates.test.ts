@@ -2,7 +2,7 @@ import AdmZip from 'adm-zip'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { checkModUpdates, scanModJars } from './modUpdates'
+import { applyModUpdates, checkModUpdates, scanModJars } from './modUpdates'
 
 const dirs: string[] = []
 
@@ -194,6 +194,53 @@ describe('checkModUpdates', () => {
       expect(report.error).toContain('HTTP 500')
     } finally {
       globalThis.fetch = realFetch
+    }
+  })
+})
+
+describe('applyModUpdates', () => {
+  it('downloads the replacement, verifies sha1 and backs up the old jar', async () => {
+    const { createServer } = await import('node:http')
+    const { readFile, mkdir } = await import('node:fs/promises')
+    const { createHash } = await import('node:crypto')
+    const payload = Buffer.from('new jar bytes')
+    const sha1 = createHash('sha1').update(payload).digest('hex')
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/java-archive' })
+      res.end(payload)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as { port: number }).port
+    const gameDir = await makeGameDir()
+    await mkdir(join(gameDir, 'mods'), { recursive: true })
+    await writeFile(join(gameDir, 'mods', 'old.jar'), 'old jar bytes')
+    try {
+      const result = await applyModUpdates(gameDir, [
+        {
+          file: 'old.jar',
+          name: 'Old',
+          iconUrl: null,
+          currentVersion: '1.0',
+          latestVersion: '1.1',
+          releaseType: 'release',
+          projectId: 'abc',
+          slug: null,
+          pageUrl: '',
+          changelog: null,
+          versionId: 'v2',
+          downloadUrl: `http://127.0.0.1:${port}/new.jar`,
+          fileName: 'new.jar',
+          sha1,
+          fileSize: payload.length
+        }
+      ])
+      expect(result.updated).toBe(1)
+      expect(result.failed).toEqual([])
+      expect(result.backupDir).toBeTruthy()
+      expect((await readFile(join(gameDir, 'mods', 'new.jar'))).equals(payload)).toBe(true)
+      expect((await readFile(join(gameDir, 'mods', result.backupDir as string, 'old.jar'), 'utf8'))).toBe('old jar bytes')
+    } finally {
+      server.close()
     }
   })
 })

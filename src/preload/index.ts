@@ -56,6 +56,10 @@ const api = {
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
     checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id),
     lookupMod: (id: string, file: string) => ipcRenderer.invoke(CH.modsLookup, id, file),
+    testCurseKey: (key: string) => ipcRenderer.invoke(CH.curseTest, key),
+    applyModUpdates: (id: string, updates: unknown[]) =>
+      ipcRenderer.invoke(CH.modsApplyUpdates, id, updates),
+    modpackUpdate: (id: string) => ipcRenderer.invoke(CH.versionModpackUpdate, id),
     installModsFromFile: (id: string) => ipcRenderer.invoke(CH.modsInstallFromFile, id),
     setAllModsEnabled: (id: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.modsSetAllEnabled, id, enabled)

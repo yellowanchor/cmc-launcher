@@ -13,6 +13,8 @@ import type {
   ModFileInfo,
   ModUpdate,
   ModUpdateReport,
+  ModUpdateApplyResult,
+  ModpackUpdateReport,
   ModpackFormat,
   ModpackInfo,
   ModpackInstallSummary,
@@ -113,6 +115,9 @@ interface Bridge {
     checkModUpdates: (id: string) => Promise<unknown>
     installModsFromFile: (id: string) => Promise<unknown>
     lookupMod: (id: string, file: string) => Promise<unknown>
+    testCurseKey: (key: string) => Promise<unknown>
+    applyModUpdates: (id: string, updates: unknown[]) => Promise<unknown>
+    modpackUpdate: (id: string) => Promise<unknown>
     setAllModsEnabled: (id: string, enabled: boolean) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
@@ -351,6 +356,18 @@ export interface ModLookup {
 export const lookupMod = (id: string, file: string): Promise<ModLookup> =>
   unwrap<ModLookup>(bridge.versions.lookupMod(id, file))
 
+export const testCurseKey = (key: string): Promise<{ ok: boolean; message: string }> =>
+  unwrap<{ ok: boolean; message: string }>(bridge.versions.testCurseKey(key))
+
+export const applyModUpdates = (
+  id: string,
+  updates: ModUpdate[]
+): Promise<ModUpdateApplyResult> =>
+  unwrap<ModUpdateApplyResult>(bridge.versions.applyModUpdates(id, updates))
+
+export const checkModpackUpdate = (id: string): Promise<ModpackUpdateReport> =>
+  unwrap<ModpackUpdateReport>(bridge.versions.modpackUpdate(id))
+
 /** Copy jars picked from disk into this version's `mods/` folder. */
 export const installModsFromFile = (id: string): Promise<{ copied: number; detail: VersionDetailView }> =>
   unwrap<{ copied: number; detail: VersionDetailView }>(bridge.versions.installModsFromFile(id))
@@ -362,6 +379,7 @@ export const setAllModsEnabled = (id: string, enabled: boolean): Promise<Version
 /** Resource centre (Modrinth). */
 export const searchContent = (input: {
   kind: ContentKind
+  source?: string
   query?: string
   mcVersion?: string
   loader?: string
@@ -588,6 +606,7 @@ export type {
   MemoryOptimizeResult,
   ModFileInfo,
   ModUpdate,
+  ModUpdateApplyResult,
   ModUpdateReport,
   ModpackFormat,
   ModpackInfo,
@@ -598,6 +617,7 @@ export type {
   SystemMemoryView,
   TaskView,
   VersionDetailView,
+  ModpackUpdateReport,
   VersionSettingPatch,
   VersionSummary,
   PickerIcon,

@@ -19,7 +19,8 @@ import {
   type ModpackInfo,
   type ModpackInstallSummary,
   type ServerEntry,
-  type ExportRequest
+  type ExportRequest,
+  type ModUpdate
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
@@ -82,8 +83,18 @@ import {
   updateVersionSettings,
   type ContentFolder
 } from './store/versionDetail'
-import { checkModUpdates } from './core/modUpdates'
+import { applyModUpdates, checkModUpdates } from './core/modUpdates'
+import { checkModpackUpdate } from './core/modpackUpdates'
 import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, searchContent } from './core/modrinth'
+import {
+  buildCursePlan,
+  fetchCurseProject,
+  fetchCurseVersion,
+  fetchCurseVersions,
+  isCurseId,
+  searchCurseForge,
+  testCurseKey
+} from './core/curseforge'
 import { installContentPlan } from './core/modInstall'
 import { createArchive } from './core/archive'
 import { pingServer, readServers, validateServer, writeServers } from './core/servers'
@@ -906,16 +917,24 @@ export function registerIpc(): void {
   // are read-only; `content:plan` resolves required dependencies and
   // `content:install` downloads the plan into the local version's folder.
   ipcMain.handle(CH.contentSearch, async (_e, input: unknown) => {
+    const query = (input ?? {}) as Parameters<typeof searchContent>[0] & {
+      source?: 'modrinth' | 'curseforge'
+    }
     try {
-      return ok(await searchContent(input as Parameters<typeof searchContent>[0]))
+      if (query.source === 'curseforge') {
+        return ok(await searchCurseForge(query))
+      }
+      return ok(await searchContent(query))
     } catch (error) {
-      return fail('NETWORK', `搜索失败：${String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.includes('CurseForge API Key')) return fail('AUTH_FAILED', message)
+      return fail('NETWORK', `搜索失败：${message}`)
     }
   })
 
   ipcMain.handle(CH.contentProject, async (_e, idOrSlug: string) => {
     try {
-      return ok(await fetchProject(idOrSlug))
+      return ok(isCurseId(idOrSlug) ? await fetchCurseProject(idOrSlug) : await fetchProject(idOrSlug))
     } catch (error) {
       return fail('NETWORK', `读取项目失败：${String(error)}`)
     }
@@ -923,8 +942,11 @@ export function registerIpc(): void {
 
   ipcMain.handle(CH.contentVersions, async (_e, projectId: string, filter: unknown) => {
     try {
+      const range = (filter ?? {}) as { mcVersion?: string; loader?: string }
       return ok(
-        await fetchVersions(projectId, (filter ?? {}) as { mcVersion?: string; loader?: string })
+        isCurseId(projectId)
+          ? await fetchCurseVersions(projectId, range)
+          : await fetchVersions(projectId, range)
       )
     } catch (error) {
       return fail('NETWORK', `读取版本列表失败：${String(error)}`)
@@ -933,6 +955,11 @@ export function registerIpc(): void {
 
   ipcMain.handle(CH.contentPlan, async (_e, input: { projectVersionId: string; mcVersion: string; loader: string }) => {
     try {
+      if (isCurseId(input.projectVersionId)) {
+        const version = await fetchCurseVersion(input.projectVersionId)
+        if (!version) return fail('NOT_FOUND', '这个文件在 CurseForge 上不存在了')
+        return ok(await buildCursePlan(version, { mcVersion: input.mcVersion, loader: input.loader }))
+      }
       const [version] = await fetchVersionsByIds([input.projectVersionId])
       if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
       return ok(await buildInstallPlan(version, { mcVersion: input.mcVersion, loader: input.loader }))
@@ -957,12 +984,23 @@ export function registerIpc(): void {
       const detail = await readVersionDetail(input.versionId)
       if (!detail) return fail('NOT_FOUND', `版本 ${input.versionId} 不在本地`)
       try {
-        const [version] = await fetchVersionsByIds([input.projectVersionId])
-        if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
-        const fullPlan = await buildInstallPlan(version, {
-          mcVersion: detail.mcVersion,
-          loader: detail.loader.type
-        })
+        const curseforge = isCurseId(input.projectVersionId)
+        let fullPlan: Parameters<typeof installContentPlan>[0]['plan']
+        if (curseforge) {
+          const version = await fetchCurseVersion(input.projectVersionId)
+          if (!version) return fail('NOT_FOUND', '这个文件在 CurseForge 上不存在了')
+          fullPlan = await buildCursePlan(version, {
+            mcVersion: detail.mcVersion,
+            loader: detail.loader.type
+          })
+        } else {
+          const [version] = await fetchVersionsByIds([input.projectVersionId])
+          if (!version) return fail('NOT_FOUND', '这个版本在 Modrinth 上不存在了')
+          fullPlan = await buildInstallPlan(version, {
+            mcVersion: detail.mcVersion,
+            loader: detail.loader.type
+          })
+        }
         const plan =
           input.includeDependencies === false
             ? { ...fullPlan, dependencies: [], unresolved: [] }
@@ -989,6 +1027,26 @@ export function registerIpc(): void {
       }
     }
   )
+
+  ipcMain.handle(CH.modsApplyUpdates, async (_e, id: string, updates: ModUpdate[]) => {
+    const instance = await readInstance(id)
+    if (!instance) return fail('NOT_FOUND', '没有找到这个版本')
+    const gameDir = instanceGameDir(instance)
+    try {
+      const result = await applyModUpdates(gameDir, updates ?? [])
+      return ok(result)
+    } catch (error) {
+      return fail('NETWORK', `批量更新失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.versionModpackUpdate, async (_e, id: string) => {
+    const instance = await readInstance(id)
+    if (!instance) return fail('NOT_FOUND', '没有找到这个版本')
+    return ok(await checkModpackUpdate(instance))
+  })
+
+  ipcMain.handle(CH.curseTest, async (_e, key: string) => ok(await testCurseKey(key)))
 
   // Built-in icon library (shipped art + files dropped into CMC/icons/).
   ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))

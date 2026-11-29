@@ -320,6 +320,37 @@ export interface ModUpdate {
   slug: string | null
   pageUrl: string
   changelog: string | null
+  /** Modrinth version id of the replacement file. */
+  versionId: string
+  downloadUrl: string | null
+  fileName: string | null
+  sha1: string | null
+  fileSize: number | null
+}
+
+/** Result of one-click batch update, shown under the update list. */
+export interface ModUpdateApplyResult {
+  updated: number
+  failed: { file: string; reason: string }[]
+  /** Where the replaced jars were moved, relative to the mods folder. */
+  backupDir: string | null
+}
+
+/** Modpack update check for an instance that came from a Modrinth pack. */
+export interface ModpackUpdateReport {
+  hasSource: boolean
+  currentVersionId: string | null
+  latest: {
+    versionId: string
+    versionNumber: string
+    name: string
+    datePublished: string
+    pageUrl: string
+    downloadUrl: string | null
+    fileName: string | null
+  } | null
+  hasUpdate: boolean
+  message?: string
 }
 
 export interface ModUpdateReport {
@@ -340,6 +371,8 @@ export type ContentKind = 'mod' | 'modpack' | 'resourcepack' | 'shader' | 'datap
 /** Where a downloaded file lands inside the version's game directory. */
 export type ContentTarget = 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks'
 
+export type ContentSource = 'modrinth' | 'curseforge'
+
 export interface ContentHit {
   id: string
   slug: string
@@ -356,7 +389,7 @@ export interface ContentHit {
   mcVersions: string[]
   updated: string
   kind: ContentKind
-  source: 'modrinth'
+  source: ContentSource
 }
 
 export interface ContentSearchResult {
@@ -639,6 +672,9 @@ export const CH = {
   contentVersions: 'content:versions',
   contentPlan: 'content:plan',
   contentInstall: 'content:install',
+  curseTest: 'curse:test',
+  modsApplyUpdates: 'mods:applyUpdates',
+  versionModpackUpdate: 'version:modpackUpdate',
   versionIcon: 'version:icon',
   versionSetIcon: 'version:setIcon',
   iconList: 'icons:list',

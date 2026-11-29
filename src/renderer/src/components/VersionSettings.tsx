@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ContentKind } from '@shared/types'
 import * as cmc from '../lib/api'
-import type { JavaCandidate, ModUpdateReport, PickerIcon, VersionDetailView } from '../lib/api'
+import type {
+  JavaCandidate,
+  ModUpdateApplyResult,
+  ModpackUpdateReport,
+  ModUpdateReport,
+  PickerIcon,
+  VersionDetailView
+} from '../lib/api'
 import { IconBack, IconCube, IconMore } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
@@ -96,6 +103,10 @@ export default function VersionSettings({
   const [iconOptions, setIconOptions] = useState<PickerIcon[]>([])
   const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
   const [updateReport, setUpdateReport] = useState<ModUpdateReport | null>(null)
+  const [applyingUpdates, setApplyingUpdates] = useState(false)
+  const [applyResult, setApplyResult] = useState<ModUpdateApplyResult | null>(null)
+  const [packUpdate, setPackUpdate] = useState<ModpackUpdateReport | null>(null)
+  const [checkingPack, setCheckingPack] = useState(false)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [modQuery, setModQuery] = useState('')
   const [modBusy, setModBusy] = useState(false)
@@ -117,6 +128,17 @@ export default function VersionSettings({
     }
   }, [onError, versionId])
 
+  const onCheckPackUpdate = useCallback(async () => {
+    setCheckingPack(true)
+    try {
+      setPackUpdate(await cmc.checkModpackUpdate(versionId))
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCheckingPack(false)
+    }
+  }, [onError, versionId])
+
   useEffect(() => {
     let cancelled = false
     void builtinIconMap().then((map) => {
@@ -135,6 +157,24 @@ export default function VersionSettings({
     setMemoryDraft(next.memoryMB)
     setWindowDraft({ width: next.window.width, height: next.window.height })
   }, [])
+
+  const onApplyUpdates = useCallback(async () => {
+    const report = updateReport
+    if (!report || report.updates.length === 0) return
+    if (!window.confirm(`把 ${report.updates.length} 个 Mod 换成新版？旧文件会移到 mods/.cmc-backup 里。`)) return
+    setApplyingUpdates(true)
+    setApplyResult(null)
+    try {
+      const result = await cmc.applyModUpdates(versionId, report.updates)
+      setApplyResult(result)
+      apply(await cmc.versionDetail(versionId))
+      setUpdateReport(await cmc.checkModUpdates(versionId))
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setApplyingUpdates(false)
+    }
+  }, [apply, onError, updateReport, versionId])
 
   useEffect(() => {
     let cancelled = false
@@ -463,7 +503,35 @@ export default function VersionSettings({
                 打开版本文件夹
               </GhostButton>
               <GhostButton onClick={() => setSection('export')}>导出整合包</GhostButton>
+              <GhostButton disabled={checkingPack} onClick={() => void onCheckPackUpdate()}>
+                {checkingPack ? '检查中…' : '检查整合包更新'}
+              </GhostButton>
             </div>
+            {packUpdate && (
+              <p className="mt-2 text-[11px] text-slate-500">
+                {!packUpdate.hasSource ? (
+                  '这个版本不是从 Modrinth 整合包导入的，没有来源可以对比。'
+                ) : packUpdate.message ? (
+                  <span className="text-red-400">检查失败：{packUpdate.message}</span>
+                ) : packUpdate.hasUpdate && packUpdate.latest ? (
+                  <span>
+                    有新版 <span className="text-accent">{packUpdate.latest.versionNumber}</span>
+                    （{packUpdate.latest.datePublished.slice(0, 10)}），
+                    <a
+                      className="text-accent hover:underline"
+                      href={packUpdate.latest.pageUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      去 Modrinth 看
+                    </a>
+                    。更新整合包要重新导入，不会覆盖你现在的存档。
+                  </span>
+                ) : (
+                  <span className="text-emerald-400">当前是这个整合包的最新版。</span>
+                )}
+              </p>
+            )}
             {notice && <p className="mt-2 text-[11px] text-emerald-400">{notice}</p>}
 
             {iconPanelOpen && (
@@ -804,8 +872,22 @@ export default function VersionSettings({
                   </span>
                 ) : (
                   <>
-                    <div className="mb-1 text-accent">
-                      {updateReport.updates.length} 个模组有新版（不会自动替换，点开自行下载）
+                    <div className="mb-1 flex items-center gap-2">
+                      <span className="text-accent">{updateReport.updates.length} 个模组有新版</span>
+                      <button
+                        className="rounded border border-ink-600 px-2 py-0.5 text-[11px] text-slate-300 transition hover:border-accent-dim hover:text-accent disabled:opacity-50"
+                        disabled={applyingUpdates}
+                        onClick={() => void onApplyUpdates()}
+                      >
+                        {applyingUpdates ? '正在更新…' : '全部更新'}
+                      </button>
+                      {applyResult && (
+                        <span className="text-slate-500">
+                          成功 {applyResult.updated} 个
+                          {applyResult.failed.length > 0 && `，失败 ${applyResult.failed.length} 个`}
+                          {applyResult.backupDir && '（旧文件已备份）'}
+                        </span>
+                      )}
                     </div>
                     <ul className="max-h-40 space-y-1 overflow-y-auto pr-1">
                       {updateReport.updates.map((update) => (

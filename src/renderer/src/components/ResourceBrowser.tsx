@@ -201,6 +201,7 @@ export default function ResourceBrowser({
   const [loaderDraft, setLoaderDraft] = useState('')
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('relevance')
+  const [source, setSource] = useState<'modrinth' | 'curseforge'>('modrinth')
 
   const [hits, setHits] = useState<ContentHit[]>([])
   const [total, setTotal] = useState(0)
@@ -266,12 +267,20 @@ export default function ResourceBrowser({
   }, [])
 
   const runSearch = useCallback(
-    async (nextQuery: string, nextCategory: string, nextSort: string, nextMc: string, nextPage = 1) => {
+    async (
+      nextQuery: string,
+      nextCategory: string,
+      nextSort: string,
+      nextMc: string,
+      nextPage = 1,
+      nextSource: 'modrinth' | 'curseforge' = source
+    ) => {
       setLoading(true)
       setQuery(nextQuery)
       try {
         const result = await searchContent({
           kind,
+          source: nextSource,
           query: nextQuery,
           mcVersion: nextMc.trim(),
           loader,
@@ -285,7 +294,8 @@ export default function ResourceBrowser({
         setPage(nextPage)
         setExpanded(null)
       } catch (error) {
-        onError(`搜索失败：${String(error)}`)
+        const message = error instanceof Error ? error.message : String(error)
+        onError(`搜索失败：${message}`)
       } finally {
         setLoading(false)
       }
@@ -531,8 +541,18 @@ export default function ResourceBrowser({
           </label>
           <label className="flex items-center gap-3 text-xs text-slate-400">
             <span className="w-10 shrink-0">来源</span>
-            <select className="input h-8 flex-1" value="modrinth" disabled>
+            <select
+              className="input h-8 flex-1"
+              value={source}
+              onChange={(event) => {
+                const value = event.target.value as 'modrinth' | 'curseforge'
+                setSource(value)
+                setExpanded(null)
+                void runSearch(nameDraft, category, sort, mcDraft, 1, value)
+              }}
+            >
               <option value="modrinth">Modrinth</option>
+              <option value="curseforge">CurseForge</option>
             </select>
           </label>
           <label className="flex items-center gap-3 text-xs text-slate-400">
@@ -638,6 +658,11 @@ export default function ResourceBrowser({
           {hits.length === 0 && !loading && (
           <div className="rounded-lg border border-ink-800 bg-ink-900 p-6 text-center text-xs text-slate-500">
             没有找到匹配的 {KIND_LABEL[kind]}。
+            {source === 'curseforge' && (
+              <div className="mt-2 text-[11px] text-slate-500">
+                CurseForge 需要先在「设置 → 下载 → 社区资源」填入 API Key，再去搜。
+              </div>
+            )}
           </div>
         )}
 
