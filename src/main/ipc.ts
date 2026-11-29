@@ -17,7 +17,8 @@ import {
   type VersionSettingPatch,
   type ContentTarget,
   type ModpackInfo,
-  type ModpackInstallSummary
+  type ModpackInstallSummary,
+  type ServerEntry
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
@@ -80,6 +81,7 @@ import { checkModUpdates } from './core/modUpdates'
 import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, searchContent } from './core/modrinth'
 import { installContentPlan } from './core/modInstall'
 import { createArchive } from './core/archive'
+import { pingServer, readServers, validateServer, writeServers } from './core/servers'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -559,6 +561,51 @@ export function registerIpc(): void {
     })
     log('install', `exported version ${id} -> ${result.filePath}`)
     return ok({ path: result.filePath })
+  })
+
+  // Multiplayer list: `servers.dat` next to the version's game directory. Both
+  // PCL and Minecraft read the same file, so editing it here stays in sync.
+  ipcMain.handle(CH.versionServersRead, async (_e, id: string) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    try {
+      return ok(await readServers(detail.gameDir))
+    } catch (error) {
+      return fail('INVALID_ARG', `servers.dat 读取失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.versionServersWrite, async (_e, id: string, list: ServerEntry[]) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    if (!Array.isArray(list)) return fail('INVALID_ARG', '服务器列表格式不对')
+    if (list.length > 200) return fail('INVALID_ARG', '服务器列表太长（最多 200 条）')
+    const clean: ServerEntry[] = []
+    for (const item of list) {
+      const name = String(item?.name ?? '').trim()
+      const ip = String(item?.ip ?? '').trim()
+      const invalid = validateServer(name, ip)
+      if (invalid) return fail('INVALID_ARG', invalid)
+      clean.push({
+        name: name || ip,
+        ip,
+        ...(typeof item?.acceptTextures === 'boolean' ? { acceptTextures: item.acceptTextures } : {}),
+        ...(item?.icon ? { icon: item.icon } : {})
+      })
+    }
+    try {
+      await writeServers(detail.gameDir, clean)
+    } catch (error) {
+      return fail('INTERNAL', `servers.dat 写入失败：${String(error)}`)
+    }
+    log('system', `wrote ${clean.length} server(s) for version ${id}`)
+    return ok(clean)
+  })
+
+  // One TCP reachability probe; the renderer shows "—" when nothing answered.
+  ipcMain.handle(CH.versionServersPing, async (_e, ip: string) => {
+    if (typeof ip !== 'string' || ip.trim() === '') return fail('INVALID_ARG', '服务器地址不能为空')
+    return ok({ ip, ms: await pingServer(ip) })
   })
 
   // Per-version icon: copy the picked image into `versions/<id>/CMC/icon.<ext>`

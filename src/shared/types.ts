@@ -451,6 +451,25 @@ export interface VersionDetailView {
   mods: ModFileInfo[]
 }
 
+/** One entry of the multiplayer list stored in `servers.dat`. */
+export interface ServerEntry {
+  name: string
+  /** `host` or `host:port` exactly as Minecraft expects it. */
+  ip: string
+  /** Base64 PNG data (no `data:` prefix); only present once the server sends an icon. */
+  icon?: string | null
+  /** Whether the client should apply the server's resource pack. */
+  acceptTextures?: boolean
+  hidden?: boolean
+}
+
+/** Result of one TCP reachability probe of a server address. */
+export interface ServerPing {
+  ip: string
+  /** Handshake time in ms, or `null` when nothing is listening / it timed out. */
+  ms: number | null
+}
+
 /** Writable subset of a version's settings. */
 export interface VersionSettingPatch {
   name?: string
@@ -548,6 +567,9 @@ export const CH = {
   versionScreenshots: 'version:screenshots',
   versionDelete: 'version:delete',
   versionExport: 'version:export',
+  versionServersRead: 'version:servers:read',
+  versionServersWrite: 'version:servers:write',
+  versionServersPing: 'version:servers:ping',
   versionPickIcon: 'version:pickIcon',
   modsCheckUpdates: 'mods:checkUpdates',
   contentSearch: 'content:search',

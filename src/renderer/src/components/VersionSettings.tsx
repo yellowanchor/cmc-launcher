@@ -6,6 +6,7 @@ import { IconBack, IconCube } from './Icons'
 import { VersionIcon } from './LoaderIcons'
 import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 import VersionFolderPanel from './VersionFolderPanel'
+import ServerListCard from './ServerListCard'
 import ScreenshotPanel from './ScreenshotPanel'
 import { cn } from '../lib/cn'
 
@@ -582,6 +583,8 @@ export default function VersionSettings({
               </span>
             </label>
           </div>
+
+          <ServerListCard versionId={versionId} onError={onError} />
           </>
           )}
 

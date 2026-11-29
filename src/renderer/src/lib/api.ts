@@ -32,6 +32,8 @@ import type {
   VersionSettingPatch,
   VersionSummary,
   PickerIcon,
+  ServerEntry,
+  ServerPing,
   WindowPreference,
   WindowSizeMode
 } from '@shared/types'
@@ -95,6 +97,9 @@ interface Bridge {
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
     delete: (id: string) => Promise<unknown>
     export: (id: string) => Promise<unknown>
+    serversRead: (id: string) => Promise<unknown>
+    serversWrite: (id: string, list: ServerEntry[]) => Promise<unknown>
+    serversPing: (ip: string) => Promise<unknown>
     checkModUpdates: (id: string) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
@@ -232,6 +237,18 @@ export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(b
 /** Zips `versions/<id>` into a file the pack importer can read back; null when cancelled. */
 export const exportVersion = (id: string): Promise<{ path: string } | null> =>
   unwrap<{ path: string } | null>(bridge.versions.export(id))
+
+/** `servers.dat` of one version (the in-game multiplayer list). */
+export const readServers = (id: string): Promise<ServerEntry[]> =>
+  unwrap<ServerEntry[]>(bridge.versions.serversRead(id))
+
+/** Writes the list back; the main process keeps a one-time `servers.dat.bak`. */
+export const writeServers = (id: string, list: ServerEntry[]): Promise<ServerEntry[]> =>
+  unwrap<ServerEntry[]>(bridge.versions.serversWrite(id, list))
+
+/** TCP reachability probe used for the latency badge. */
+export const pingServer = (ip: string): Promise<ServerPing> =>
+  unwrap<ServerPing>(bridge.versions.serversPing(ip))
 
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>
@@ -481,6 +498,8 @@ export type {
   VersionSettingPatch,
   VersionSummary,
   PickerIcon,
+  ServerEntry,
+  ServerPing,
   WindowPreference,
   WindowSizeMode
 }

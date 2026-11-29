@@ -40,6 +40,9 @@ const api = {
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
     delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),
     export: (id: string) => ipcRenderer.invoke(CH.versionExport, id),
+    serversRead: (id: string) => ipcRenderer.invoke(CH.versionServersRead, id),
+    serversWrite: (id: string, list: unknown) => ipcRenderer.invoke(CH.versionServersWrite, id, list),
+    serversPing: (ip: string) => ipcRenderer.invoke(CH.versionServersPing, ip),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
     checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id)
   },
