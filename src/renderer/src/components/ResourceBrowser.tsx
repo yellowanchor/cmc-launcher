@@ -19,7 +19,9 @@ import {
   inspectModpack,
   localVersions,
   openUrl,
+  pickDirectory,
   pickModpack,
+  pickModpackFolder,
   searchContent,
   versions as fetchVersions
 } from '../lib/api'
@@ -212,6 +214,7 @@ export default function ResourceBrowser({
   const [projects, setProjects] = useState<Record<string, ContentProject>>({})
   const [depNotes, setDepNotes] = useState<Record<string, string>>({})
   const [packInfo, setPackInfo] = useState<ModpackInfo | null>(null)
+  const [packDest, setPackDest] = useState('')
   const [packName, setPackName] = useState('')
   const [packBusy, setPackBusy] = useState(false)
   const [packResult, setPackResult] = useState<ModpackInstallSummary | null>(null)
@@ -402,13 +405,14 @@ export default function ResourceBrowser({
   const categories = CATEGORY_OPTIONS[kind]
 
   /** Pick a pack archive; inspection decides whether it can be imported. */
-  async function onPickPack(): Promise<void> {
+  async function onPickPack(folder = false): Promise<void> {
     try {
-      const info = await pickModpack()
+      const info = folder ? await pickModpackFolder() : await pickModpack()
       if (!info) return
       setPackInfo(info)
       setPackResult(null)
-      setPackName(info.name || info.fileName.replace(/\.(zip|mrpack)$/i, ''))
+      setPackDest(info.suggestedDest)
+      setPackName(info.name || info.fileName.replace(/\.(zip|mrpack|7z)$/i, ''))
     } catch (error) {
       onError(`读取整合包失败：${String(error)}`)
     }
@@ -425,7 +429,8 @@ export default function ResourceBrowser({
         if (!alive) return
         setPackInfo(info)
         setPackResult(null)
-        setPackName(info.name || info.fileName.replace(/\.(zip|mrpack)$/i, ''))
+        setPackDest(info.suggestedDest)
+        setPackName(info.name || info.fileName.replace(/\.(zip|mrpack|7z)$/i, ''))
       } catch (error) {
         if (alive) onError(`读取整合包失败：${String(error)}`)
       } finally {
@@ -437,13 +442,23 @@ export default function ResourceBrowser({
     }
   }, [pendingPack, onError, onPendingPackHandled])
 
+  async function choosePackDest(): Promise<void> {
+    try {
+      const picked = await pickDirectory('选择存放位置', packDest || packInfo?.suggestedDest)
+      if (picked) setPackDest(picked)
+    } catch (error) {
+      onError(`选择目录失败：${String(error)}`)
+    }
+  }
+
   async function onImportPack(): Promise<void> {
     if (!packInfo) return
     setPackBusy(true)
     try {
       const summary = await installModpack({
         path: packInfo.path,
-        ...(packName.trim() ? { name: packName.trim() } : {})
+        ...(packName.trim() ? { name: packName.trim() } : {}),
+        ...(packDest.trim() ? { destDir: packDest.trim() } : {})
       })
       setPackResult(summary)
       onImported?.(summary.versionId)
@@ -462,13 +477,19 @@ export default function ResourceBrowser({
             <h2 className="text-sm font-semibold text-slate-200">导入整合包</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
               支持 Modrinth <code>.mrpack</code>、CurseForge 导出的 <code>.zip</code>、MultiMC / Prism{' '}
-              <code>mmc-pack.json</code>、HMCL 与普通 <code>.minecraft</code> 目录打包的压缩包；识别到加载器会自动先装好对应版本。
-              {' '}也可以把整合包直接拖进窗口。
+              <code>mmc-pack.json</code>、HMCL 与普通 <code>.minecraft</code> 目录打包的压缩包，以及直接拖进来的
+              <b className="text-slate-200">懒人包文件夹</b>或 <code>.7z</code>；识别到加载器会自动先装好对应版本，
+              懒人包会让你先选存放位置。
             </p>
           </div>
-          <button className="btn btn-primary shrink-0" onClick={() => void onPickPack()} type="button">
-            选择整合包…
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <button className="btn btn-primary" onClick={() => void onPickPack(false)} type="button">
+              选择整合包…
+            </button>
+            <button className="btn" onClick={() => void onPickPack(true)} type="button">
+              选择懒人包文件夹…
+            </button>
+          </div>
         </section>
       )}
 
@@ -880,14 +901,30 @@ export default function ResourceBrowser({
               </dd>
               <dt className="text-slate-500">文件</dt>
               <dd className="text-slate-200">
-                {packInfo.fileCount} 个下载项
-                {packInfo.unresolvedCount > 0 && (
-                  <span className="text-amber-400">（{packInfo.unresolvedCount} 个没能解析地址）</span>
+                {packInfo.kind === 'fat' ? (
+                  <>
+                    整包导入（懒人包）
+                    {packInfo.shippedVersion ? (
+                      <span className="text-slate-500"> · 自带版本 {packInfo.shippedVersion}</span>
+                    ) : (
+                      <span className="text-amber-400"> · 包里没有版本 JSON，会先下载本体</span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {packInfo.fileCount} 个下载项
+                    {packInfo.unresolvedCount > 0 && (
+                      <span className="text-amber-400">（{packInfo.unresolvedCount} 个没能解析地址）</span>
+                    )}
+                  </>
                 )}
-                {packInfo.copyEverything && <span className="text-slate-500"> · 整个压缩包按 .minecraft 目录展开</span>}
               </dd>
-              <dt className="text-slate-500">覆盖目录</dt>
-              <dd className="text-slate-300">{packInfo.overrideDirs.join('、')}</dd>
+              {packInfo.overrideDirs.length > 0 && (
+                <>
+                  <dt className="text-slate-500">覆盖目录</dt>
+                  <dd className="text-slate-300">{packInfo.overrideDirs.join('、')}</dd>
+                </>
+              )}
             </dl>
 
             {packInfo.warnings.length > 0 && (
@@ -909,6 +946,25 @@ export default function ResourceBrowser({
               />
             </label>
 
+            <div className="flex items-center gap-3 text-xs text-slate-400">
+              <span className="w-20 shrink-0">存放位置</span>
+              <input
+                className="input min-w-0 flex-1"
+                onChange={(event) => setPackDest(event.target.value)}
+                placeholder={packInfo.suggestedDest}
+                title={packDest || packInfo.suggestedDest}
+                value={packDest}
+              />
+              <button className="btn shrink-0" onClick={() => void choosePackDest()} type="button">
+                选择…
+              </button>
+            </div>
+            <p className="pl-[92px] text-[10px] leading-relaxed text-slate-500">
+              {packInfo.kind === 'fat'
+                ? '懒人包会整体解压到这个目录（默认就是启动器的 .minecraft，会与已有版本共用 mods / config；想隔离就选一个空目录）。'
+                : '索引型整合包会自己建一个版本；这里留空即用 versions/<版本名>。'}
+            </p>
+
             {packResult && (
               <div className="rounded border border-ink-700 bg-ink-850 p-2 text-[11px] text-slate-300">
                 <div className="text-emerald-400">已导入：{packResult.name}</div>
@@ -927,7 +983,7 @@ export default function ResourceBrowser({
               {!packResult && (
                 <button
                   className="btn btn-primary"
-                  disabled={packBusy || !packInfo.mcVersion}
+                  disabled={packBusy || (!packInfo.mcVersion && !packInfo.shippedVersion)}
                   onClick={() => void onImportPack()}
                   type="button"
                 >

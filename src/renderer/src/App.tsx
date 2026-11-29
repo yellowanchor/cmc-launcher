@@ -166,12 +166,33 @@ export default function App(): React.JSX.Element {
       event.preventDefault()
       const file = event.dataTransfer?.files?.[0]
       if (!file) {
-        cmc.clientLog('拖放：收不到文件（dataTransfer.files 为空）')
+        // Some shell integrations hand over a plain path instead of Files.
+        const text = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain')
+        cmc.clientLog(`拖放：收不到文件（text=${text ? text.slice(0, 200) : '空'}）`)
+        if (text) {
+          const guess = decodeURIComponent(text.replace(/^file:\/\//i, '')).replace(/^\/([a-zA-Z]:)/, '$1')
+          if (guess) {
+            try {
+              const info = await cmc.inspectModpack(guess)
+              setPendingPack(info)
+              setTab('download')
+              setDownloadOpen(true)
+              setDownloadView('form')
+              setDownloadCategory('modpack')
+              return
+            } catch (error) {
+              cmc.clientLog(`拖放：按文本路径识别失败 ${String(error)}`, 'stderr')
+            }
+          }
+        }
+        setError('拖进来的东西读取不到路径，请改用「选择整合包…」或「选择懒人包文件夹…」。')
         return
       }
-      if (!/\.(zip|mrpack)$/i.test(file.name)) {
+      const looksArchive = /\.(zip|mrpack|7z)$/i.test(file.name)
+      const looksFolder = file.size === 0 && !file.type
+      if (!looksArchive && !looksFolder) {
         cmc.clientLog(`拖放：不支持的扩展名 ${file.name}`)
-        setError('只支持拖入 .zip / .mrpack 整合包（文件夹请先压缩）。')
+        setError('只支持拖入 .zip / .mrpack / .7z 整合包，或直接拖入懒人包文件夹。')
         return
       }
       setBusy('install')
@@ -179,11 +200,24 @@ export default function App(): React.JSX.Element {
         // Electron 32 removed File.path; ask the preload for the real path and
         // fall back to shipping the bytes when that comes back empty.
         const path = cmc.getPathForFile(file)
-        cmc.clientLog(`拖放：${file.name}（${file.size} 字节，路径${path ? '可用' : '为空，改用字节流'}）`)
+        cmc.clientLog(`拖放：${file.name}（${file.size} 字节，类型 ${file.type || '无'}，路径${path ? `可用：${path}` : '为空'}）`)
+        // A folder has no bytes worth reading, so it must go through the path.
         const info = path
           ? await cmc.inspectModpack(path)
-          : await cmc.inspectModpackBytes(file.name, await file.arrayBuffer())
-        cmc.clientLog(`拖放：识别为 ${info.format}${info.mcVersion ? ` / Minecraft ${info.mcVersion}` : ''}`)
+          : looksFolder
+            ? await (async () => {
+                throw new Error('拖入的文件夹读不到路径，请用「选择懒人包文件夹…」按钮。')
+              })()
+            : file.size > 256 * 1024 * 1024
+              ? await (async () => {
+                  throw new Error(
+                    `这个文件有 ${(file.size / 1024 / 1024 / 1024).toFixed(2)} GB，读不到磁盘路径时没法整体读进内存，请用「选择整合包…」按钮。`
+                  )
+                })()
+              : await cmc.inspectModpackBytes(file.name, await file.arrayBuffer())
+        cmc.clientLog(
+          `拖放：识别为 ${info.format}（${info.kind === 'fat' ? '懒人包' : '索引包'}）${info.mcVersion ? ` / Minecraft ${info.mcVersion}` : ''}`
+        )
         setPendingPack(info)
         setTab('download')
         setDownloadOpen(true)

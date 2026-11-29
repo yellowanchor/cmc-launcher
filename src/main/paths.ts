@@ -158,8 +158,12 @@ export function versionMetaFile(versionId: string): string {
  * launcher; isolated ones keep their files in `versions/<id>` next to the jar,
  * which is also what PCL does for modpacks.
  */
-export function instanceGameDir(instance: { isolation: boolean; id: string }): string {
+export function instanceGameDir(instance: { isolation: boolean; id: string; gameDir?: string | null }): string {
   const paths = getPaths()
+  if (instance.gameDir) {
+    mkdirSync(instance.gameDir, { recursive: true })
+    return instance.gameDir
+  }
   if (!instance.isolation) return paths.gameDir
   const dir = join(paths.versionsDir, instance.id)
   mkdirSync(dir, { recursive: true })

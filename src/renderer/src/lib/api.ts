@@ -109,10 +109,12 @@ interface Bridge {
   installLoader: (input: unknown) => Promise<unknown>
   modpack: {
     pick: () => Promise<unknown>
+    pickFolder: () => Promise<unknown>
     inspect: (path: string) => Promise<unknown>
     fromBytes: (name: string, data: ArrayBuffer) => Promise<unknown>
     install: (input: unknown) => Promise<unknown>
   }
+  pickDirectory: (title?: string, defaultPath?: string) => Promise<unknown>
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
   java: { list: (force?: boolean) => Promise<unknown> }
   system: {
@@ -379,6 +381,10 @@ export const getPathForFile = (file: File): string => {
 /** Pick a pack archive, then inspect it before importing anything. */
 export const pickModpack = (): Promise<ModpackInfo | null> => unwrap<ModpackInfo | null>(bridge.modpack.pick())
 
+/** Pick a folder-style pack ("懒人包"). */
+export const pickModpackFolder = (): Promise<ModpackInfo | null> =>
+  unwrap<ModpackInfo | null>(bridge.modpack.pickFolder())
+
 export const inspectModpack = (path: string): Promise<ModpackInfo> =>
   unwrap<ModpackInfo>(bridge.modpack.inspect(path))
 
@@ -392,7 +398,12 @@ export const inspectModpackBytes = (name: string, data: ArrayBuffer): Promise<Mo
 export const installModpack = (input: {
   path: string
   name?: string
+  destDir?: string
 }): Promise<ModpackInstallSummary> => unwrap<ModpackInstallSummary>(bridge.modpack.install(input))
+
+/** Native folder picker, used to choose where a fat pack gets extracted. */
+export const pickDirectory = (title?: string, defaultPath?: string): Promise<string | null> =>
+  unwrap<string | null>(bridge.pickDirectory(title, defaultPath))
 
 export const on = bridge.on
 

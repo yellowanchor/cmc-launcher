@@ -24,6 +24,8 @@ export interface CreateInstanceInput {
   /** Per-version window preference; omit/`null` to follow the global setting. */
   window?: WindowPreference | null
   isolation?: boolean
+  /** Explicit game directory; fat packs keep their files where the user unzipped them. */
+  gameDir?: string | null
 }
 
 export function metaPath(id: string): string {
@@ -91,6 +93,8 @@ export async function createInstance(input: CreateInstanceInput): Promise<Instan
     // Modded versions keep their files inside `versions/<id>`, exactly like the
     // official launcher keeps vanilla versions shared in `.minecraft`.
     isolation: input.isolation ?? loader.type !== 'vanilla',
+    // Fat packs may be unzipped outside `.minecraft`; `instanceGameDir` honours it.
+    gameDir: input.gameDir ?? null,
     // null = follow the global window setting (see versionDetail.ts).
     window: input.window ?? null
   }

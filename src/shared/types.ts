@@ -19,6 +19,8 @@ export interface Instance {
    */
   memoryMB: number | null
   jvmArgs: string[]
+  /** When set, this instance keeps its files there instead of .minecraft or ersions/<id>. */
+  gameDir?: string | null
   createdAt: string
   lastPlayed: string | null
   source: { type: 'manual' | 'modpack'; projectId: string | null; versionId: string | null }
@@ -376,6 +378,8 @@ export interface ModpackInfo {
   path: string
   fileName: string
   format: ModpackFormat
+  /** `index` = small pack with a download list; `fat` = whole game tree (懒人包). */
+  kind: 'index' | 'fat'
   name: string
   packVersion: string | null
   author: string | null
@@ -385,6 +389,10 @@ export interface ModpackInfo {
   unresolvedCount: number
   overrideDirs: string[]
   copyEverything: boolean
+  /** Version id shipped inside a fat pack, if any. */
+  shippedVersion: string | null
+  /** Default extraction target for fat packs. */
+  suggestedDest: string
   warnings: string[]
 }
 
@@ -398,6 +406,7 @@ export interface ModpackInstallSummary {
   failedFiles: number
   unresolved: string[]
   warnings: string[]
+  destDir: string
 }
 
 /** Everything the per-version settings page needs, in one round trip. */
@@ -543,9 +552,11 @@ export const CH = {
   installVanilla: 'install:vanilla',
   installLoader: 'install:loader',
   modpackPick: 'modpack:pick',
+  modpackPickFolder: 'modpack:pickFolder',
   modpackInspect: 'modpack:inspect',
   modpackBytes: 'modpack:bytes',
   modpackInstall: 'modpack:install',
+  pickDirectory: 'shell:pickDirectory',
   launchStart: 'launch:start',
   launchStop: 'launch:stop',
   javaList: 'java:list',

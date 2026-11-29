@@ -194,9 +194,11 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 
 ## 整合包导入（P3-2：Modrinth / CurseForge / MultiMC / HMCL / 通用压缩包）
 
-「下载 → 社区资源 → 整合包」顶部有 **`导入整合包…`** 按钮，也可以把 `.zip` / `.mrpack` **直接拖进窗口**（拖动时窗口中央会出现「松开导入整合包」提示，松开后切到整合包页并弹出识别结果）。
+「下载 → 社区资源 → 整合包」顶部有两个入口：**`选择整合包…`**（`.zip` / `.mrpack` / `.7z`）与 **`选择懒人包文件夹…`**（直接指向「客户端」这类整包目录）。也可以把压缩包**或整个文件夹直接拖进窗口**（拖动时窗口中央出现「松开导入整合包」提示，松开后切到整合包页并弹出识别结果）。
 
-> 拖放读到的是 **preload 里的 `webUtils.getPathForFile(file)`**，不是 `File.path`——Electron 32 起已经移除了 `File.path`，用它的话拖放会静默失效（表现就是「拖不进去」）。
+> 拖放读到的是 **preload 里的 `webUtils.getPathForFile(file)`**，不是 `File.path`——Electron 32 起已经移除了 `File.path`，用它的话拖放会静默失效（表现就是「拖不进去」）。路径拿不到时（例如目录或个别环境）会退回到读字节交给主进程落盘识别，超过 256 MB 则提示改用按钮，避免把几个 G 的包读进内存。
+
+包怎么读：**不用 `adm-zip`**（它 `readFileSync` 整包进内存，2 GiB 以上直接 `ERR_FS_FILE_TOO_LARGE`），改用 Windows 自带的 bsdtar（`%SystemRoot%\System32\tar.exe`，`src/main/core/archive.ts`）。它能流式读 ZIP64 / 7z / tar，4.3 GB 的包也能在 2 秒内列出目录；中文名按 ANSI 码页输出，用 `TextDecoder('gbk')` 还原。路径含 emoji 时先取 8.3 短名，再不行就把父目录 junction 到 ASCII 临时目录，bsdtar 才不会 `Failed to open`。
 
 支持的容器（都是 ZIP，只是元数据文件不同；`src/main/core/modpack.ts` 的 `inspectModpack()` 按顺序探测）：
 
@@ -208,7 +210,7 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 | HMCL | `modpack.json` | 压缩包内 `versions/<id>/<id>.json` |
 | 通用 | 以上都没有 | 同上，从版本 JSON 的 `id` / `inheritsFrom` 猜；连 `mods/`、`versions/`、`.minecraft/` 都没有时给「可能不是整合包」警告 |
 
-导入前会先弹摘要（格式 / 整合包名 / Minecraft / 加载器 / 下载项数量 / 未解析数量 / 覆盖目录 / 警告），确认后才开始：
+导入前会先弹摘要（格式 / 整合包名 / Minecraft / 加载器 / 下载项数量 / 未解析数量 / 覆盖目录 / 警告），确认后才开始。摘要里还能填 **版本名** 和 **存放位置**（懒人包与直装包默认解压到 .minecraft，也可以选任意目录；选到别处时会在 .minecraft/versions/<版本>/ 镜像一份版本 JSON 让启动器能列出来，实例的 gameDir 指向真正的解压位置）：
 
 1. 有加载器就复用一键安装（Fabric/Quilt 走 meta、Forge/NeoForge 走官方 installer + 镜像自愈），没有就装原版；
 2. 把实例设为**隔离**（存档/模组/配置都放 `versions/<版本>/`，和 PCL 的整合包一致），并按摘要里给的名字写 `instance.json`；

@@ -16,6 +16,7 @@ import {
   type LoaderType,
   type VersionSettingPatch,
   type ContentTarget,
+  type ModpackInfo,
   type ModpackInstallSummary
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
@@ -43,7 +44,7 @@ import {
   sanitizeVersionName,
   uniqueVersionId
 } from './core/install'
-import { inspectModpack, installModpack, stageDroppedPack, toModpackInfo } from './core/modpack'
+import { inspectPack, installModpack, stageDroppedPack, toModpackInfo } from './core/modpack'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
@@ -833,26 +834,54 @@ export function registerIpc(): void {
         title: '选择整合包',
         properties: ['openFile'],
         filters: [
-          { name: '整合包', extensions: ['zip', 'mrpack'] },
+          { name: '整合包', extensions: ['zip', 'mrpack', '7z'] },
           { name: '所有文件', extensions: ['*'] }
         ]
       })
       const file = picked.canceled ? undefined : picked.filePaths[0]
-      if (!file) return ok<string | null>(null)
-      const descriptor = await inspectModpack(file)
+      if (!file) return ok<ModpackInfo | null>(null)
+      const descriptor = await inspectPack(file)
       return ok(toModpackInfo(file, descriptor))
     } catch (error) {
       return fail('INTERNAL', `读取整合包失败：${String(error)}`)
     }
   })
 
+  /** Folder-style packs ("懒人包") are picked through the directory dialog. */
+  ipcMain.handle(CH.modpackPickFolder, async () => {
+    try {
+      const picked = await dialog.showOpenDialog({ title: '选择懒人包文件夹', properties: ['openDirectory'] })
+      const folder = picked.canceled ? undefined : picked.filePaths[0]
+      if (!folder) return ok<ModpackInfo | null>(null)
+      const descriptor = await inspectPack(folder)
+      return ok(toModpackInfo(folder, descriptor))
+    } catch (error) {
+      return fail('INTERNAL', `读取懒人包失败：${String(error)}`)
+    }
+  })
+
   ipcMain.handle(CH.modpackInspect, async (_e, input: { path: string }) => {
     try {
       if (!input?.path) return fail('INVALID_ARG', '缺少整合包路径')
-      const descriptor = await inspectModpack(input.path)
+      const descriptor = await inspectPack(input.path)
       return ok(toModpackInfo(input.path, descriptor))
     } catch (error) {
       return fail('INTERNAL', `读取整合包失败：${String(error)}`)
+    }
+  })
+
+  /** Let the user pick where a fat pack should be extracted. */
+  ipcMain.handle(CH.pickDirectory, async (_e, input: { title?: string; defaultPath?: string } | undefined) => {
+    try {
+      const picked = await dialog.showOpenDialog({
+        title: input?.title ?? '选择存放位置',
+        ...(input?.defaultPath ? { defaultPath: input.defaultPath } : {}),
+        properties: ['openDirectory', 'createDirectory']
+      })
+      const folder = picked.canceled ? undefined : picked.filePaths[0]
+      return ok<string | null>(folder ?? null)
+    } catch (error) {
+      return fail('INTERNAL', String(error))
     }
   })
 
@@ -863,14 +892,14 @@ export function registerIpc(): void {
   ipcMain.handle(CH.modpackBytes, async (_e, input: { name: string; data: ArrayBuffer }) => {
     try {
       const target = await stageDroppedPack(input?.name, input?.data)
-      const descriptor = await inspectModpack(target)
+      const descriptor = await inspectPack(target)
       return ok(toModpackInfo(target, descriptor))
     } catch (error) {
       return fail('INTERNAL', `读取整合包失败：${String(error)}`)
     }
   })
 
-  ipcMain.handle(CH.modpackInstall, async (_e, input: { path: string; name?: string }) => {
+  ipcMain.handle(CH.modpackInstall, async (_e, input: { path: string; name?: string; destDir?: string }) => {
     const taskId = beginTask(input?.name || '整合包导入', 'install', [
       ...INSTALL_STEPS,
       { id: 'done', label: '导入完成' }
@@ -884,8 +913,9 @@ export function registerIpc(): void {
       launchController?.abort()
       launchController = new AbortController()
       const result = await installModpack({
-        zipPath: input.path,
+        path: input.path,
         ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+        ...(input.destDir?.trim() ? { destDir: input.destDir.trim() } : {}),
         onProgress,
         signal: launchController.signal
       })
@@ -906,7 +936,8 @@ export function registerIpc(): void {
         installedFiles: result.installedFiles,
         failedFiles: result.failedFiles.length,
         unresolved: result.unresolved,
-        warnings: result.warnings
+        warnings: result.warnings,
+        destDir: result.destDir
       })
     } catch (error) {
       finishTask(taskId, 'failed', String(error))

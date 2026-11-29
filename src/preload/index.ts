@@ -101,10 +101,13 @@ const api = {
   clientLog: (text: string, stream?: string) => ipcRenderer.invoke(CH.clientLog, { text, stream }),
   modpack: {
     pick: () => ipcRenderer.invoke(CH.modpackPick),
+    pickFolder: () => ipcRenderer.invoke(CH.modpackPickFolder),
     inspect: (path: string) => ipcRenderer.invoke(CH.modpackInspect, { path }),
     fromBytes: (name: string, data: ArrayBuffer) => ipcRenderer.invoke(CH.modpackBytes, { name, data }),
     install: (input: unknown) => ipcRenderer.invoke(CH.modpackInstall, input)
   },
+  pickDirectory: (title?: string, defaultPath?: string) =>
+    ipcRenderer.invoke(CH.pickDirectory, { title, defaultPath }),
   on: {
     progress: (cb: (p: unknown) => void) => subscribe(CH.eventProgress, cb),
     log: (cb: (line: unknown) => void) => subscribe(CH.eventLog, cb),

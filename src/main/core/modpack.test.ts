@@ -73,7 +73,7 @@ describe('inspectModpack', () => {
     expect(descriptor.name).toBe('我的整合包')
     expect(descriptor.mcVersion).toBe('1.21.4')
     expect(descriptor.loader).toEqual({ type: 'fabric', version: '0.16.9' })
-    expect(descriptor.copyEverything).toBe(true)
+    expect(descriptor.layout).toBe('version')
     expect(descriptor.overrideDirs).toEqual(['.minecraft'])
   })
 
@@ -93,12 +93,9 @@ describe('inspectModpack', () => {
     expect(descriptor.warnings).toEqual([])
   })
 
-  it('warns when the archive does not look like a pack at all', async () => {
+  it('rejects an archive that does not look like a pack at all', async () => {
     const path = makeZip('random.zip', { 'readme.txt': 'hello' })
-    const descriptor = await inspectModpack(path)
-    expect(descriptor.format).toBe('generic')
-    expect(descriptor.mcVersion).toBeNull()
-    expect(descriptor.warnings.join(' ')).toContain('可能不是整合包')
+    await expect(inspectModpack(path)).rejects.toThrow('看起来不是整合包')
   })
 
   it('exposes a safe summary for the dialog', async () => {
