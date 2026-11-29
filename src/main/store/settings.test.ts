@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { totalmem } from 'node:os'
-import { defaultJvmArgs, defaultMemoryMB, normalizePriority, sanitizeJvmArgs } from './settings'
+import {
+  defaultJvmArgs,
+  defaultMemoryMB,
+  defaultSettings,
+  normalizePriority,
+  sanitizeJvmArgs
+} from './settings'
 
 describe('defaultMemoryMB', () => {
   it('stays within sane bounds on any machine', () => {
@@ -55,5 +61,12 @@ describe('normalizePriority', () => {
     expect(normalizePriority('HIGH')).toBe('normal')
     expect(normalizePriority(0)).toBe('normal')
     expect(normalizePriority(undefined)).toBe('normal')
+  })
+})
+describe('versionIsolation default', () => {
+  it('is on unless explicitly turned off', () => {
+    // The global switch feeds `createInstance`, so a missing/false-y value must
+    // never silently disable isolation for newly installed versions.
+    expect(defaultSettings().versionIsolation).toBe(true)
   })
 })

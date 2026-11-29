@@ -1180,6 +1180,19 @@ export default function App(): React.JSX.Element {
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">版本隔离</h2>
+                <label className="flex items-center gap-2 text-[12px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={settings?.versionIsolation ?? true}
+                    onChange={(event) => void patchSettings({ versionIsolation: event.target.checked })}
+                  />
+                  <span>新安装的版本默认开启隔离</span>
+                </label>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4" data-sec="start">
                 <h2 className="mb-3 text-sm font-semibold text-slate-200">启动器可见性</h2>
                 <select
                   value={settings?.launcherVisibility ?? 'keep'}
@@ -1396,13 +1409,6 @@ export default function App(): React.JSX.Element {
                     />
                     <p className="mt-1 text-[10.5px] text-slate-500">0 = 不限制；拉满为 20 MB/s。</p>
                   </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-[12px] text-slate-400">目标文件夹</dt>
-                    <dd className="max-w-[62%] text-right text-[10.5px] leading-relaxed text-slate-500">
-                      版本隔离开启时装进 <span className="text-slate-400">versions/&lt;版本&gt;/</span>，
-                      否则用 <span className="text-slate-400">.minecraft/</span>；可在「版本设置 → 快捷方式」里打开。
-                    </dd>
-                  </div>
                   <label className="flex items-start gap-2 text-[12px] text-slate-300">
                     <input
                       type="checkbox"
@@ -1446,10 +1452,6 @@ export default function App(): React.JSX.Element {
                       </select>
                     </dd>
                   </div>
-                  <p className="text-[10.5px] leading-relaxed text-slate-500">
-                                          名称优先用 MC百科的译名（查不到才退回 Modrinth 的英文标题）；「文件名」是 Modrinth/CurseForge 的原始 jar
-                      名，所以不会丢版本信息。重命名只影响新下载的文件，已装的 Mod 不动。
-                  </p>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-[12px] text-slate-400">Mod 管理样式</dt>
                     <dd>
@@ -1522,13 +1524,7 @@ export default function App(): React.JSX.Element {
                     checked={settings?.languageAutoZh ?? true}
                     onChange={(event) => void patchSettings({ languageAutoZh: event.target.checked })}
                   />
-                  <span>
-                    游戏语言自动设置为中文
-                    <span className="mt-0.5 block text-[10.5px] text-slate-500">
-                      只在 <code className="text-slate-400">options.txt</code> 没有
-                      <code className="text-slate-400">lang:</code> 记录时写入 <code className="text-slate-400">lang:zh_cn</code>，不会覆盖你手动改过的语言。
-                    </span>
-                  </span>
+                  <span>游戏语言自动设置为中文</span>
                 </label>
               </div>
 

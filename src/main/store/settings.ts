@@ -73,6 +73,7 @@ export function defaultSettings(): Settings {
     // PCL's default is 5 ("保持不变").
     launcherVisibility: 'keep',
     // PCL's default window size is "默认" = 854×480.
+    versionIsolation: true,
     windowMode: 'default',
     windowWidth: DEFAULT_WINDOW_WIDTH,
     windowHeight: DEFAULT_WINDOW_HEIGHT,
@@ -140,6 +141,7 @@ export async function loadSettings(): Promise<Settings> {
     memoryMB: clampMemoryMB(typeof stored.memoryMB === 'number' ? stored.memoryMB : base.memoryMB),
     memoryOptimize: stored.memoryOptimize === true,
     processPriority: normalizePriority(stored.processPriority),
+    versionIsolation: stored.versionIsolation !== false,
     windowMode: normalizeWindowMode(stored.windowMode),
     launcherVisibility: normalizeVisibility(stored.launcherVisibility),
     windowWidth: clampWindowSize(stored.windowWidth, base.windowWidth),
@@ -163,6 +165,7 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     memoryMB: clampMemoryMB(next.memoryMB),
     memoryOptimize: next.memoryOptimize === true,
     processPriority: normalizePriority(next.processPriority),
+    versionIsolation: next.versionIsolation !== false,
     windowMode: normalizeWindowMode(next.windowMode),
     launcherVisibility: normalizeVisibility(next.launcherVisibility),
     windowWidth: clampWindowSize(next.windowWidth, DEFAULT_WINDOW_WIDTH),

@@ -512,9 +512,12 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(CH.instanceList, async () => ok(await listInstances()))
-  ipcMain.handle(CH.instanceCreate, async (_e, input: Parameters<typeof createInstance>[0]) =>
-    ok(await createInstance(input))
-  )
+  ipcMain.handle(CH.instanceCreate, async (_e, input: Parameters<typeof createInstance>[0]) => {
+    // PCL2 applies the global 「版本隔离」 default to newly installed versions;
+    // an explicit value (e.g. importing a modpack) always wins.
+    const settings = await loadSettings()
+    return ok(await createInstance({ ...input, isolation: input.isolation ?? settings.versionIsolation }))
+  })
   ipcMain.handle(CH.instanceUpdate, async (_e, id: string, patch: Partial<Parameters<typeof updateInstance>[1]>) =>
     ok(await updateInstance(id, patch))
   )

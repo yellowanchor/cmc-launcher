@@ -105,6 +105,8 @@ export interface Settings {
   /** What the launcher window does after the game starts (and when it exits). */
   launcherVisibility: LauncherVisibility
   /** How big the game window should be (see {@link WindowSizeMode}). */
+  /** Default isolation for newly created versions (PCL 「版本隔离」). */
+  versionIsolation: boolean
   windowMode: WindowSizeMode
   /** Custom window width in pixels; only used when `windowMode === 'custom'`. */
   windowWidth: number
