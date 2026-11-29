@@ -112,6 +112,9 @@ interface Bridge {
     pickFolder: () => Promise<unknown>
     inspect: (path: string) => Promise<unknown>
     fromBytes: (name: string, data: ArrayBuffer) => Promise<unknown>
+    stageBegin: (name: string) => Promise<unknown>
+    stageChunk: (token: string, data: ArrayBuffer) => Promise<unknown>
+    stageEnd: (token: string) => Promise<unknown>
     install: (input: unknown) => Promise<unknown>
   }
   pickDirectory: (title?: string, defaultPath?: string) => Promise<unknown>
@@ -394,6 +397,25 @@ export const inspectModpack = (path: string): Promise<ModpackInfo> =>
  */
 export const inspectModpackBytes = (name: string, data: ArrayBuffer): Promise<ModpackInfo> =>
   unwrap<ModpackInfo>(bridge.modpack.fromBytes(name, data))
+
+/**
+ * Stream a dropped file into the launcher's staging folder.
+ *
+ * Used when the drop arrives without a usable path: the renderer slices the
+ * blob so a multi-gigabyte pack never has to sit in memory in one piece.
+ */
+export async function stageModpackFile(file: File, onProgress?: (done: number, total: number) => void): Promise<ModpackInfo> {
+  const begun = await unwrap<{ token: string; path: string }>(bridge.modpack.stageBegin(file.name))
+  const chunkSize = 32 * 1024 * 1024
+  let offset = 0
+  while (offset < file.size) {
+    const slice = file.slice(offset, Math.min(offset + chunkSize, file.size))
+    await bridge.modpack.stageChunk(begun.token, await slice.arrayBuffer())
+    offset += chunkSize
+    onProgress?.(Math.min(offset, file.size), file.size)
+  }
+  return unwrap<ModpackInfo>(bridge.modpack.stageEnd(begun.token))
+}
 
 export const installModpack = (input: {
   path: string

@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import * as fsp from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -860,9 +860,45 @@ export async function stageDroppedPack(name: string, data: ArrayBuffer): Promise
   return target
 }
 
+/**
+ * Chunked staging for drops whose path we cannot read.
+ *
+ * A 1 GB pack cannot be handed over as one `ArrayBuffer` (the renderer would
+ * hold it all in memory and the IPC message would be enormous), so the renderer
+ * streams 32 MB slices into a file we own and then inspects that file.
+ */
+const stagingTokens = new Map<string, string>()
+
+export function beginStaging(name: string): { token: string; path: string } {
+  const safe = String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'dropped-pack.zip'
+  if (!/\.(zip|mrpack|7z)$/i.test(safe)) throw new Error('只支持 .zip / .mrpack / .7z 整合包')
+  const dir = packsStagingDir()
+  mkdirSync(dir, { recursive: true })
+  const target = join(dir, `${Date.now()}-${safe}`)
+  rmSync(target, { force: true })
+  const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  stagingTokens.set(token, target)
+  return { token, path: target }
+}
+
+export function appendStaging(token: string, data: ArrayBuffer): number {
+  const target = stagingTokens.get(token)
+  if (!target) throw new Error('暂存会话已失效，请重新拖入')
+  const buffer = Buffer.from(data)
+  appendFileSync(target, buffer)
+  return buffer.length
+}
+
+export function endStaging(token: string): string {
+  const target = stagingTokens.get(token)
+  stagingTokens.delete(token)
+  if (!target) throw new Error('暂存会话已失效，请重新拖入')
+  log('modpack', `staged dropped pack -> ${target}`)
+  return target
+}
+
 /** Convert a descriptor into the shape the renderer needs. */
-export function toModpackInfo(sourcePath: string, descriptor: ModpackDescriptor): ModpackInfo {
-  return {
+export function toModpackInfo(sourcePath: string, descriptor: ModpackDescriptor): ModpackInfo {  return {
     path: sourcePath,
     fileName: basename(sourcePath),
     format: descriptor.format,

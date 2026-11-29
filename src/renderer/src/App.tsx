@@ -208,13 +208,9 @@ export default function App(): React.JSX.Element {
             ? await (async () => {
                 throw new Error('拖入的文件夹读不到路径，请用「选择懒人包文件夹…」按钮。')
               })()
-            : file.size > 256 * 1024 * 1024
-              ? await (async () => {
-                  throw new Error(
-                    `这个文件有 ${(file.size / 1024 / 1024 / 1024).toFixed(2)} GB，读不到磁盘路径时没法整体读进内存，请用「选择整合包…」按钮。`
-                  )
-                })()
-              : await cmc.inspectModpackBytes(file.name, await file.arrayBuffer())
+            : await cmc.stageModpackFile(file, (done, total) => {
+                cmc.clientLog(`拖放：正在暂存 ${file.name} ${Math.round((done / total) * 100)}%`)
+              })
         cmc.clientLog(
           `拖放：识别为 ${info.format}（${info.kind === 'fat' ? '懒人包' : '索引包'}）${info.mcVersion ? ` / Minecraft ${info.mcVersion}` : ''}`
         )

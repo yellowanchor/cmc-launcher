@@ -44,7 +44,15 @@ import {
   sanitizeVersionName,
   uniqueVersionId
 } from './core/install'
-import { inspectPack, installModpack, stageDroppedPack, toModpackInfo } from './core/modpack'
+import {
+  appendStaging,
+  beginStaging,
+  endStaging,
+  inspectPack,
+  installModpack,
+  stageDroppedPack,
+  toModpackInfo
+} from './core/modpack'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
