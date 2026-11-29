@@ -72,6 +72,8 @@ export interface LaunchStateView {
 
 interface Bridge {
   appInfo: () => Promise<unknown>
+  /** Resolve the on-disk path of a File (drag & drop); empty when unavailable. */
+  getPathForFile: (file: File) => string
   settings: { get: () => Promise<unknown>; set: (next: Settings) => Promise<unknown> }
   instances: {
     list: () => Promise<unknown>
@@ -357,6 +359,15 @@ export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
 
 /** Open a link in the system browser (only http/https survive the IPC guard). */
 export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge.openUrl(url))
+
+/** Path of a dropped File. Electron 32+ removed `File.path`, so ask the preload. */
+export const getPathForFile = (file: File): string => {
+  try {
+    return bridge.getPathForFile(file) || ''
+  } catch {
+    return ''
+  }
+}
 
 /** Pick a pack archive, then inspect it before importing anything. */
 export const pickModpack = (): Promise<ModpackInfo | null> => unwrap<ModpackInfo | null>(bridge.modpack.pick())

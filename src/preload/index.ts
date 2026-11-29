@@ -1,8 +1,20 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { CH } from '../shared/types'
 
 const api = {
   appInfo: () => ipcRenderer.invoke(CH.appInfo),
+  /**
+   * Electron 32 removed `File.path`, so a dropped file must be resolved here.
+   * `webUtils.getPathForFile` only works on a real File object, hence the
+   * preload bridge instead of a normal IPC channel.
+   */
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
+  },
   settings: {
     get: () => ipcRenderer.invoke(CH.settingsGet),
     set: (next: unknown) => ipcRenderer.invoke(CH.settingsSet, next)

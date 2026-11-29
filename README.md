@@ -194,7 +194,9 @@ Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——�
 
 ## 整合包导入（P3-2：Modrinth / CurseForge / MultiMC / HMCL / 通用压缩包）
 
-「下载 → 社区资源 → 整合包」顶部有 **`导入整合包…`** 按钮，也可以把 `.zip` / `.mrpack` **直接拖进窗口**（拖放会切到整合包页并弹出识别结果）。
+「下载 → 社区资源 → 整合包」顶部有 **`导入整合包…`** 按钮，也可以把 `.zip` / `.mrpack` **直接拖进窗口**（拖动时窗口中央会出现「松开导入整合包」提示，松开后切到整合包页并弹出识别结果）。
+
+> 拖放读到的是 **preload 里的 `webUtils.getPathForFile(file)`**，不是 `File.path`——Electron 32 起已经移除了 `File.path`，用它的话拖放会静默失效（表现就是「拖不进去」）。
 
 支持的容器（都是 ZIP，只是元数据文件不同；`src/main/core/modpack.ts` 的 `inspectModpack()` 按顺序探测）：
 

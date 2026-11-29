@@ -92,6 +92,8 @@ export default function App(): React.JSX.Element {
   const [downloadCategory, setDownloadCategory] = useState('vanilla')
   /** A pack archive dropped onto the window, handed to the import dialog. */
   const [pendingPack, setPendingPack] = useState<string | null>(null)
+  /** True while a file is being dragged over the window (shows the drop hint). */
+  const [draggingFile, setDraggingFile] = useState(false)
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
   /** AI crash analysis: last event, live stream, open report, counters. */
@@ -147,13 +149,32 @@ export default function App(): React.JSX.Element {
   // Dropping a pack archive anywhere in the window opens the import dialog.
   useEffect(() => {
     const onDragOver = (event: DragEvent): void => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+      const types = event.dataTransfer?.types
+      if (!types || !Array.from(types).includes('Files')) return
+      // Without preventDefault the browser navigates to the file instead of
+      // letting us read it, which looks like "drop does nothing".
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+      setDraggingFile(true)
+    }
+    const onDragLeave = (event: DragEvent): void => {
+      if (event.relatedTarget === null) setDraggingFile(false)
     }
     const onDrop = (event: DragEvent): void => {
+      setDraggingFile(false)
       const file = event.dataTransfer?.files?.[0]
-      const path = (file as (File & { path?: string }) | undefined)?.path
-      if (!path || !/\.(zip|mrpack)$/i.test(path)) return
+      if (!file) return
       event.preventDefault()
+      // Electron 32 removed File.path; ask the preload for the real path.
+      const path = cmc.getPathForFile(file)
+      if (!path) {
+        setError('没能读取拖入文件的路径，请改用「选择整合包…」按钮。')
+        return
+      }
+      if (!/\.(zip|mrpack)$/i.test(path)) {
+        setError('只支持拖入 .zip / .mrpack 整合包（文件夹请先压缩）。')
+        return
+      }
       setPendingPack(path)
       setTab('download')
       setDownloadOpen(true)
@@ -161,9 +182,11 @@ export default function App(): React.JSX.Element {
       setDownloadCategory('modpack')
     }
     window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onDrop)
     return () => {
       window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
     }
   }, [])
@@ -1463,6 +1486,17 @@ export default function App(): React.JSX.Element {
             setAiStream('')
           }}
         />
+      )}
+
+      {draggingFile && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/60">
+          <div className="rounded-xl border-2 border-dashed border-accent px-10 py-7 text-center">
+            <div className="text-lg font-semibold text-accent">松开导入整合包</div>
+            <div className="mt-1 text-xs text-slate-300">
+              支持 .mrpack / .zip（Modrinth、CurseForge、MultiMC、HMCL、通用打包）
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
