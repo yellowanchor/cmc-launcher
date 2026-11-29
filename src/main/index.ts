@@ -7,7 +7,6 @@ import { setDownloadSpeedLimit } from './net/download'
 import { setVerifySsl, shouldVerifySsl } from './util/tls'
 import { getPaths } from './paths'
 import { log } from './util/log'
-import { tintWindowsBorder } from './util/windowChrome'
 
 // In dev the Chromium profile lives inside the project instead of %APPDATA%:
 // keeps dev runs isolated and avoids a stale/corrupt global profile aborting
@@ -54,14 +53,25 @@ function createWindow(): void {
     // Frameless: the system title strip is gone and the renderer draws its own
     // minimise / close buttons inside the header (see App.tsx).
     frame: false,
-    // Always open at the same size, but the user may still drag the edges: keep
-    // WS_THICKFRAME (Electron's default) so the native resize border is present.
-    // Windows tints that border with the accent colour, so the 1px line is
-    // repainted to the background colour right after creation (windowChrome.ts).
+    // No WS_THICKFRAME: that style is what makes Windows draw its 1px accent
+    // border around the window. Windows also resets the border colour on
+    // show / focus changes, which is why painting it away with
+    // DWMWA_BORDER_COLOR always came back (flash on launch, and a border that
+    // stayed visible once a second instance took focus). Without the style
+    // there is no border at all, and no native edge resizing either.
+    thickFrame: false,
+    // Always open at the same size; the user resizes by dragging the edges,
+    // which ResizeHandles.tsx implements in the renderer.
     //
     // `maximizable: false` drops WS_MAXIMIZEBOX: a launcher should not be dragged
     // into a full screen / snapped state, and the header has no maximise button.
     maximizable: false,
+    // Windows must not do the edge hit-testing itself: with WS_THICKFRAME gone
+    // the outer pixels become a dead band (Chromium eats the press and nothing
+    // resizes). Non-resizable keeps every pointer event in the renderer, where
+    // ResizeHandles.tsx drives window:resize:* and the main process moves the
+    // frame with setBounds.
+    resizable: false,
     fullscreenable: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -71,16 +81,13 @@ function createWindow(): void {
     }
   })
 
-  // Repaint the DWM resize border so the light 1px outline Windows puts around
-  // frameless/thick-framed windows disappears (best effort, async). It has to
-  // run *after* the window is shown — Windows recreates the frame on show and
-  // silently drops an attribute set while the window is still hidden.
+  // No DWM border tinting any more: the window has no WS_THICKFRAME (see
+  // thickFrame: false above), so Windows never paints the 1px accent outline.
+  // That removes both the flash on launch and the border that used to stay
+  // visible after a second instance stole focus.
+
   window.once('ready-to-show', () => {
     window?.show()
-    if (window) tintWindowsBorder(window)
-  })
-  window.on('restore', () => {
-    if (window) tintWindowsBorder(window)
   })
 
   window.webContents.setWindowOpenHandler(({ url }) => {

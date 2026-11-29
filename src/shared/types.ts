@@ -665,6 +665,8 @@ export const CH = {
   openFolder: 'shell:openFolder',
   windowMinimize: 'window:minimize',
   windowClose: 'window:close',
+  windowResizeStart: 'window:resize:start',
+  windowResizeEnd: 'window:resize:end',
   tasksList: 'tasks:list',
   tasksClear: 'tasks:clear',
   tasksCancel: 'tasks:cancel',

@@ -163,6 +163,9 @@ interface Bridge {
   openFolder: (target: string) => Promise<unknown>
   windowMinimize: () => Promise<unknown>
   windowClose: () => Promise<unknown>
+  windowResizeStart: (edge: string) => Promise<unknown>
+  windowResizeMove: (point: { x: number; y: number }) => Promise<unknown>
+  windowResizeEnd: () => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   openUrl: (url: string) => Promise<unknown>
   clientLog: (text: string, stream?: string) => Promise<unknown>
@@ -238,6 +241,11 @@ export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
 /** Custom title bar (frame: false) — these drive the real window. */
 export const windowMinimize = (): Promise<unknown> => bridge.windowMinimize()
 export const windowClose = (): Promise<unknown> => bridge.windowClose()
+/** Edge resizing for the borderless window (see ResizeHandles.tsx). */
+export const resizeWindowStart = (edge: string): Promise<unknown> => bridge.windowResizeStart(edge)
+export const resizeWindowMove = (point: { x: number; y: number }): Promise<unknown> =>
+  bridge.windowResizeMove(point)
+export const resizeWindowEnd = (): Promise<unknown> => bridge.windowResizeEnd()
 
 export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
 

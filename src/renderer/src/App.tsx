@@ -15,6 +15,7 @@ import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
 import { VersionPicker } from './components/VersionPicker'
 import ResourceBrowser from './components/ResourceBrowser'
+import { ResizeHandles } from './components/ResizeHandles'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ComponentSlot } from './components/ComponentSlot'
 import { AiSettingsCard } from './components/AiSettingsCard'
@@ -637,6 +638,8 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="relative flex h-full flex-col">
+      {/* Drag the window edges to resize: there is no native frame to do it. */}
+      <ResizeHandles />
       {wallpaper && (
         <>
           <div

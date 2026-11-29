@@ -1,4 +1,4 @@
-import { ipcMain, shell, app, dialog, screen } from 'electron'
+import { BrowserWindow, ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import {
@@ -1393,6 +1393,96 @@ export function registerIpc(): void {
     mainWindow?.close()
     return ok(true)
   })
+
+  // Edge resizing for the frameless window (no WS_THICKFRAME, so Windows will
+  // not do it for us). The renderer's edge strips report the pointer position
+  // and this moves the frame, clamped to the window minimum size.
+  type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+  const RESIZE_EDGES = new Set<string>(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'])
+  let resizeDrag:
+  | {
+      win: BrowserWindow
+      edge: ResizeEdge
+      bounds: Electron.Rectangle
+      origin: Electron.Point
+      minWidth: number
+      minHeight: number
+    }
+  | null = null
+// Deliberately not win.getMinimumSize(): on Windows Electron reports the
+// *current* size there while the window is non-resizable, which pins the drag
+// at the current size.
+const MIN_WINDOW_SIZE = { width: 940, height: 620 }
+let resizeTimer: NodeJS.Timeout | null = null
+
+function stopResizeDrag(): void {
+  if (resizeTimer) clearInterval(resizeTimer)
+  resizeTimer = null
+  resizeDrag = null
+}
+
+function stepResizeDrag(): void {
+  const drag = resizeDrag
+  if (!drag || drag.win.isDestroyed()) {
+    stopResizeDrag()
+    return
+  }
+  const cursor = screen.getCursorScreenPoint()
+  const dx = cursor.x - drag.origin.x
+  const dy = cursor.y - drag.origin.y
+  const start = drag.bounds
+  const next = { x: start.x, y: start.y, width: start.width, height: start.height }
+  if (drag.edge.includes('e')) next.width = Math.max(drag.minWidth, start.width + dx)
+  if (drag.edge.includes('s')) next.height = Math.max(drag.minHeight, start.height + dy)
+  if (drag.edge.includes('w')) {
+    next.width = Math.max(drag.minWidth, start.width - dx)
+    next.x = start.x + (start.width - next.width)
+  }
+  if (drag.edge.includes('n')) {
+    next.height = Math.max(drag.minHeight, start.height - dy)
+    next.y = start.y + (start.height - next.height)
+  }
+  drag.win.setBounds({
+    x: Math.round(next.x),
+    y: Math.round(next.y),
+    width: Math.round(next.width),
+    height: Math.round(next.height)
+  })
+}
+
+  // Custom window resizing.
+  //
+  // The window has no WS_THICKFRAME (that frame is what Windows paints the 1px
+  // accent outline on), so the OS no longer offers edge resizing. Instead the
+  // renderer's invisible edge handles ask us to start a drag, and *we* follow
+  // the cursor here: screen.getCursorScreenPoint() and win.getBounds() both use
+  // DIP, so the maths never mixes units (renderer screenX has been seen to
+  // report physical pixels after a DPI change).
+  ipcMain.handle(CH.windowResizeStart, (event, edge: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow
+    if (!win || typeof edge !== 'string' || !RESIZE_EDGES.has(edge)) {
+      return fail('INVALID_ARG', '未知的缩放方向')
+    }
+    stopResizeDrag()
+    const bounds = win.getBounds()
+    const cursor = screen.getCursorScreenPoint()
+    resizeDrag = {
+      win,
+      edge: edge as ResizeEdge,
+      bounds,
+      origin: cursor,
+      minWidth: MIN_WINDOW_SIZE.width,
+      minHeight: MIN_WINDOW_SIZE.height
+    }
+    resizeTimer = setInterval(stepResizeDrag, 16)
+    return ok(true)
+  })
+
+  ipcMain.handle(CH.windowResizeEnd, () => {
+    stopResizeDrag()
+    return ok(true)
+  })
+
 }
 
 /**
