@@ -174,7 +174,7 @@ interface ResourceBrowserProps {
   target: LocalVersionInfo | null
   onError: (message: string) => void
   /** Path of a pack archive dropped on the window, inspected on arrival. */
-  pendingPack?: string | null
+  pendingPack?: string | ModpackInfo | null
   onPendingPackHandled?: () => void
   /** Called after a pack archive is imported so the launcher can refresh versions. */
   onImported?: (versionId: string) => void
@@ -414,14 +414,14 @@ export default function ResourceBrowser({
     }
   }
 
-  // A pack dropped on the window arrives as a path; inspect it immediately so
-  // the dialog shows format / MC / loader before anything is downloaded.
+  // A pack dropped on the window arrives either as a path or as an already
+  // inspected summary (byte fallback, when Electron cannot give us the path).
   useEffect(() => {
     if (!pendingPack) return
     let alive = true
     void (async () => {
       try {
-        const info = await inspectModpack(pendingPack)
+        const info = typeof pendingPack === 'string' ? await inspectModpack(pendingPack) : pendingPack
         if (!alive) return
         setPackInfo(info)
         setPackResult(null)

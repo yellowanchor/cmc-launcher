@@ -110,6 +110,7 @@ interface Bridge {
   modpack: {
     pick: () => Promise<unknown>
     inspect: (path: string) => Promise<unknown>
+    fromBytes: (name: string, data: ArrayBuffer) => Promise<unknown>
     install: (input: unknown) => Promise<unknown>
   }
   launch: { start: (input: unknown) => Promise<unknown>; stop: () => Promise<unknown> }
@@ -144,6 +145,7 @@ interface Bridge {
   openFolder: (target: string) => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   openUrl: (url: string) => Promise<unknown>
+  clientLog: (text: string, stream?: string) => Promise<unknown>
   on: {
     progress: (cb: (p: Progress) => void) => () => void
     log: (cb: (line: LogLine) => void) => () => void
@@ -360,6 +362,11 @@ export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
 /** Open a link in the system browser (only http/https survive the IPC guard). */
 export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge.openUrl(url))
 
+/** Push a renderer-side diagnostic line into the launcher log panel. */
+export const clientLog = (text: string, stream?: string): void => {
+  void bridge.clientLog(text, stream).catch(() => undefined)
+}
+
 /** Path of a dropped File. Electron 32+ removed `File.path`, so ask the preload. */
 export const getPathForFile = (file: File): string => {
   try {
@@ -374,6 +381,13 @@ export const pickModpack = (): Promise<ModpackInfo | null> => unwrap<ModpackInfo
 
 export const inspectModpack = (path: string): Promise<ModpackInfo> =>
   unwrap<ModpackInfo>(bridge.modpack.inspect(path))
+
+/**
+ * Fallback used when the dropped file has no readable path (Electron blocks
+ * `File.path` since v32): hand the bytes to the main process to stage.
+ */
+export const inspectModpackBytes = (name: string, data: ArrayBuffer): Promise<ModpackInfo> =>
+  unwrap<ModpackInfo>(bridge.modpack.fromBytes(name, data))
 
 export const installModpack = (input: {
   path: string

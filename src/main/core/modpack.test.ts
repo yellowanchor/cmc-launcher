@@ -2,7 +2,7 @@ import AdmZip from 'adm-zip'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { inspectModpack, toModpackInfo } from './modpack'
+import { inspectModpack, stageDroppedPack, toModpackInfo } from './modpack'
 
 const root = mkdtempSync(join(process.cwd(), '.cache', 'modpack-test-'))
 
@@ -122,5 +122,34 @@ describe('inspectModpack', () => {
 
   it('rejects a missing archive', async () => {
     await expect(inspectModpack(join(root, 'nope.zip'))).rejects.toThrow(/整合包不存在/)
+  })
+})
+
+describe('stageDroppedPack', () => {
+  it('stages dropped bytes and inspects the staged copy', async () => {
+    const zip = new AdmZip()
+    zip.addFile(
+      'modrinth.index.json',
+      Buffer.from(
+        JSON.stringify({
+          name: 'Dropped',
+          dependencies: { minecraft: '1.21.4', 'fabric-loader': '0.19.3' },
+          files: []
+        }),
+        'utf8'
+      )
+    )
+    const buffer = zip.toBuffer()
+    const data = new Uint8Array(buffer).buffer
+    const staged = await stageDroppedPack('拖入 的包.zip', data)
+    expect(staged).toMatch(/包\.zip$/i)
+    const descriptor = await inspectModpack(staged)
+    expect(descriptor.format).toBe('modrinth')
+    expect(descriptor.mcVersion).toBe('1.21.4')
+  })
+
+  it('rejects empty data and unsupported extensions', async () => {
+    await expect(stageDroppedPack('pack.zip', new ArrayBuffer(0))).rejects.toThrow(/空的/)
+    await expect(stageDroppedPack('pack.rar', new ArrayBuffer(4))).rejects.toThrow(/zip \/ \.mrpack/)
   })
 })

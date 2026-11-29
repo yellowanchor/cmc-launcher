@@ -43,7 +43,7 @@ import {
   sanitizeVersionName,
   uniqueVersionId
 } from './core/install'
-import { inspectModpack, installModpack, toModpackInfo } from './core/modpack'
+import { inspectModpack, installModpack, stageDroppedPack, toModpackInfo } from './core/modpack'
 import { listLocalVersions } from './core/localVersions'
 import { listLoaderVersions } from './core/loader'
 import {
@@ -715,6 +715,17 @@ export function registerIpc(): void {
     }
   })
 
+  /**
+   * Renderer-side diagnostics: lets the UI push a line into the same log panel
+   * and log file, so "nothing happened" cases leave a trace.
+   */
+  ipcMain.handle(CH.clientLog, async (_e, input: { text: string; stream?: string }) => {
+    const text = String(input?.text ?? '').slice(0, 2000)
+    if (!text) return ok(false)
+    log(input?.stream === 'stderr' ? 'stderr' : 'system', text)
+    return ok(true)
+  })
+
   ipcMain.handle(CH.loaderList, async (_e, type: LoaderType, mcVersion: string) => {
     try {
       return ok<LoaderVersionInfo[]>(await listLoaderVersions(type, mcVersion))
@@ -840,6 +851,20 @@ export function registerIpc(): void {
       if (!input?.path) return fail('INVALID_ARG', '缺少整合包路径')
       const descriptor = await inspectModpack(input.path)
       return ok(toModpackInfo(input.path, descriptor))
+    } catch (error) {
+      return fail('INTERNAL', `读取整合包失败：${String(error)}`)
+    }
+  })
+
+  /**
+   * Fallback for environments where `webUtils.getPathForFile` returns nothing:
+   * the renderer sends the dropped file's bytes and we stage them on disk.
+   */
+  ipcMain.handle(CH.modpackBytes, async (_e, input: { name: string; data: ArrayBuffer }) => {
+    try {
+      const target = await stageDroppedPack(input?.name, input?.data)
+      const descriptor = await inspectModpack(target)
+      return ok(toModpackInfo(target, descriptor))
     } catch (error) {
       return fail('INTERNAL', `读取整合包失败：${String(error)}`)
     }

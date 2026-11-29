@@ -39,6 +39,7 @@ import type {
   LoaderVersionInfo,
   LocalVersionInfo,
   LogLine,
+  ModpackInfo,
   Progress,
   Settings,
   TaskView,
@@ -91,7 +92,7 @@ export default function App(): React.JSX.Element {
   const [downloadView, setDownloadView] = useState<'form' | 'tasks'>('form')
   const [downloadCategory, setDownloadCategory] = useState('vanilla')
   /** A pack archive dropped onto the window, handed to the import dialog. */
-  const [pendingPack, setPendingPack] = useState<string | null>(null)
+  const [pendingPack, setPendingPack] = useState<string | ModpackInfo | null>(null)
   /** True while a file is being dragged over the window (shows the drop hint). */
   const [draggingFile, setDraggingFile] = useState(false)
   const [tasks, setTasks] = useState<TaskView[]>([])
@@ -160,26 +161,40 @@ export default function App(): React.JSX.Element {
     const onDragLeave = (event: DragEvent): void => {
       if (event.relatedTarget === null) setDraggingFile(false)
     }
-    const onDrop = (event: DragEvent): void => {
+    const onDrop = async (event: DragEvent): Promise<void> => {
       setDraggingFile(false)
-      const file = event.dataTransfer?.files?.[0]
-      if (!file) return
       event.preventDefault()
-      // Electron 32 removed File.path; ask the preload for the real path.
-      const path = cmc.getPathForFile(file)
-      if (!path) {
-        setError('没能读取拖入文件的路径，请改用「选择整合包…」按钮。')
+      const file = event.dataTransfer?.files?.[0]
+      if (!file) {
+        cmc.clientLog('拖放：收不到文件（dataTransfer.files 为空）')
         return
       }
-      if (!/\.(zip|mrpack)$/i.test(path)) {
+      if (!/\.(zip|mrpack)$/i.test(file.name)) {
+        cmc.clientLog(`拖放：不支持的扩展名 ${file.name}`)
         setError('只支持拖入 .zip / .mrpack 整合包（文件夹请先压缩）。')
         return
       }
-      setPendingPack(path)
-      setTab('download')
-      setDownloadOpen(true)
-      setDownloadView('form')
-      setDownloadCategory('modpack')
+      setBusy('install')
+      try {
+        // Electron 32 removed File.path; ask the preload for the real path and
+        // fall back to shipping the bytes when that comes back empty.
+        const path = cmc.getPathForFile(file)
+        cmc.clientLog(`拖放：${file.name}（${file.size} 字节，路径${path ? '可用' : '为空，改用字节流'}）`)
+        const info = path
+          ? await cmc.inspectModpack(path)
+          : await cmc.inspectModpackBytes(file.name, await file.arrayBuffer())
+        cmc.clientLog(`拖放：识别为 ${info.format}${info.mcVersion ? ` / Minecraft ${info.mcVersion}` : ''}`)
+        setPendingPack(info)
+        setTab('download')
+        setDownloadOpen(true)
+        setDownloadView('form')
+        setDownloadCategory('modpack')
+      } catch (error) {
+        cmc.clientLog(`拖放失败：${String(error)}`, 'stderr')
+        setError(errText(error))
+      } finally {
+        setBusy(null)
+      }
     }
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)

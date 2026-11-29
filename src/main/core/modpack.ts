@@ -1,5 +1,6 @@
 import AdmZip from 'adm-zip'
 import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import * as fsp from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { LoaderType, ModpackFormat, ModpackInfo, Progress } from '@shared/types'
 import { defaultVersionName } from '@shared/loaders'
@@ -562,9 +563,32 @@ interface MultiMcPack {
   components?: Array<{ uid?: string; version?: string }>
 }
 
+/** Staged copies of dropped packs, used when the renderer cannot read a path. */
+export function packsStagingDir(): string {
+  return join(getPaths().dataDir, 'tmp', 'packs')
+}
+
+/**
+ * Persist bytes that arrived from a drop event.
+ *
+ * Electron removed `File.path` in v32 and `webUtils.getPathForFile` can still
+ * come back empty (permissions, some shell integrations), so the renderer can
+ * hand us the raw bytes instead.
+ */
+export async function stageDroppedPack(name: string, data: ArrayBuffer): Promise<string> {
+  const safe = String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'dropped-pack.zip'
+  if (!/\.(zip|mrpack)$/i.test(safe)) throw new Error('只支持 .zip / .mrpack 整合包')
+  if (!data || data.byteLength === 0) throw new Error('拖入的文件是空的')
+  const dir = packsStagingDir()
+  await ensureDir(dir)
+  const target = join(dir, `${Date.now()}-${safe}`)
+  await fsp.writeFile(target, Buffer.from(data))
+  log('modpack', `staged dropped pack ${safe} (${data.byteLength} bytes) -> ${target}`)
+  return target
+}
+
 /** Convert a descriptor into the shape the renderer needs (no absolute child paths). */
-export function toModpackInfo(zipPath: string, descriptor: ModpackDescriptor): ModpackInfo {
-  return {
+export function toModpackInfo(zipPath: string, descriptor: ModpackDescriptor): ModpackInfo {  return {
     path: zipPath,
     fileName: basename(zipPath),
     format: descriptor.format,

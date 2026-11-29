@@ -98,9 +98,11 @@ const api = {
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),
+  clientLog: (text: string, stream?: string) => ipcRenderer.invoke(CH.clientLog, { text, stream }),
   modpack: {
     pick: () => ipcRenderer.invoke(CH.modpackPick),
     inspect: (path: string) => ipcRenderer.invoke(CH.modpackInspect, { path }),
+    fromBytes: (name: string, data: ArrayBuffer) => ipcRenderer.invoke(CH.modpackBytes, { name, data }),
     install: (input: unknown) => ipcRenderer.invoke(CH.modpackInstall, input)
   },
   on: {
