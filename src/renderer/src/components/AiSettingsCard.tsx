@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AiConfig, AiConfigView } from '@shared/ai'
+import {
+  AI_ENDPOINTS,
+  ANTHROPIC_MODELS,
+  matchEndpoint,
+  type AiConfig,
+  type AiConfigView,
+  type AiEndpoint
+} from '@shared/ai'
 import * as cmc from '../lib/api'
 import { AiContextPreview } from './AiContextPreview'
 
@@ -102,6 +109,8 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
   const provider = (config?.provider ?? 'http') as Provider
   const preset = view?.presets.find((item) => item.id === config?.agent.presetId) ?? null
   const approved = config ? config.approvedPresets.includes(config.agent.presetId) : false
+  /** Which vendor row the saved base URL belongs to (used by the dropdown). */
+  const httpEndpoint: AiEndpoint = matchEndpoint(config?.http.baseUrl ?? '')
 
   return (
     <div className="card space-y-3">
@@ -159,6 +168,35 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
 
         {provider === 'http' && config ? (
           <div className="space-y-2">
+            <Field label="服务商">
+              <select
+                className="input"
+                value={httpEndpoint.id}
+                onChange={(event) => {
+                  const next = AI_ENDPOINTS.find((item) => item.id === event.target.value)
+                  if (!next) return
+                  if (next.baseUrl === '') {
+                    // "自定义" keeps whatever the player already typed.
+                    void save({ config: { http: { ...config.http } } })
+                    return
+                  }
+                  void save({
+                    config: {
+                      http: { ...config.http, baseUrl: next.baseUrl, model: next.models[0] ?? config.http.model }
+                    }
+                  })
+                }}
+              >
+                {AI_ENDPOINTS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {httpEndpoint.note ? (
+              <p className="text-[11px] text-ink-500">{httpEndpoint.note}</p>
+            ) : null}
             <Field label="接口地址（Base URL）">
               <input
                 className="input"
@@ -167,13 +205,43 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
                 onChange={(event) => void save({ config: { http: { ...config.http, baseUrl: event.target.value } } })}
               />
             </Field>
-            <Field label="模型名">
-              <input
-                className="input"
-                value={config.http.model}
-                placeholder="gpt-4o-mini / deepseek-chat / …"
-                onChange={(event) => void save({ config: { http: { ...config.http, model: event.target.value } } })}
-              />
+            <Field label="模型">
+              {httpEndpoint.models.length > 0 ? (
+                <div className="space-y-2">
+                  <select
+                    className="input"
+                    value={httpEndpoint.models.includes(config.http.model) ? config.http.model : '__custom'}
+                    onChange={(event) => {
+                      if (event.target.value === '__custom') return
+                      void save({ config: { http: { ...config.http, model: event.target.value } } })
+                    }}
+                  >
+                    {httpEndpoint.models.map((model) => (
+                      <option key={model} value={model}>
+                        {model}
+                      </option>
+                    ))}
+                    <option value="__custom">自定义模型名…</option>
+                  </select>
+                  {!httpEndpoint.models.includes(config.http.model) ? (
+                    <input
+                      className="input"
+                      value={config.http.model}
+                      placeholder="填服务商文档里的模型名"
+                      onChange={(event) =>
+                        void save({ config: { http: { ...config.http, model: event.target.value } } })
+                      }
+                    />
+                  ) : null}
+                </div>
+              ) : (
+                <input
+                  className="input"
+                  value={config.http.model}
+                  placeholder="gpt-4o-mini / deepseek-chat / …"
+                  onChange={(event) => void save({ config: { http: { ...config.http, model: event.target.value } } })}
+                />
+              )}
             </Field>
             <Field label={`API Key${view?.keys.http ? `（已保存 ${view.keys.http}）` : ''}`}>
               <div className="flex gap-2">
@@ -186,7 +254,7 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
                 />
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-primary"
                   disabled={busy === 'save'}
                   onClick={() => {
                     void save({ keys: { http: keyInput } }).then(() => setKeyInput(''))
@@ -204,14 +272,32 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
 
         {provider === 'anthropic' && config ? (
           <div className="space-y-2">
-            <Field label="模型名">
-              <input
+            <Field label="模型">
+              <select
                 className="input"
-                value={config.anthropic.model}
-                onChange={(event) =>
+                value={ANTHROPIC_MODELS.includes(config.anthropic.model) ? config.anthropic.model : '__custom'}
+                onChange={(event) => {
+                  if (event.target.value === '__custom') return
                   void save({ config: { anthropic: { ...config.anthropic, model: event.target.value } } })
-                }
-              />
+                }}
+              >
+                {ANTHROPIC_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+                <option value="__custom">自定义模型名…</option>
+              </select>
+              {!ANTHROPIC_MODELS.includes(config.anthropic.model) ? (
+                <input
+                  className="input mt-2"
+                  value={config.anthropic.model}
+                  placeholder="claude-…"
+                  onChange={(event) =>
+                    void save({ config: { anthropic: { ...config.anthropic, model: event.target.value } } })
+                  }
+                />
+              ) : null}
             </Field>
             <Field label={`API Key${view?.keys.anthropic ? `（已保存 ${view.keys.anthropic}）` : ''}`}>
               <div className="flex gap-2">
@@ -224,7 +310,7 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
                 />
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-primary"
                   disabled={busy === 'save'}
                   onClick={() => {
                     void save({ keys: { anthropic: keyInput } }).then(() => setKeyInput(''))
@@ -232,7 +318,12 @@ export function AiSettingsCard({ versionId, onError, onReportsChanged }: Props):
                 >
                   保存
                 </button>
-                <button type="button" className="btn" disabled={busy === 'test'} onClick={() => void runTest('anthropic')}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy === 'test'}
+                  onClick={() => void runTest('anthropic')}
+                >
                   测试
                 </button>
               </div>

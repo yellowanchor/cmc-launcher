@@ -439,3 +439,91 @@ export function contextBytes(ctx: CrashContext): number {
   // TextEncoder works in the renderer too (Buffer is main-process only).
   return new TextEncoder().encode(JSON.stringify(ctx)).length
 }
+
+/**
+ * OpenAI-compatible endpoints people actually use. Picking one fills both the
+ * base URL and a model name, so nobody has to remember vendor paths by heart.
+ * `baseUrl: ''` marks the "type it myself" entry.
+ */
+export interface AiEndpoint {
+  id: string
+  label: string
+  baseUrl: string
+  models: string[]
+  note?: string
+}
+
+export const AI_ENDPOINTS: AiEndpoint[] = [
+  {
+    id: 'openai',
+    label: 'OpenAI 官方',
+    baseUrl: 'https://api.openai.com/v1',
+    models: ['gpt-4o-mini', 'gpt-4o', 'o4-mini']
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek 官方',
+    baseUrl: 'https://api.deepseek.com/v1',
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    note: '价格低、中文好，崩溃分析够用'
+  },
+  {
+    id: 'dashscope',
+    label: '阿里通义千问（兼容模式）',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: ['qwen-plus', 'qwen-max', 'qwen-turbo']
+  },
+  {
+    id: 'zhipu',
+    label: '智谱 GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    models: ['glm-4-plus', 'glm-4-air', 'glm-4-flash']
+  },
+  {
+    id: 'moonshot',
+    label: 'Moonshot Kimi',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k']
+  },
+  {
+    id: 'siliconflow',
+    label: '硅基流动 SiliconFlow',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct']
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter（聚合）',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    models: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'deepseek/deepseek-chat']
+  },
+  {
+    id: 'ollama',
+    label: '本地 Ollama（OpenAI 兼容）',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    models: ['llama3.1', 'qwen2.5', 'deepseek-r1'],
+    note: '需要先 ollama serve，Key 随便填一个非空字符串'
+  },
+  {
+    id: 'custom',
+    label: '自定义（手动填写）',
+    baseUrl: '',
+    models: []
+  }
+]
+
+/** Anthropic 的常用模型，给下拉用。 */
+export const ANTHROPIC_MODELS = [
+  'claude-sonnet-4-5',
+  'claude-opus-4-1',
+  'claude-3-5-haiku-latest'
+]
+
+/** Which endpoint row matches the saved base URL (falls back to "custom"). */
+export function matchEndpoint(baseUrl: string): AiEndpoint {
+  const normalized = baseUrl.trim().replace(/\/+$/, '')
+  const hit = AI_ENDPOINTS.find(
+    (endpoint) => endpoint.baseUrl !== '' && endpoint.baseUrl.replace(/\/+$/, '') === normalized
+  )
+  return hit ?? AI_ENDPOINTS[AI_ENDPOINTS.length - 1]
+}

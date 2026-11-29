@@ -1,0 +1,10 @@
+{
+  "id": "deepseek-harness",
+  "label": "DeepSeek Harness (DSH)",
+  "detect": ["dsh", "--version"],
+  "command": ["dsh", "exec", "-"],
+  "promptMode": "stdin",
+  "env": {},
+  "cwd": "launcher",
+  "notes": "走 stdin 把固定提示词交给 dsh exec；如果你的 DSH 子命令不同（例如 dsh run），改 CMC/ai/agents/deepseek-harness.json。"
+}

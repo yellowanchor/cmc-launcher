@@ -1,0 +1,10 @@
+{
+  "id": "workbuddy",
+  "label": "WorkBuddy",
+  "detect": ["workbuddy", "--version"],
+  "command": ["workbuddy", "run", "{prompt}"],
+  "promptMode": "arg",
+  "env": {},
+  "cwd": "launcher",
+  "notes": "WorkBuddy 的命令行不一定叫 workbuddy；如果版本不同，直接改 CMC/ai/agents/workbuddy.json 里的 detect 与 command。"
+}

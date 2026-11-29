@@ -31,7 +31,9 @@
 
 示例（自定义接口）：
 
-* 通义 / 硅基流动 / 智谱等兼容 OpenAI 的服务：Base URL 填 `https://.../v1`，模型名按服务商文档填。
+* 「服务商」下拉里已经预置了常见厂商，选中后会自动填好 Base URL 与主推模型：
+  OpenAI / DeepSeek / 阿里通义千问（兼容模式）/ 智谱 GLM / Moonshot Kimi / 硅基流动 / OpenRouter / 本地 Ollama，最后一档「自定义」可以手填。
+* 模型下拉里选「自定义模型名…」就能填服务商文档里的任意模型。
 * 本地 `llama.cpp` / `vLLM`：Base URL 填 `http://127.0.0.1:8080/v1`。
 * 只填到 `/chat/completions` 也可以，启动器会自动去重。
 
@@ -46,6 +48,7 @@
 * 命令以**数组**形式保存（`["codex","exec","--skip-git-repo-check","-"]`），不经过 shell，避免拼接注入；
 * 界面上的命令是只读展示，第一次使用需要勾选「我知道这条命令会执行任意程序」；
 * 预设放在 `res/agents/*.json`，首次启动复制到 `CMC/ai/agents/`，**不会覆盖**你自己的修改；
+* 自带预设：`codex-cli`、`kimi-cli`、`ollama`、`workbuddy`、`deepseek-harness`（后两个的命令名可能与本机不同，直接改对应 JSON 里的 `detect` / `command` 即可；列表里显示「未检测到」表示当前 PATH 里没有这个命令）；
 * agent 的 stdout/stderr 会写进报告目录（`agent.stdout.log`），方便复盘它到底做了什么；
 * 占位符：`{context}`（context.json）、`{contextMd}`、`{report}`（报告目录）、`{prompt}`、`{promptFile}`、`{gameDir}`。
 
