@@ -94,6 +94,7 @@ interface Bridge {
     icon: (id: string) => Promise<unknown>
     setIcon: (id: string, iconId: string | null) => Promise<unknown>
     delete: (id: string) => Promise<unknown>
+    export: (id: string) => Promise<unknown>
     checkModUpdates: (id: string) => Promise<unknown>
   }
   icons: { list: () => Promise<unknown> }
@@ -148,6 +149,9 @@ interface Bridge {
     preview: (versionId: string) => Promise<unknown>
   }
   openFolder: (target: string) => Promise<unknown>
+  windowMinimize: () => Promise<unknown>
+  windowToggleMaximize: () => Promise<unknown>
+  windowClose: () => Promise<unknown>
   openInstanceFolder: (id: string, kind: string) => Promise<unknown>
   openUrl: (url: string) => Promise<unknown>
   clientLog: (text: string, stream?: string) => Promise<unknown>
@@ -220,7 +224,16 @@ export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
   unwrap<VersionDetailView>(bridge.versions.pickIcon(id))
 
 /** Deletes the whole version folder (saves, mods, config) — ask for confirmation first. */
+/** Custom title bar (frame: false) — these drive the real window. */
+export const windowMinimize = (): Promise<unknown> => bridge.windowMinimize()
+export const windowToggleMaximize = (): Promise<unknown> => bridge.windowToggleMaximize()
+export const windowClose = (): Promise<unknown> => bridge.windowClose()
+
 export const deleteVersion = (id: string): Promise<boolean> => unwrap<boolean>(bridge.versions.delete(id))
+
+/** Zips `versions/<id>` into a file the pack importer can read back; null when cancelled. */
+export const exportVersion = (id: string): Promise<{ path: string } | null> =>
+  unwrap<{ path: string } | null>(bridge.versions.export(id))
 
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>

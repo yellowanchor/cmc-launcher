@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
 import { getPaths } from './paths'
@@ -31,6 +31,9 @@ if (!app.isPackaged || process.env['CMC_NO_SANDBOX'] === '1') {
 
 let window: BrowserWindow | null = null
 
+/** Alt would otherwise pop the default application menu; a launcher has none. */
+Menu.setApplicationMenu(null)
+
 function createWindow(): void {
   window = new BrowserWindow({
     width: 1180,
@@ -40,7 +43,12 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#0b0f14',
     title: 'CMC 启动器',
+    // The default menu (File / Edit / View / Window) shows up whenever Alt is
+    // pressed; a launcher never needs it, so drop it entirely.
     autoHideMenuBar: true,
+    // Frameless: the system title strip is gone and the renderer draws its own
+    // minimise / maximise / close buttons inside the header (see App.tsx).
+    frame: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

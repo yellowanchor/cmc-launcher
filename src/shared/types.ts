@@ -121,6 +121,11 @@ export interface Settings {
   theme: 'dark' | 'light'
   /** Absolute path of the launcher background image (kept inside CMC/background). */
   backgroundImage: string | null
+  /**
+   * Show the live log panel next to the main content. PCL hides it behind
+   * 「隐藏 / 显示」 too, so it defaults to off (see 更多 → 功能显示).
+   */
+  showLogPanel: boolean
 }
 
 export type AccountType = 'offline' | 'msa' | 'authlib'
@@ -542,6 +547,7 @@ export const CH = {
   versionToggleFile: 'version:toggleFile',
   versionScreenshots: 'version:screenshots',
   versionDelete: 'version:delete',
+  versionExport: 'version:export',
   versionPickIcon: 'version:pickIcon',
   modsCheckUpdates: 'mods:checkUpdates',
   contentSearch: 'content:search',
@@ -582,6 +588,9 @@ export const CH = {
   appearanceClearBackground: 'appearance:clearBackground',
   appearanceBackgroundData: 'appearance:backgroundData',
   openFolder: 'shell:openFolder',
+  windowMinimize: 'window:minimize',
+  windowToggleMaximize: 'window:toggleMaximize',
+  windowClose: 'window:close',
   tasksList: 'tasks:list',
   tasksClear: 'tasks:clear',
   tasksCancel: 'tasks:cancel',

@@ -79,6 +79,7 @@ import {
 import { checkModUpdates } from './core/modUpdates'
 import { buildInstallPlan, fetchProject, fetchVersions, fetchVersionsByIds, searchContent } from './core/modrinth'
 import { installContentPlan } from './core/modInstall'
+import { createArchive } from './core/archive'
 import { iconFilePath, listPickerIcons } from './store/icons'
 import { applyDefaultIcon } from './store/defaultIcon'
 import { listScreenshots } from './store/screenshots'
@@ -537,6 +538,27 @@ export function registerIpc(): void {
     await rm(dir, { recursive: true, force: true })
     log('install', `deleted version ${id} (${dir})`)
     return ok(true)
+  })
+
+  // Export a version as a zip that the pack importer can read back: the archive
+  // stores `versions/<id>/…`, so re-importing it recreates the same instance.
+  ipcMain.handle(CH.versionExport, async (_e, id: string) => {
+    if (typeof id !== 'string' || id.trim() === '') return fail('INVALID_ARG', '版本名不能为空')
+    if (/[\\/]/.test(id) || id === '.' || id === '..') return fail('INVALID_ARG', '版本名包含非法字符')
+    const dir = join(getPaths().versionsDir, id)
+    if (!exists(dir)) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    const result = await dialog.showSaveDialog({
+      title: '导出整合包',
+      defaultPath: `${id}.zip`,
+      filters: [{ name: 'Zip 压缩包', extensions: ['zip'] }]
+    })
+    if (result.canceled || !result.filePath) return ok<{ path: string } | null>(null)
+    await createArchive(result.filePath, {
+      cwd: getPaths().gameDir,
+      entries: [join('versions', id)]
+    })
+    log('install', `exported version ${id} -> ${result.filePath}`)
+    return ok({ path: result.filePath })
   })
 
   // Per-version icon: copy the picked image into `versions/<id>/CMC/icon.<ext>`
@@ -1187,6 +1209,24 @@ export function registerIpc(): void {
     const dir = map[target] ?? paths.root
     await shell.openPath(dir)
     return ok(dir)
+  })
+
+  // Custom title bar (frame: false) — the renderer's header draws these buttons.
+  ipcMain.handle(CH.windowMinimize, () => {
+    mainWindow?.minimize()
+    return ok(true)
+  })
+
+  ipcMain.handle(CH.windowToggleMaximize, () => {
+    if (!mainWindow) return ok(false)
+    if (mainWindow.isMaximized()) mainWindow.unmaximize()
+    else mainWindow.maximize()
+    return ok(mainWindow.isMaximized())
+  })
+
+  ipcMain.handle(CH.windowClose, () => {
+    mainWindow?.close()
+    return ok(true)
   })
 }
 

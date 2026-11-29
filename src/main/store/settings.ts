@@ -85,7 +85,8 @@ export function defaultSettings(): Settings {
     msClientId: '',
     closeToTray: true,
     theme: 'dark',
-    backgroundImage: null
+    backgroundImage: null,
+    showLogPanel: false
   }
 }
 
@@ -111,7 +112,8 @@ export async function loadSettings(): Promise<Settings> {
     backgroundImage:
       typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
         ? stored.backgroundImage
-        : null
+        : null,
+    showLogPanel: stored.showLogPanel === true
   }
 }
 
@@ -129,7 +131,8 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     windowWidth: clampWindowSize(next.windowWidth, DEFAULT_WINDOW_WIDTH),
     windowHeight: clampWindowSize(next.windowHeight, DEFAULT_WINDOW_HEIGHT),
     gcMode: normalizeGcMode(next.gcMode),
-    jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
+    jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs()),
+    showLogPanel: next.showLogPanel === true
   }
   await writeJson(getPaths().settingsFile, merged)
   return merged

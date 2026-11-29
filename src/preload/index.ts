@@ -39,6 +39,7 @@ const api = {
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
     icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
     delete: (id: string) => ipcRenderer.invoke(CH.versionDelete, id),
+    export: (id: string) => ipcRenderer.invoke(CH.versionExport, id),
     setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId),
     checkModUpdates: (id: string) => ipcRenderer.invoke(CH.modsCheckUpdates, id)
   },
@@ -97,6 +98,9 @@ const api = {
     preview: (versionId: string) => ipcRenderer.invoke(CH.aiContextPreview, versionId)
   },
   openFolder: (target: string) => ipcRenderer.invoke(CH.openFolder, target),
+  windowMinimize: () => ipcRenderer.invoke(CH.windowMinimize),
+  windowToggleMaximize: () => ipcRenderer.invoke(CH.windowToggleMaximize),
+  windowClose: () => ipcRenderer.invoke(CH.windowClose),
   openInstanceFolder: (id: string, kind: string) => ipcRenderer.invoke(CH.openInstanceFolder, id, kind),
   openUrl: (url: string) => ipcRenderer.invoke(CH.openUrl, url),
   clientLog: (text: string, stream?: string) => ipcRenderer.invoke(CH.clientLog, { text, stream }),

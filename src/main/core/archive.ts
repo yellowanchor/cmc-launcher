@@ -173,6 +173,26 @@ interface DetailedEntry extends ArchiveEntry {
   bytes: number
 }
 
+export interface CreateArchiveOptions {
+  /** Working directory the entry names are relative to. */
+  cwd: string
+  /** Entries (files or directories) to store, relative to `cwd`. */
+  entries: string[]
+}
+
+/**
+ * Zip `entries` (relative to `cwd`) into `outPath`.
+ *
+ * bsdtar picks the container from the extension (`-a`), so `foo.zip` becomes a
+ * real zip that Explorer, Modrinth and our own pack importer all understand —
+ * no extra dependency needed.
+ */
+export async function createArchive(outPath: string, options: CreateArchiveOptions): Promise<void> {
+  if (options.entries.length === 0) throw new Error('没有要打包的内容。')
+  const args = ['-a', '-cf', outPath, '-C', options.cwd, ...options.entries]
+  await runTar(args)
+}
+
 /** `tar -tvf` so the progress bar knows how many bytes each entry will cost. */
 async function listEntriesDetailed(path: string): Promise<DetailedEntry[]> {
   const result = await runTar(['-tvf', path])

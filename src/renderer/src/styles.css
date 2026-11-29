@@ -143,3 +143,24 @@ input[type='checkbox'] {
   accent-color: var(--color-accent);
 }
 
+
+/* Custom title bar: the OS paints minimise / maximise / close over the header
+   (titleBarOverlay), so the header itself is the drag handle. Interactive
+   children must opt out or they would swallow the double-click-to-maximise. */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-drag button,
+.app-drag select,
+.app-drag input,
+.app-drag a,
+.app-drag [role='switch'] {
+  -webkit-app-region: no-drag;
+}
+
+/* Autofill / native select popups follow the dark scheme everywhere. */
+select option {
+  background: #10161d;
+  color: #e6edf5;
+}

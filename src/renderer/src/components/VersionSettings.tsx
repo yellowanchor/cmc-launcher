@@ -166,6 +166,19 @@ export default function VersionSettings({
     }
   }, [versionId, detail?.icon])
 
+  /** Backs up the whole instance (mods / configs / saves) as a re-importable zip. */
+  const exportPack = useCallback(async () => {
+    setBusy(true)
+    try {
+      const output = await cmc.exportVersion(versionId)
+      if (output) onError(null)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }, [onError, versionId])
+
   const pickIcon = useCallback(async () => {
     setBusy(true)
     try {
@@ -365,7 +378,7 @@ export default function VersionSettings({
                   />
                 ) : (
                   <p className="mt-1 text-[11px] text-slate-500">
-                    {detail.description || '还没有描述'}
+                    {detail.description || '未填写描述'}
                   </p>
                 )}
               </div>
@@ -382,6 +395,7 @@ export default function VersionSettings({
               <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
                 打开版本文件夹
               </GhostButton>
+              <GhostButton onClick={() => void exportPack()}>导出整合包</GhostButton>
             </div>
 
             {iconPanelOpen && (
@@ -425,8 +439,10 @@ export default function VersionSettings({
               </div>
             )}
 
-            <p className="mt-3 break-all text-[10px] text-slate-600">
-              版本 ID：{detail.id} · 目录：{detail.versionDir}
+            {/* Path stays available as a tooltip on the folder button instead of
+                a wall of grey text under the card. */}
+            <p className="mt-3 truncate text-[10px] text-slate-600" title={detail.versionDir}>
+              {detail.id}
             </p>
           </div>
           </>
@@ -485,17 +501,23 @@ export default function VersionSettings({
               ))}
             </select>
 
-            <label className="mb-1 block text-[11px] text-slate-400">附加 JVM 参数</label>
-            <input
-              value={jvmDraft}
-              onChange={(e) => setJvmDraft(e.target.value)}
-              onBlur={() => void saveJvm()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void saveJvm()
-              }}
-              placeholder="留空即可，例如 -Dfile.encoding=UTF-8"
-              className="mb-3 w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
-            />
+            {/* Rarely touched, so it stays folded: PCL hides these under 高级 too. */}
+            <details className="mb-3 rounded-lg border border-ink-700/70 bg-ink-850/40 px-3 py-2">
+              <summary className="cursor-pointer select-none text-[11px] text-slate-400 hover:text-slate-300">
+                高级设置
+              </summary>
+              <label className="mb-1 mt-2 block text-[11px] text-slate-400">附加 JVM 参数</label>
+              <input
+                value={jvmDraft}
+                onChange={(e) => setJvmDraft(e.target.value)}
+                onBlur={() => void saveJvm()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void saveJvm()
+                }}
+                placeholder="-Dfile.encoding=UTF-8"
+                className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-[12px] text-slate-100 outline-none focus:border-accent-dim"
+              />
+            </details>
 
             <div className="mb-1 flex items-center justify-between">
               <label className="text-[11px] text-slate-400">窗口大小（这个版本单独生效）</label>

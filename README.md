@@ -461,6 +461,25 @@ mcsave/
 * **P4** 云存档（用户自己网盘的 `mcsave/` 根目录），按实例同步 mods/config/saves，冲突另存
 * **P5** 正版 MSA 登录、皮肤站（authlib-injector）、打包发布
 
+## 素材与数据来源（鸣谢）
+
+启动器里所有第三方素材、接口与参考实现的出处都记在这里，改动时请一并维护。
+
+| 用途 | 来源 | 说明 |
+| --- | --- | --- |
+| 内置方块 / 物品图标 | Minecraft 客户端资源包（`assets/minecraft/textures/block|item`） | 由 `pnpm run icons` 从官方客户端 jar 抽取，仅用于界面展示；Minecraft 材质版权归 Mojang |
+| Fabric / Quilt / Forge logo | FabricMC、QuiltMC、MinecraftForge 官方仓库与官网 | 通过 `scripts/fetch-icons.mjs` 下载到 `res/icons/loaders` |
+| NeoForge logo | [neoforged/NeoForge](https://github.com/neoforged/NeoForge) `docs/assets/neoforged.ico` | 固定 commit 拉取后转 PNG，见脚本里的 `NEOFORGE_REF` |
+| OptiFine logo | [optifine.net](https://optifine.net) favicon | 仅作加载器识别用 |
+| 模组 / 整合包 / 资源包元数据 | [Modrinth API v2](https://docs.modrinth.com/api/) | 搜索、版本、依赖、更新检查全部走公开 API |
+| CurseForge 整合包文件解析 | [cfwidget](https://api.cfwidget.com) + `mediafilez.forgecdn.net` | 仅用于解析已导入的 CurseForge 整合包 |
+| 下载镜像 | 官方 `launchermeta.mojang.com` / `resources.download.minecraft.net`，镜像用 [BMCLAPI](https://bmclapi2.bangbang93.com) 与清华 Adoptium 镜像 | 官方优先、镜像兜底 |
+| 皮肤头像 | [mc-heads.net](https://mc-heads.net) | 只按 uuid 取 64px 头像，不上传任何账号信息 |
+| 交互与信息架构参考 | [PCL2](https://github.com/Hex-Dragon/PCL2)（Plain Craft Launcher 2） | 布局、文案与「版本即实例」思路的参考对象，代码为独立实现 |
+| 中文模组资料跳转 | [MC 百科](https://www.mcmod.cn) | 资源详情页「转到 MC 百科」用搜索式跳转 |
+
+如果你认为某处素材的署名或使用方式需要调整，开 issue 或提 PR，我们会尽快处理。
+
 ## 许可
 
 MIT（代码）。Minecraft 是 Mojang / Microsoft 的商标，本项目与其无关。

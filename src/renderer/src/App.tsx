@@ -97,6 +97,20 @@ export default function App(): React.JSX.Element {
   const [draggingFile, setDraggingFile] = useState(false)
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
+  /** Live log panel visibility (persisted as settings.showLogPanel, default off). */
+  const [showLog, setShowLog] = useState(false)
+  /**
+   * Right-hand column: the download page always needs it, everything else only
+   * when the log panel is switched on (更多 → 功能显示).
+   */
+  const showRight = tab === 'download' ? downloadOpen : showLog
+
+  // Errors are transient notifications here, not a state the user has to clear.
+  useEffect(() => {
+    if (!error) return
+    const timer = window.setTimeout(() => setError(null), 2600)
+    return () => window.clearTimeout(timer)
+  }, [error])
   /** AI crash analysis: last event, live stream, open report, counters. */
   const [aiEnabled, setAiEnabled] = useState(false)
   const [aiReportCount, setAiReportCount] = useState(0)
@@ -259,7 +273,9 @@ export default function App(): React.JSX.Element {
         /* no custom wallpaper */
       }
       try {
-        setSettings(await cmc.settings.get())
+        const loaded = await cmc.settings.get()
+        setSettings(loaded)
+        setShowLog(loaded.showLogPanel === true)
       } catch {
         /* settings are optional at boot */
       }
@@ -605,7 +621,10 @@ export default function App(): React.JSX.Element {
           <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-ink-950/80" />
         </>
       )}
-      <header className="flex items-center justify-between border-b border-ink-700 px-5 py-3">
+      <header
+        className="app-drag flex items-center justify-between border-b border-ink-700 py-2 pl-5 pr-2"
+        onDoubleClick={() => void cmc.windowToggleMaximize()}
+      >
         <div className="flex items-center gap-5">
           <div className="flex items-baseline gap-3">
             <span className="text-xl font-bold tracking-wide text-accent">CMC</span>
@@ -693,20 +712,49 @@ export default function App(): React.JSX.Element {
             </button>
           </nav>
         </div>
-        <button
-          className="max-w-[520px] truncate text-[11px] text-slate-500 hover:text-slate-300"
-          title={`游戏目录：${minecraftDir}\n启动器目录：${dataRoot}`}
-          onClick={() => void cmc.openFolder('minecraft')}
-        >
-          游戏目录：{minecraftDir || '…'}
-        </button>
+        {/* Window controls: the OS frame is off, so these are the only way to
+            minimise / maximise / close the launcher. */}
+        <div className="flex items-center gap-1">
+          <button
+            title="最小化"
+            aria-label="最小化"
+            onClick={() => void cmc.windowMinimize()}
+            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-ink-800 hover:text-slate-200"
+          >
+            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
+              <path d="M2 5h6" />
+            </svg>
+          </button>
+          <button
+            title="最大化 / 还原"
+            aria-label="最大化"
+            onClick={() => void cmc.windowToggleMaximize()}
+            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-ink-800 hover:text-slate-200"
+          >
+            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
+              <rect x="2" y="2" width="6" height="6" />
+            </svg>
+          </button>
+          <button
+            title="关闭"
+            aria-label="关闭"
+            onClick={() => void cmc.windowClose()}
+            className="flex h-8 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-600 hover:text-white"
+          >
+            <svg viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.2">
+              <path d="M2 2l6 6M8 2l-6 6" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <main
         className={`grid flex-1 gap-4 overflow-hidden p-4 ${
-          tab === 'download'
-            ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
-            : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
+          !showRight
+            ? 'grid-cols-1'
+            : tab === 'download'
+              ? 'grid-cols-[minmax(200px,0.3fr)_minmax(0,1fr)]'
+              : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'
         }`}
       >
         <section className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
@@ -726,14 +774,25 @@ export default function App(): React.JSX.Element {
           {tab === 'play' && (
             <>
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-200">本地游戏版本</h2>
-                  <button
-                    className="text-[11px] text-slate-500 hover:text-slate-300"
-                    onClick={() => void refreshLocal()}
-                  >
-                    刷新
-                  </button>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-slate-200">本地游戏</h2>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {/* The game directory used to sit in the header; PCL keeps it
+                        next to the version list instead, where it is actually used. */}
+                    <button
+                      className="max-w-[240px] truncate text-[10.5px] text-slate-500 hover:text-slate-300"
+                      title={`游戏目录：${minecraftDir || '…'}\n点一下打开`}
+                      onClick={() => void cmc.openFolder('minecraft')}
+                    >
+                      {minecraftDir || '…'}
+                    </button>
+                    <button
+                      className="shrink-0 text-[11px] text-slate-500 hover:text-slate-300"
+                      onClick={() => void refreshLocal()}
+                    >
+                      刷新
+                    </button>
+                  </div>
                 </div>
                 {local.length === 0 ? (
                   <p className="text-xs text-slate-500">
@@ -766,7 +825,7 @@ export default function App(): React.JSX.Element {
                         </span>
                         <span className="text-slate-600">|</span>
                         <span>
-                          {current.requiredJavaMajor ? `需要 Java ${current.requiredJavaMajor}` : 'Java 未知'}
+                          {current.requiredJavaMajor ? `推荐 Java ${current.requiredJavaMajor}` : 'Java 未知'}
                           {current.installed ? '' : ' · 文件未完整，启动前会自动补全'}
                         </span>
                       </p>
@@ -787,7 +846,6 @@ export default function App(): React.JSX.Element {
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-slate-200">账户</h2>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-slate-500">保存在 CMC/accounts.json</span>
                     <button
                       title="添加账户"
                       className={`flex h-6 w-6 items-center justify-center rounded-md border text-sm leading-none transition ${
@@ -804,6 +862,19 @@ export default function App(): React.JSX.Element {
 
                 {accountView && accountView.accounts.length > 0 && (
                   <div className="mb-3 flex items-center gap-2">
+                    {/* Skin head: mc-heads renders any uuid, so offline accounts
+                        get their deterministic head too (no upload involved). */}
+                    <img
+                      key={accountView.current ?? 'none'}
+                      src={`https://mc-heads.net/avatar/${
+                        accountView.accounts.find((a) => a.id === accountView.current)?.uuid ?? 'MHF_Steve'
+                      }/64`}
+                      alt=""
+                      className="h-9 w-9 shrink-0 rounded-md border border-ink-600 bg-ink-850 [image-rendering:pixelated]"
+                      onError={(e) => {
+                        ;(e.target as HTMLImageElement).style.visibility = 'hidden'
+                      }}
+                    />
                     <select
                       value={accountView.current ?? ''}
                       onChange={(e) => void onSelectAccount(e.target.value)}
@@ -953,7 +1024,6 @@ export default function App(): React.JSX.Element {
                     <IconMore className="h-4 w-4" />
                     {category.label}
                   </span>
-                  <span className="text-[10.5px] text-slate-600">P3</span>
                 </button>
               ))}
 
@@ -1102,7 +1172,7 @@ export default function App(): React.JSX.Element {
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-200">Java 运行时</h2>
+                  <h2 className="text-sm font-semibold text-slate-200">本地 Java</h2>
                   <button
                     className="text-[11px] text-slate-500 hover:text-slate-300"
                     onClick={() => void refreshJavas(true)}
@@ -1110,19 +1180,23 @@ export default function App(): React.JSX.Element {
                     重新扫描
                   </button>
                 </div>
-                {javas.length === 0 ? (
-                  <p className="text-xs text-slate-500">未检测到 Java，启动时会自动下载。</p>
-                ) : (
-                  <ul className="flex flex-col gap-1 text-[11px]">
-                    {javas.map((java) => (
-                      <li key={java.path} className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-slate-300" title={java.path}>
-                          Java {java.major} · {java.version}
-                        </span>
-                        <span className="shrink-0 text-slate-500">{java.source}</span>
-                      </li>
-                    ))}
-                  </ul>
+                <select
+                  value={settings?.javaPath ?? ''}
+                  onChange={(event) => void patchSettings({ javaPath: event.target.value || null })}
+                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                >
+                  <option value="">
+                    自动选择（按版本要求，缺什么下什么
+                    {current?.requiredJavaMajor ? `，需要 Java ${current.requiredJavaMajor}` : ''}）
+                  </option>
+                  {javas.map((java) => (
+                    <option key={java.path} value={java.path}>
+                      Java {java.major} · {java.version}（{java.source}）
+                    </option>
+                  ))}
+                </select>
+                {javas.length === 0 && (
+                  <p className="mt-2 text-[11px] text-slate-500">未检测到 Java，启动时会自动下载。</p>
                 )}
               </div>
 
@@ -1174,6 +1248,28 @@ export default function App(): React.JSX.Element {
               </div>
 
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">功能显示</h2>
+                <label className="flex items-start gap-2 text-[12px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={showLog}
+                    onChange={(event) => {
+                      // Persisted, so the panel state survives a restart.
+                      setShowLog(event.target.checked)
+                      void patchSettings({ showLogPanel: event.target.checked })
+                    }}
+                  />
+                  <span>
+                    显示运行日志
+                    <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                      默认隐藏，下载页与启动失败的排查信息都在里面。
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <h2 className="mb-2 text-sm font-semibold text-slate-200">功能进度</h2>
                 <ul className="flex flex-col gap-1.5 text-[11px]">
                   {[
@@ -1199,6 +1295,39 @@ export default function App(): React.JSX.Element {
                       </span>
                     </li>
                   ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-2 text-sm font-semibold text-slate-200">帮助</h2>
+                <ul className="flex flex-col gap-1.5 text-[11px] text-slate-400">
+                  <li>
+                    <span className="text-slate-300">装整合包</span>：把 .zip / .mrpack / .7z
+                    直接拖进窗口，或「下载 → 整合包 → 选择整合包…」。索引型整合包会装成独立版本，
+                    内容在 <code className="text-slate-400">versions/&lt;版本名&gt;/</code>。
+                  </li>
+                  <li>
+                    <span className="text-slate-300">游戏起不来</span>：先看右下角提示，再打开版本设置 →
+                    快捷方式 → 日志文件夹里的 <code className="text-slate-400">latest.log</code>；
+                    开了 AI 分析的话「AI 分析」页会有一份中文报告。
+                  </li>
+                  <li>
+                    <span className="text-slate-300">换电脑</span>：整个启动器目录拷走即可，
+                    <code className="text-slate-400">.minecraft</code> 与{' '}
+                    <code className="text-slate-400">CMC</code> 都在里面。
+                  </li>
+                  <li>
+                    <span className="text-slate-300">反馈问题</span>：在{' '}
+                    <a
+                      className="text-accent hover:underline"
+                      href="https://github.com/yellowanchor/cmc-launcher/issues"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      GitHub Issues
+                    </a>{' '}
+                    附上「更多 → 工具 → 打开启动器日志」里的最新日志。
+                  </li>
                 </ul>
               </div>
 
@@ -1330,13 +1459,9 @@ export default function App(): React.JSX.Element {
             </>
           )}
 
-          {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
-          )}
         </section>
 
+        {showRight && (
         <section className="flex min-h-0 flex-col rounded-xl border border-ink-700 bg-ink-900">
           {tab === 'download' && downloadOpen ? (
             downloadView === 'tasks' ? (
@@ -1528,6 +1653,7 @@ export default function App(): React.JSX.Element {
             </>
           )}
         </section>
+        )}
       </main>
 
       {/* Floating download pill: only while something is actually downloading,
@@ -1546,6 +1672,14 @@ export default function App(): React.JSX.Element {
             {activeTaskPercent === null ? `${runningTasks} 个任务` : `${activeTaskPercent.toFixed(1)}%`}
           </span>
         </button>
+      )}
+
+      {/* Warnings / errors: a toast at the bottom centre that fades away by
+          itself, instead of pushing the layout around with an inline banner. */}
+      {error && (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[80vw] -translate-x-1/2 rounded-xl border border-rose-500/50 bg-rose-950/95 px-4 py-2.5 text-center text-xs leading-relaxed text-rose-200 shadow-lg shadow-black/60">
+          {error}
+        </div>
       )}
 
       {confirmDelete && (
