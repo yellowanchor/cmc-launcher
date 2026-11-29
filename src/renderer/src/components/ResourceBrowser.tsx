@@ -219,6 +219,15 @@ export default function ResourceBrowser({
   const [packBusy, setPackBusy] = useState(false)
   const [packResult, setPackResult] = useState<ModpackInstallSummary | null>(null)
 
+  // Shown as a row in the import dialog: index packs always land in their own
+  // version folder, fat packs unpack into the picked directory (default .minecraft).
+  const packVersionName = packInfo ? packName.trim() || packInfo.name : ''
+  const installPath = packInfo
+    ? packInfo.kind === 'fat'
+      ? packDest.trim() || packInfo.suggestedDest
+      : `${packInfo.suggestedDest}\\versions\\${packVersionName}`
+    : ''
+
   const activeMc = mcDraft.trim() || target?.mcVersion || ''
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   // Defaults come from the version the user came from (version settings →
@@ -930,6 +939,17 @@ export default function ResourceBrowser({
                   <dd className="text-slate-300">{packInfo.overrideDirs.join('、')}</dd>
                 </>
               )}
+              <dt className="text-slate-500">安装位置</dt>
+              <dd className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-slate-200" title={installPath}>
+                  {installPath}
+                </span>
+                {packInfo.kind === 'fat' && (
+                  <button className="btn shrink-0" onClick={() => void choosePackDest()} type="button">
+                    选择…
+                  </button>
+                )}
+              </dd>
             </dl>
 
             {packInfo.warnings.length > 0 && (
@@ -950,34 +970,6 @@ export default function ResourceBrowser({
                 value={packName}
               />
             </label>
-
-            {packInfo.kind === 'fat' ? (
-              <>
-                <div className="flex items-center gap-3 text-xs text-slate-400">
-                  <span className="w-20 shrink-0">存放位置</span>
-                  <input
-                    className="input min-w-0 flex-1"
-                    onChange={(event) => setPackDest(event.target.value)}
-                    placeholder={packInfo.suggestedDest}
-                    title={packDest || packInfo.suggestedDest}
-                    value={packDest}
-                  />
-                  <button className="btn shrink-0" onClick={() => void choosePackDest()} type="button">
-                    选择…
-                  </button>
-                </div>
-                <p className="pl-[92px] text-[10px] leading-relaxed text-slate-500">
-                  懒人包会整体解压到这个目录（默认就是启动器的 .minecraft，会与已有版本共用 mods /
-                  config；想隔离就选一个空目录）。
-                </p>
-              </>
-            ) : (
-              <p className="pl-[92px] text-[10px] leading-relaxed text-slate-500">
-                索引型整合包会装成独立版本：mods / config / 存档都放在{' '}
-                <code className="text-slate-400">versions/{(packName.trim() || packInfo.name).slice(0, 40)}</code>
-                ，不会写进 .minecraft 根目录。
-              </p>
-            )}
 
             {packResult && (
               <div className="rounded border border-ink-700 bg-ink-850 p-2 text-[11px] text-slate-300">
