@@ -82,6 +82,7 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 * **Java**：**清华 TUNA Adoptium 镜像优先**（`mirrors.tuna.tsinghua.edu.cn/Adoptium/{major}/jdk/x64/windows/`，解析目录页取最新 zip），官网 Adoptium API 仅作兜底（其二进制重定向到 GitHub，国内常不可达）。
 * **模组 / 资源包 / 光影 / 整合包**：固定 **Modrinth + CurseForge**（P3 实现）。
 * **加载器版本列表**：Fabric / Quilt 用各自 meta（`meta.fabricmc.net`、`meta.quiltmc.org`）；Forge / NeoForge 读 `maven-metadata.xml`（**BMCLAPI maven 镜像优先，官方 maven 兜底**）。注意 BMCLAPI 的旧接口 `/forge/minecraft/{mc}` 现在返回 500，已不再使用。
+* **断点续传**：所有下载先写 `<文件>.part`，失败重试时带 `Range` 续传；续传一律以追加模式写入（早期版本用了 `flags:'w'`，会把已下载的部分截断，导致个别资源文件永久下载失败），并且哈希/尺寸不匹配时删除 `.part` 重新开始。资源文件整批失败后会以并发 4 再补一轮。
 
 ## 加载器一键安装（P2-b：Fabric / Quilt）
 
@@ -97,6 +98,30 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 一个容易踩的坑（已修）：**库去重键必须包含 classifier**。1.21.4 起原生库是「与 jar 同 group:artifact、不同 classifier」的独立条目（`org.lwjgl:lwjgl:3.3.3` 与 `org.lwjgl:lwjgl:3.3.3:natives-windows`），早先按 `group:artifact` 去重会把 25 个原生库全丢掉——表现是启动即 `Failed to locate library: lwjgl.dll`。
 
 验证（`CMC_SMOKE_LOADER=fabric:0.19.3`）：Fabric 1.21.4 全流程安装 → 启动 → 进主菜单，命中 `Setting user / Backend library / OpenAL initialized / Sound engine started / Created:`；同时原版 1.21.4 回归通过。
+
+## 加载器一键安装（P2-c：Forge / NeoForge）
+
+Fabric / Quilt 有现成的 profile JSON，Forge 与 NeoForge **没有**——官方只提供安装器 jar。所以这两家走的是「下载安装器 → 跑 `--installClient` → 接管它产出的版本」：
+
+1. `src/main/core/forge.ts` 的 `installerSource()` 拼出文件名与两个下载源：
+   - Forge：`forge-<mc>-<build>-installer.jar`，BMCLAPI maven 优先，`maven.minecraftforge.net` 兜底；
+   - NeoForge：`neoforge-<build>-installer.jar`，BMCLAPI maven 优先，`maven.neoforged.net` 兜底。
+2. **先写 `launcher_profiles.json`**：安装器没有它会直接退出并打印 `There is no Minecraft launcher profile in "...", you need to run the launcher first!`（实测）。CMC 是便携启动器，从来不会生成这个文件，所以 `ensureLauncherProfiles()` 补一份 `{"profiles":{},"settings":{},"version":3}`，已存在则不动。
+3. 用当前版本要用的 Java 跑 `java -jar <installer> --installClient <.minecraft>`，stdout/stderr 重定向到 `.minecraft/…/CMC/logs/installer-<loader>-<mc>-<build>.log`（沙箱下 pipe stdio 会 `spawn EPERM`，和 `spawnGame` 同一套做法），日志逐行回显到「运行日志」与任务管理。
+4. 安装器退出码 0 后，`detectInstalledVersion()` 扫描 `versions/`，找出**新出现的、`inheritsFrom` 等于目标 MC 版本、名字里带加载器的**那个目录（Forge 是 `<mc>-forge-<build>`，NeoForge 是 `neoforge-<build>`，不能靠猜）。
+5. 如果用户填了自定义版本名，`renameVersion()` 会移动目录并把 JSON 里的 `id` 改掉（Minecraft 认 `id` 字段）。
+6. 最后复用 `installVanilla()` 补齐原版客户端 jar、资源文件、原生库与 `install.json` 标记——安装器只负责加载器那部分，原版资产仍由我们自己的镜像策略下载。
+
+**NeoForge 的镜像自愈**：它的安装器所有库都走 `maven.neoforged.net`，而这个域名在国内经常连接超时（`java.net.SocketTimeoutException`，安装器传 `--mirror` 也不生效）。所以 `runInstaller()` 会：
+
+- NeoForge 直接先以 `--offline` 跑一轮（快速失败，不逐个库等 30 秒超时），Forge 先正常在线跑；
+- 从安装器日志里解析 `Found no cached library at <本地路径>, expecting download from <URL>`；
+- 用 `mirrorUrl()` 把 `maven.neoforged.net/releases/`、`maven.minecraftforge.net/`、`files.minecraftforge.net/maven/` 改写成 `bmclapi2.bangbang93.com/maven/`，并发 6 把缺的 jar 直接塞进 `libraries/`（原 URL 兜底）；
+- 再跑一轮 `--offline`，最多 4 轮。实测 NeoForge 21.1.80 / MC 1.21.1 两轮即可装完并进主菜单。
+
+进度阶段里新增了 `installer`（任务管理显示「运行加载器安装器」）。启动日志的加载器横幅也扩了：Forge/NeoForge 打的是 `Forge mod loading, version …` / `NeoForge mod loading, version …`，不再是 Fabric 那种 `Loading Minecraft … with X Loader`，两条正则都会识别并输出「已加载 Forge 47.4.29（Minecraft 1.20.1）」。
+
+验证命令：`CMC_SMOKE_VERSION=1.20.1 CMC_SMOKE_LOADER=forge:47.4.29 node .cache/smoke/launch-smoke.js`、`CMC_SMOKE_VERSION=1.21.1 CMC_SMOKE_LOADER=neoforge:21.1.80 node .cache/smoke/launch-smoke.js`。
 
 ## 自定义版本名（对齐 PCL）
 

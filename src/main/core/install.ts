@@ -10,6 +10,8 @@ import { resolveVersion, saveVersionJson, type VersionJson } from './version'
 import { downloadAssets, ensureAssetIndex } from './assets'
 import { extractNativeBinaries, extractNativeJar } from './natives'
 import { loaderProfile } from './loader'
+import { detectInstalledVersion, listVersionIds, renameVersion, runInstaller } from './forge'
+import { ensureJava } from './java'
 import { defaultVersionName } from '@shared/loaders'
 import { ensureDir, exists, readJson, removeIfExists, writeJson } from '../util/fsx'
 import { log } from '../util/log'
@@ -332,10 +334,80 @@ export interface LoaderInstallRequest {
  * client jar, shared libraries (Fabric's maven artifacts included), natives and
  * assets. Forge / NeoForge ship an installer jar instead and need P2-c.
  */
+/**
+ * Forge / NeoForge have no metadata endpoint: the only supported way to get a
+ * launchable version JSON is running their official installer jar, which
+ * writes `versions/<its-own-id>/` and libraries straight into `.minecraft`.
+ *
+ * We therefore adopt whatever version directory the installer produced (the id
+ * differs per loader — Forge uses `<mc>-forge-<build>`, NeoForge uses
+ * `neoforge-<build>`), optionally rename it to the user's custom name, and then
+ * let `installVanilla` fill in the vanilla jar, assets and the install marker.
+ */
+async function installForgeLike(
+  request: LoaderInstallRequest & { type: Extract<LoaderType, 'forge' | 'neoforge'> }
+): Promise<InstallResult> {
+  const { mcVersion, type, version } = request
+  const mode: SourceMode = request.mode ?? 'official-first'
+  const before = await listVersionIds()
+
+  // The installer itself runs on any modern JVM, but the parent version JSON
+  // tells us which Java the game will need anyway, so reuse it.
+  emit(request.onProgress, 'prepare', 0, 2, `Java for Minecraft ${mcVersion}`)
+  const parent = await resolveVersion(mcVersion, mode)
+  const javaMajor = parent.javaVersion?.majorVersion ?? 17
+  const javaPath = await ensureJava(javaMajor)
+  emit(request.onProgress, 'prepare', 2, 2, `Java ${javaMajor}`)
+
+  await runInstaller({
+    mcVersion,
+    type,
+    version,
+    javaPath,
+    onProgress: request.onProgress,
+    signal: request.signal,
+    onLog: (line) => log('installer', line)
+  })
+
+  const installed = await detectInstalledVersion(mcVersion, type, before)
+  if (!installed) {
+    throw new Error('安装器没有生成版本 JSON，详情见 .minecraft/logs/installer-*.log')
+  }
+
+  const base = request.name
+    ? sanitizeVersionName(request.name)
+    : sanitizeVersionName(defaultVersionName(mcVersion, type, version))
+  const desired = uniqueVersionId(base)
+  let id = installed
+  if (desired !== installed) {
+    try {
+      await renameVersion(installed, desired)
+      id = desired
+    } catch (error) {
+      // Renaming is cosmetic: the version id only has to be unique. If Windows
+      // keeps the freshly written files locked, keep the installer's own id and
+      // let the instance metadata carry the user's display name instead.
+      log('install', `rename skipped (${String(error)}); keeping ${installed}`)
+    }
+  }
+  log('install', `installer produced ${installed} -> using ${id}`)
+
+  return installVanilla(id, {
+    mode,
+    onProgress: request.onProgress,
+    signal: request.signal,
+    mcVersion,
+    loader: { type, version }
+  })
+}
+
 export async function installLoader(request: LoaderInstallRequest): Promise<InstallResult> {
   const { mcVersion, type, version } = request
+  if (type === 'forge' || type === 'neoforge') {
+    return installForgeLike({ ...request, type })
+  }
   if (type !== 'fabric' && type !== 'quilt') {
-    throw new Error(`${type} 需要运行官方 installer，P2-c 接入`)
+    throw new Error(`未知的加载器类型：${type}`)
   }
   const mode: SourceMode = request.mode ?? 'official-first'
   // Empty name falls back to the PCL-style default (`26.3-Fabric 0.20.1`), which

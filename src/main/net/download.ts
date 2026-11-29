@@ -81,7 +81,10 @@ export async function downloadOne(
         written += chunk.length
         opts.onBytes?.(chunk.length)
       })
-      await pipeline(body, createWriteStream(part, { flags: written > start ? 'a' : 'w' }))
+      // Always append: a resumed (206) response carries only the tail of the
+      // file, so the new bytes must land after what is already on disk. When we
+      // restart from zero the part file was just removed above.
+      await pipeline(body, createWriteStream(part, { flags: 'a' }))
 
       const total = await fileSize(part)
       if (task.size && total !== task.size) {
@@ -97,6 +100,10 @@ export async function downloadOne(
       return
     } catch (error) {
       lastError = error as Error
+      // A partially written or corrupted file would make every later attempt
+      // resume from bad bytes; start clean on the next try.
+      const kind = error instanceof DownloadError ? error.code : 'NETWORK'
+      if (kind === 'HASH_MISMATCH' || kind === 'NETWORK') await removeIfExists(part)
       await sleep(500 * Math.pow(2, attempt))
     }
   }

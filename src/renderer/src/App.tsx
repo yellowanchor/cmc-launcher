@@ -321,11 +321,6 @@ export default function App(): React.JSX.Element {
     }
     setBusy('install')
     try {
-      if (loaderType === 'forge' || loaderType === 'neoforge') {
-        // P2-c: Forge / NeoForge ship an installer jar that has to be run.
-        setError(`${loaderType === 'forge' ? 'Forge' : 'NeoForge'} 安装器正在接入（P2-c），先用 Fabric / Quilt 或原版。`)
-        return
-      }
       const name = versionName.trim()
       const summary =
         loaderType === 'vanilla'

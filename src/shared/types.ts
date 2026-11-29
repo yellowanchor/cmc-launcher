@@ -142,6 +142,7 @@ export type ProgressPhase =
   | 'prepare'
   | 'manifest'
   | 'version'
+  | 'installer'
   | 'client'
   | 'libraries'
   | 'assets'

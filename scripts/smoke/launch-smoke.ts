@@ -110,7 +110,7 @@ async function main(): Promise<void> {
       const { installLoader } = await import('../../src/main/core/install')
       install = await installLoader({
         mcVersion: VERSION,
-        type: loaderType as 'fabric' | 'quilt',
+        type: loaderType as 'fabric' | 'quilt' | 'forge' | 'neoforge',
         version: loaderVersion,
         ...(NAME ? { name: NAME } : {}),
         onProgress: (p) => {

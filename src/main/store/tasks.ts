@@ -116,6 +116,7 @@ const PHASE_STEP: Partial<Record<ProgressPhase, string>> = {
   prepare: 'prepare',
   manifest: 'manifest',
   version: 'version',
+  installer: 'installer',
   client: 'client',
   libraries: 'libraries',
   natives: 'natives',

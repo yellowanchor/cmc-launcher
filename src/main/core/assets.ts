@@ -91,12 +91,27 @@ export async function downloadAssets(
     signal
   })
 
+  // A full asset index is thousands of files; a few of them can drop out under
+  // load (connection reset, CDN throttling). Retry the failures one more time
+  // with low concurrency before reporting them.
+  let failed = result.failed
+  if (failed.length > 0) {
+    const retryTasks = failed.map((f) => f.task)
+    const retry = await downloadMany(retryTasks, {
+      concurrency: 4,
+      onProgress: (done) =>
+        onProgress?.(skipped + (tasks.length - retryTasks.length) + done, all.length),
+      signal
+    })
+    failed = retry.failed
+  }
+
   return {
     indexId: 'objects',
     total: all.length,
     skipped,
-    downloaded: tasks.length - result.failed.length,
-    failed: result.failed.map((f) => ({ hash: f.task.label ?? f.task.dest, error: String(f.error) }))
+    downloaded: tasks.length - failed.length,
+    failed: failed.map((f) => ({ hash: f.task.label ?? f.task.dest, error: String(f.error) }))
   }
 }
 

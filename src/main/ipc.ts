@@ -148,6 +148,7 @@ const INSTALL_STEPS: StepSeed[] = [
   { id: 'prepare', label: '准备安装' },
   { id: 'manifest', label: '获取版本清单' },
   { id: 'version', label: '下载版本 JSON' },
+  { id: 'installer', label: '运行加载器安装器' },
   { id: 'client', label: '下载游戏主文件' },
   { id: 'libraries', label: '下载支持库' },
   { id: 'natives', label: '解压原生库' },
@@ -209,11 +210,16 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   const versionId = input.versionId || input.instanceId || ''
   if (!versionId) return fail('INVALID_ARG', '缺少版本 id')
   // A version is an instance: settings (memory, java, isolation) follow the
-  // version folder, which is how PCL presents modpacks too.
+  // version folder, which is how PCL presents modpacks too. Loader versions
+  // inherit from a vanilla one, so record the *base* Minecraft version in the
+  // metadata instead of the loader-flavoured id.
+  const baseVersion = await resolveVersion(versionId, settings.download.source)
+    .then((json) => json.inheritsFrom ?? versionId)
+    .catch(() => versionId)
   const instance = await ensureInstance({
     versionId,
     name: versionId,
-    mcVersion: versionId,
+    mcVersion: baseVersion,
     // Keep javaPath/global prefs out of the instance so changing them in the
     // settings page still applies to versions created earlier.
     javaPath: null
@@ -327,13 +333,23 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
   // Surfacing that line makes it obvious whether a modded version really booted —
   // without it an empty Fabric pack looks exactly like vanilla.
   let loaderReported = false
+  // Fabric / Quilt: "Loading Minecraft 1.21.4 with Fabric Loader 0.19.3"
   const loaderPattern = /Loading Minecraft (\S+) with (.+?) Loader (\S+)/
+  // Forge / NeoForge print their own banner instead of "with <X> Loader":
+  // "Forge mod loading, version 47.4.29, for MC 1.20.1 with MCP ..."
+  const forgeLikePattern = /(Forge|NeoForge) mod loading,? version (\S+?)(?:,\s*for MC (\S+))?[,\s]/
   const game = spawnGame(plan, {
     onLog: (stream, text) => {
       const match = text.match(loaderPattern)
       if (match && !loaderReported) {
         loaderReported = true
         log('system', `已加载 ${match[2]} ${match[3]}（Minecraft ${match[1]}）`)
+      }
+      const forgeMatch = text.match(forgeLikePattern)
+      if (forgeMatch && !loaderReported) {
+        loaderReported = true
+        const mc = forgeMatch[3] ?? instance?.mcVersion ?? versionId
+        log('system', `已加载 ${forgeMatch[1]} ${forgeMatch[2]}（Minecraft ${mc}）`)
       }
       if (!session.sawStopping && /Stopping!|Stopping server/.test(text)) session.sawStopping = true
       session.tail.push(`[${stream}] ${text}`)
@@ -602,10 +618,13 @@ export function registerIpc(): void {
         signal: launchController.signal
       })
       // Record loader info right away so the version list shows the badge
-      // before the first launch creates the instance metadata.
+      // before the first launch creates the instance metadata. The display name
+      // lives in the metadata, so a Forge install that could not be renamed
+      // still shows the user's chosen name.
+      const displayName = input.name?.trim()
       await ensureInstance({
         versionId: result.versionId,
-        ...(input.name ? { name: result.versionId } : {}),
+        ...(displayName ? { name: sanitizeVersionName(displayName) } : {}),
         mcVersion: input.mcVersion,
         loader: { type: input.type, version: input.version }
       })
