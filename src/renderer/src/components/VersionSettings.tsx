@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as cmc from '../lib/api'
-import type { JavaCandidate, VersionDetailView } from '../lib/api'
+import type { JavaCandidate, PickerIcon, VersionDetailView } from '../lib/api'
 import { IconBack, IconCube } from './Icons'
 import { VersionIcon } from './LoaderIcons'
+import { builtinIconMap, fallbackIconUrl } from '../lib/builtinIcons'
 
 const LOADER_LABEL: Record<string, string> = {
   vanilla: '原版',
@@ -54,6 +55,19 @@ export default function VersionSettings({
   const [memoryDraft, setMemoryDraft] = useState(4096)
   const [windowDraft, setWindowDraft] = useState({ width: 854, height: 480 })
   const [iconUrl, setIconUrl] = useState<string | null>(null)
+  const [iconPanelOpen, setIconPanelOpen] = useState(false)
+  const [iconOptions, setIconOptions] = useState<PickerIcon[]>([])
+  const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    void builtinIconMap().then((map) => {
+      if (!cancelled) setBuiltinIcons(map)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const apply = useCallback((next: VersionDetailView) => {
     setDetail(next)
@@ -134,6 +148,33 @@ export default function VersionSettings({
     await save({ icon: null })
     setIconUrl(null)
   }, [save])
+
+  const openIconGallery = useCallback(async () => {
+    setIconPanelOpen(true)
+    try {
+      setIconOptions(await cmc.iconList())
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    }
+  }, [onError])
+
+  const chooseIcon = useCallback(
+    async (iconId: string | null) => {
+      setBusy(true)
+      try {
+        apply(await cmc.setVersionIcon(versionId, iconId))
+        setIconUrl(await cmc.versionIcon(versionId))
+        setIconPanelOpen(false)
+        onError(null)
+        onChanged()
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [apply, onChanged, onError, versionId]
+  )
 
   const saveName = useCallback(async () => {    setEditingName(false)
     const name = nameDraft.trim()
@@ -227,7 +268,7 @@ export default function VersionSettings({
               <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-ink-700 bg-ink-850 text-accent">
                 <VersionIcon
                   type={detail.loader.type}
-                  iconUrl={iconUrl}
+                  iconUrl={iconUrl ?? fallbackIconUrl(detail.loader.type, builtinIcons)}
                   className="h-full w-full"
                 />
               </div>
@@ -275,12 +316,56 @@ export default function VersionSettings({
             <div className="mt-3 flex flex-wrap gap-2">
               <GhostButton onClick={() => setEditingName(true)}>修改版本名</GhostButton>
               <GhostButton onClick={() => setEditingDescription(true)}>修改版本描述</GhostButton>
-              <GhostButton onClick={() => void pickIcon()}>选择版本图标</GhostButton>
+              <GhostButton onClick={() => void (iconPanelOpen ? setIconPanelOpen(false) : openIconGallery())}>
+                选择版本图标
+              </GhostButton>
+              <GhostButton onClick={() => void pickIcon()}>从文件选择…</GhostButton>
               {detail.icon && <GhostButton onClick={() => void resetIcon()}>恢复默认图标</GhostButton>}
               <GhostButton onClick={() => void cmc.openInstanceFolder(versionId, 'version')}>
                 打开版本文件夹
               </GhostButton>
             </div>
+
+            {iconPanelOpen && (
+              <div className="mt-3 rounded-lg border border-ink-700 bg-ink-850 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-[11px] text-slate-400">
+                    内置图标来自游戏本体材质与各加载器官网；想加自己的图，把图片放到{' '}
+                    <span className="text-slate-300">CMC/icons/</span> 再打开这个面板。
+                  </p>
+                  <button
+                    className="text-[11px] text-slate-500 hover:text-slate-300"
+                    onClick={() => setIconPanelOpen(false)}
+                  >
+                    关闭
+                  </button>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-2">
+                  <IconChoice
+                    label="自动"
+                    active={!detail.icon}
+                    onClick={() => void chooseIcon(null)}
+                    preview={<IconCube className="h-6 w-6 text-accent" />}
+                  />
+                  {iconOptions.map((option) => (
+                    <IconChoice
+                      key={option.id}
+                      label={option.label}
+                      active={false}
+                      onClick={() => void chooseIcon(option.id)}
+                      preview={
+                        <img
+                          src={option.dataUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          style={{ imageRendering: 'pixelated' }}
+                        />
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
             <p className="mt-3 break-all text-[10px] text-slate-600">
               版本 ID：{detail.id} · 目录：{detail.versionDir}
@@ -505,8 +590,36 @@ function GhostButton({
   )
 }
 
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+/** One tile of the icon gallery: 40px preview plus its label. */
+function IconChoice({
+  label,
+  preview,
+  active,
+  onClick
+}: {
+  label: string
+  preview: React.ReactNode
+  active: boolean
+  onClick: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-[10px] transition ${
+        active
+          ? 'border-accent-dim bg-ink-800 text-accent'
+          : 'border-ink-700 bg-ink-900 text-slate-400 hover:border-accent-dim hover:text-slate-200'
+      }`}
+    >
+      <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md bg-ink-950">
+        {preview}
+      </span>
+      <span className="truncate">{label}</span>
+    </button>
+  )
+}
+
+function formatSize(bytes: number): string {  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
   return `${bytes} B`
 }

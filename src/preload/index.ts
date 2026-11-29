@@ -21,7 +21,11 @@ const api = {
     toggleMod: (id: string, file: string, enabled: boolean) =>
       ipcRenderer.invoke(CH.versionToggleMod, id, file, enabled),
     pickIcon: (id: string) => ipcRenderer.invoke(CH.versionPickIcon, id),
-    icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id)
+    icon: (id: string) => ipcRenderer.invoke(CH.versionIcon, id),
+    setIcon: (id: string, iconId: string | null) => ipcRenderer.invoke(CH.versionSetIcon, id, iconId)
+  },
+  icons: {
+    list: () => ipcRenderer.invoke(CH.iconList)
   },
   loaders: {
     list: (type: string, mcVersion: string) => ipcRenderer.invoke(CH.loaderList, type, mcVersion)

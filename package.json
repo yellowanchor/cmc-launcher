@@ -14,7 +14,8 @@
     "bootstrap:electron": "node scripts/bootstrap-electron.mjs",
     "smoke:build": "vite build --config scripts/smoke/vite.smoke.config.ts",
     "smoke": "npm run smoke:build && node .cache/smoke/launch-smoke.js",
-    "smoke:ui": "node scripts/smoke/ui-shot.mjs"
+    "smoke:ui": "node scripts/smoke/ui-shot.mjs",
+    "icons": "node scripts/fetch-icons.mjs"
   },
   "dependencies": {
     "adm-zip": "^0.6.1",

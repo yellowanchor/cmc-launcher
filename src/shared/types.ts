@@ -286,6 +286,16 @@ export interface VersionSettingPatch {
   icon?: string | null
 }
 
+/** One entry of the version-icon picker (shipped icon or a user file). */
+export interface PickerIcon {
+  /** `builtin:<group/name>`, `user:<file>`; `null` stands for "automatic". */
+  id: string
+  label: string
+  /** `data:` URL so the renderer (an http page) can show it. */
+  dataUrl: string
+  source: 'builtin' | 'user'
+}
+
 /** System memory picture behind the "内存分配" card. */
 export interface SystemMemoryView {
   totalMB: number
@@ -354,6 +364,8 @@ export const CH = {
   versionToggleMod: 'version:toggleMod',
   versionPickIcon: 'version:pickIcon',
   versionIcon: 'version:icon',
+  versionSetIcon: 'version:setIcon',
+  iconList: 'icons:list',
   openInstanceFolder: 'shell:openInstanceFolder',
   loaderList: 'loader:list',
   installVanilla: 'install:vanilla',

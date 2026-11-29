@@ -125,8 +125,13 @@ export function VersionIcon({
   const tile = className ?? 'h-6 w-6'
   if (iconUrl) {
     return (
-      <span className={`${tile} overflow-hidden rounded-lg`} title="自定义图标">
-        <img src={iconUrl} alt="" className="h-full w-full object-cover" />
+      <span className={`${tile} overflow-hidden rounded-lg`} title="版本图标">
+        <img
+          src={iconUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          style={{ imageRendering: 'pixelated' }}
+        />
       </span>
     )
   }

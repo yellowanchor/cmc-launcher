@@ -17,6 +17,7 @@ import type {
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary,
+  PickerIcon,
   WindowPreference,
   WindowSizeMode
 } from '@shared/types'
@@ -64,7 +65,9 @@ interface Bridge {
     toggleMod: (id: string, file: string, enabled: boolean) => Promise<unknown>
     pickIcon: (id: string) => Promise<unknown>
     icon: (id: string) => Promise<unknown>
+    setIcon: (id: string, iconId: string | null) => Promise<unknown>
   }
+  icons: { list: () => Promise<unknown> }
   loaders: { list: (type: string, mcVersion: string) => Promise<unknown> }
   installVanilla: (input: unknown) => Promise<unknown>
   installLoader: (input: unknown) => Promise<unknown>
@@ -141,6 +144,13 @@ export const pickVersionIcon = (id: string): Promise<VersionDetailView> =>
 /** Custom icon as a `data:` URL so the renderer never needs `file://` access. */
 export const versionIcon = (id: string): Promise<string | null> =>
   unwrap<string | null>(bridge.versions.icon(id))
+
+/** Built-in icon library (shipped art plus anything dropped into `CMC/icons/`). */
+export const iconList = (): Promise<PickerIcon[]> => unwrap<PickerIcon[]>(bridge.icons.list())
+
+/** Apply one of the built-in icons to a version, or `null` for "automatic". */
+export const setVersionIcon = (id: string, iconId: string | null): Promise<VersionDetailView> =>
+  unwrap<VersionDetailView>(bridge.versions.setIcon(id, iconId))
 
 export const loaderVersions = (type: string, mcVersion: string): Promise<LoaderVersionInfo[]> =>
   unwrap<LoaderVersionInfo[]>(bridge.loaders.list(type, mcVersion))
@@ -228,6 +238,7 @@ export type {
   VersionDetailView,
   VersionSettingPatch,
   VersionSummary,
+  PickerIcon,
   WindowPreference,
   WindowSizeMode
 }

@@ -6,6 +6,7 @@ import { IconCube, IconDownload, IconMore, IconPlay, IconSettings } from './comp
 import { TaskCenter, taskPercent } from './components/TaskCenter'
 import { VanillaDownload } from './components/VanillaDownload'
 import { VersionIcon } from './components/LoaderIcons'
+import { builtinIconMap, fallbackIconUrl } from './lib/builtinIcons'
 import {
   GC_MODES,
   GC_MODE_DESCRIPTIONS,
@@ -210,6 +211,17 @@ export default function App(): React.JSX.Element {
 
   const current = useMemo(() => local.find((v) => v.id === selectedLocal) ?? null, [local, selectedLocal])
   const [versionIconUrl, setVersionIconUrl] = useState<string | null>(null)
+  const [builtinIcons, setBuiltinIcons] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    void builtinIconMap().then((map) => {
+      if (!cancelled) setBuiltinIcons(map)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Custom icon of the selected version, as a data URL (the renderer is a web
   // page and cannot read `file://` paths). Re-fetched whenever the list changes
@@ -471,7 +483,7 @@ export default function App(): React.JSX.Element {
                     <div className="flex items-center gap-3">
                       <VersionIcon
                         type={current?.loader?.type ?? 'vanilla'}
-                        iconUrl={versionIconUrl}
+                        iconUrl={versionIconUrl ?? fallbackIconUrl(current?.loader?.type, builtinIcons)}
                         className="h-10 w-10 shrink-0"
                       />
                       <select

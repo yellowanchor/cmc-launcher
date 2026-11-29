@@ -118,9 +118,22 @@ pnpm run bootstrap:electron   # pnpm 11 跳过 electron 的 postinstall，需手
 
 ## 版本图标（内置 + 自定义）
 
-`src/renderer/src/components/LoaderIcons.tsx` 内置了 6 个手绘 64×64 SVG 图标：**原版（草方块）/ Fabric（编织针脚）/ Quilt（拼布）/ Forge（蓝铁砧）/ NeoForge（橙铁砧 + 火花）/ OptiFine（放大镜 + 叶片）**，全内联、无图片文件、随容器缩放。启动页版本下拉左侧、版本设置页概览卡都会显示它。
+**图标库位置：`<启动器目录>/CMC/icons/`**（`blocks/` + `loaders/` 两个子目录，外面直接丢图片也会被识别）。启动器第一次打开图标面板时会把内置素材复制进去，之后不再覆盖——所以你自己换掉同名文件就能永久生效。
 
-想换成自己的图：**版本设置 → 概览 →「选择版本图标」**（`version:pickIcon`）。图片会被复制进 `versions/<id>/CMC/icon.<ext>`，路径写进 `versions/<id>/CMC/instance.json` 的 `icon` 字段——所以整个版本目录自包含，挪机器/云同步都跟着走。渲染层通过 `version:icon` 拿到 `data:` URL（dev 页面是 http，读不了 `file://`）。「恢复默认图标」把 `icon` 置回 `null`。
+内置素材全部取自官方来源（`node scripts/fetch-icons.mjs` / `pnpm icons` 可重新生成）：
+
+| 图标 | 来源 |
+|---|---|
+| 圆石 / 命令方块 / 金块 / 草方块 / 土径 / 铁砧 / 红石块 / 红石灯（开·关）/ 鸡蛋 | **游戏本体客户端 jar 内的原版材质**（`assets/minecraft/textures/...`），离线可用 |
+| 布料（Fabric） | `https://fabricmc.net/assets/logo.png` |
+| 拼布（Quilt） | Modrinth CDN 的 QSL 项目图标 |
+| 铁砧（Forge） | `https://files.minecraftforge.net/static/images/logo.svg` |
+| 放大镜（OptiFine） | `https://optifine.net/favicon.ico`（官方站点图标，像素风放大显示） |
+| 狐狸（NeoForge） | **手绘 SVG**：`neoforged.net` 在本网络不可达，先用同色系狐狸顶替（换成官方图只需把 `CMC/icons/loaders/neoforge.png` 放进去） |
+
+用法：**版本设置 → 概览 →「选择版本图标」** 打开九宫格面板（「自动」= 跟随加载器内置图标）；也可以「从文件选择…」直接挑自己的图。选中的图会复制进 `versions/<id>/CMC/icon.<ext>`，路径写进该版本的 `instance.json`，所以版本目录是自包含的（换机器 / 云同步都跟着走）。渲染层通过 `version:icon` 拿 `data:` URL（dev 页面是 http，读不了 `file://`）；原版 16×16 材质用 `image-rendering: pixelated` 放大，保持像素风。「恢复默认图标」把 `icon` 置回 `null`。
+
+`src/renderer/src/components/LoaderIcons.tsx` 仍保留 6 个手绘 SVG 作为**兜底**（图标库不可用时使用，例如打包时忘了带 `res/icons`）；平时界面显示的是真实素材。
 
 ## 已知环境坑（都在代码里做了规避）
 

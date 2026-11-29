@@ -56,6 +56,7 @@ import {
   toggleMod,
   updateVersionSettings
 } from './store/versionDetail'
+import { iconFilePath, listPickerIcons } from './store/icons'
 import { currentContext } from './core/rules'
 import { autoMemoryMB, clampMemoryMB, countMods, systemMemoryMB } from './core/memory'
 import { optimizeSystemMemory } from './util/memoryOptimize'
@@ -427,6 +428,30 @@ export function registerIpc(): void {
     } catch {
       return ok<string | null>(null)
     }
+  })
+
+  // Built-in icon library (shipped art + files dropped into CMC/icons/).
+  ipcMain.handle(CH.iconList, async () => ok(await listPickerIcons()))
+
+  // Pick one of the built-in icons for a version; `null` clears it again.
+  ipcMain.handle(CH.versionSetIcon, async (_e, id: string, iconId: string | null) => {
+    const detail = await readVersionDetail(id)
+    if (!detail) return fail('NOT_FOUND', `版本 ${id} 不在本地`)
+    if (iconId === null) {
+      const cleared = await updateVersionSettings(id, { icon: null })
+      return cleared ? ok(cleared) : fail('INTERNAL', `无法清除 ${id} 的图标`)
+    }
+    const source = await iconFilePath(iconId)
+    if (!source) return fail('NOT_FOUND', `找不到内置图标 ${iconId}`)
+    const dir = join(detail.versionDir, 'CMC')
+    await mkdir(dir, { recursive: true })
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (name.startsWith('icon.')) await rm(join(dir, name), { force: true })
+    }
+    const target = join(dir, `icon${extname(source).toLowerCase()}`)
+    await copyFile(source, target)
+    const updated = await updateVersionSettings(id, { icon: target })
+    return updated ? ok(updated) : fail('INTERNAL', `无法保存 ${id} 的图标`)
   })
 
   // Per-version shortcuts (version folder / mods / saves / logs).
