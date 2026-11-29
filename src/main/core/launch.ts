@@ -1,14 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ArgEntry } from './version'
-import type { VersionJson } from './version'
+import type { ArgEntry, VersionJson } from './version'
+import type { ProcessPriority } from '@shared/types'
 import { isAllowed } from './rules'
 import type { RuleContext } from './rules'
 import { resolveLibraries, type ResolvedLibrary } from './maven'
 import { clientJarFor, libraryPath, versionNativesDir } from './install'
 import { getPaths } from '../paths'
 import { log } from '../util/log'
+import { applyProcessPriority } from '../util/processPriority'
 
 export interface LaunchAccount {
   name: string
@@ -26,6 +27,8 @@ export interface LaunchPlan {
   classpath: string
   nativesDir: string
   gameDir: string
+  /** Windows priority class to apply after spawn (omitted = leave default). */
+  processPriority?: ProcessPriority
 }
 
 export interface LaunchRequest {
@@ -41,6 +44,8 @@ export interface LaunchRequest {
   jvmArgs: string[]
   ctx: RuleContext
   extraGameArgs?: string[]
+  /** Windows priority class applied right after spawn; omitted → untouched. */
+  processPriority?: ProcessPriority
 }
 
 /**
@@ -183,7 +188,8 @@ export function buildLaunchPlan(request: LaunchRequest): LaunchPlan {
     args,
     classpath,
     nativesDir,
-    gameDir: request.gameDir
+    gameDir: request.gameDir,
+    processPriority: request.processPriority
   }
 }
 
@@ -296,6 +302,12 @@ export function spawnGame(plan: LaunchPlan, callbacks: StartCallbacks): RunningG
     // The child inherited duplicates of these descriptors.
     closeSync(outFd)
     closeSync(errFd)
+  }
+
+  // Windows priority is a property of the running process, so it has to be set
+  // after spawn. Best effort: a failure must never stop the game.
+  if (plan.processPriority && child.pid) {
+    void applyProcessPriority(child.pid, plan.processPriority)
   }
 
   let finished = false

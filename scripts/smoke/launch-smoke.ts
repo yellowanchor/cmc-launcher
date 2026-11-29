@@ -11,9 +11,11 @@
  *   CMC_SMOKE_USER    offline player name (default SmokeBot)
  *   CMC_SMOKE_RUN_MS  how long to keep the game alive (default 150000)
  *   CMC_SMOKE_REPORT  report path (default .cache/smoke/report.json)
+ *   CMC_SMOKE_PRIORITY  high | normal | low — Windows priority class for the game
  */
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import type { ProcessPriority } from '@shared/types'
 import { writeJson } from '../../src/main/util/fsx'
 
 process.env['CMC_DATA_DIR'] = process.env['CMC_DATA_DIR'] ?? process.cwd()
@@ -108,7 +110,10 @@ async function main(): Promise<void> {
       memoryMB: 2048,
       jvmArgs: [],
       ctx: currentContext(),
-      extraGameArgs: ['--width', '1280', '--height', '720']
+      extraGameArgs: ['--width', '1280', '--height', '720'],
+      // `CMC_SMOKE_PRIORITY=high|normal|low` lets the smoke run prove that the
+      // priority helper really reaches the live game process.
+      processPriority: (process.env['CMC_SMOKE_PRIORITY'] as ProcessPriority | undefined) ?? undefined
     })
     report.mainClass = plan.mainClass
 

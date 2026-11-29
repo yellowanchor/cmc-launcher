@@ -35,6 +35,8 @@ export interface JavaCandidate {
   source: string
 }
 
+export type ProcessPriority = 'high' | 'normal' | 'low'
+
 export interface Settings {
   /**
    * `auto` sizes the heap from free physical memory (and the version's mod
@@ -45,6 +47,12 @@ export interface Settings {
   memoryMB: number
   /** Trim the working sets of running processes right before the game starts. */
   memoryOptimize: boolean
+  /**
+   * Windows priority class handed to the game process right after spawn.
+   * `high` → `AboveNormal`, `normal` → `Normal`, `low` → `BelowNormal` (same
+   * mapping PCL uses); `normal` is PCL's own default.
+   */
+  processPriority: ProcessPriority
   javaPath: string | null
   jvmArgs: string[]
   download: {

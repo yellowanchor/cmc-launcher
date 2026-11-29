@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { totalmem } from 'node:os'
-import { defaultJvmArgs, defaultMemoryMB, sanitizeJvmArgs } from './settings'
+import { defaultJvmArgs, defaultMemoryMB, normalizePriority, sanitizeJvmArgs } from './settings'
 
 describe('defaultMemoryMB', () => {
   it('stays within sane bounds on any machine', () => {
@@ -44,5 +44,16 @@ describe('sanitizeJvmArgs', () => {
 
   it('keeps user-supplied flags it does not know about', () => {
     expect(sanitizeJvmArgs(['-Djava.awt.headless=false'])).toEqual(['-Djava.awt.headless=false'])
+  })
+})
+
+describe('normalizePriority', () => {
+  it("accepts PCL's three levels and defaults everything else to normal", () => {
+    expect(normalizePriority('high')).toBe('high')
+    expect(normalizePriority('low')).toBe('low')
+    expect(normalizePriority('normal')).toBe('normal')
+    expect(normalizePriority('HIGH')).toBe('normal')
+    expect(normalizePriority(0)).toBe('normal')
+    expect(normalizePriority(undefined)).toBe('normal')
   })
 })

@@ -1,6 +1,6 @@
 import { totalmem } from 'node:os'
 import { existsSync } from 'node:fs'
-import type { Settings } from '@shared/types'
+import type { ProcessPriority, Settings } from '@shared/types'
 import { getPaths } from '../paths'
 import { readJson, writeJson } from '../util/fsx'
 import { clampMemoryMB } from '../core/memory'
@@ -44,11 +44,19 @@ export function defaultJvmArgs(): string[] {
   return [...DEFAULT_JVM_ARGS]
 }
 
+/** Only the three levels PCL exposes; anything else falls back to `normal`. */
+export function normalizePriority(raw: unknown): ProcessPriority {
+  if (raw === 'high' || raw === 'low') return raw
+  return 'normal'
+}
+
 export function defaultSettings(): Settings {
   return {
     memoryMode: 'auto',
     memoryMB: defaultMemoryMB(),
     memoryOptimize: false,
+    // PCL's own default is 中 (Normal); see Settings.vb"LaunchArgumentPriority".
+    processPriority: 'normal',
     javaPath: null,
     jvmArgs: [...DEFAULT_JVM_ARGS],
     download: { source: 'official-first', concurrency: 12, timeoutMs: 20000 },
@@ -72,6 +80,7 @@ export async function loadSettings(): Promise<Settings> {
     memoryMode: stored.memoryMode === 'custom' ? 'custom' : 'auto',
     memoryMB: clampMemoryMB(typeof stored.memoryMB === 'number' ? stored.memoryMB : base.memoryMB),
     memoryOptimize: stored.memoryOptimize === true,
+    processPriority: normalizePriority(stored.processPriority),
     jvmArgs: sanitizeJvmArgs(Array.isArray(stored.jvmArgs) ? stored.jvmArgs : base.jvmArgs),
     backgroundImage:
       typeof stored.backgroundImage === 'string' && existsSync(stored.backgroundImage)
@@ -88,6 +97,7 @@ export async function saveSettings(next: Settings): Promise<Settings> {
     memoryMode: next.memoryMode === 'custom' ? 'custom' : 'auto',
     memoryMB: clampMemoryMB(next.memoryMB),
     memoryOptimize: next.memoryOptimize === true,
+    processPriority: normalizePriority(next.processPriority),
     jvmArgs: sanitizeJvmArgs(next.jvmArgs ?? defaultJvmArgs())
   }
   await writeJson(getPaths().settingsFile, merged)

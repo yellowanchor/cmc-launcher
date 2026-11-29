@@ -156,7 +156,8 @@ async function startLaunch(input: LaunchStartInput): Promise<ApiResult<{ pid: nu
     memoryMB,
     jvmArgs: [...(settings.jvmArgs ?? []), ...(instance?.jvmArgs ?? [])],
     ctx: currentContext(),
-    extraGameArgs: ['--width', '1280', '--height', '720']
+    extraGameArgs: ['--width', '1280', '--height', '720'],
+    processPriority: settings.processPriority
   })
 
   const game = spawnGame(plan, {

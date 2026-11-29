@@ -266,6 +266,21 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  /** Optimistic settings patch: the UI updates now, the main process confirms. */
+  const patchSettings = useCallback(
+    async (patch: Partial<Settings>) => {
+      if (!settings) return
+      const next = { ...settings, ...patch }
+      setSettings(next)
+      try {
+        setSettings(await cmc.settings.set(next))
+      } catch (e) {
+        setError(errText(e))
+      }
+    },
+    [settings]
+  )
+
   return (
     <div className="relative flex h-full flex-col">
       {wallpaper && (
@@ -631,6 +646,24 @@ export default function App(): React.JSX.Element {
 
           {tab === 'settings' && (
             <>
+              <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <h2 className="mb-3 text-sm font-semibold text-slate-200">进程优先级</h2>
+                <select
+                  value={settings?.processPriority ?? 'normal'}
+                  onChange={(e) =>
+                    void patchSettings({ processPriority: e.target.value as Settings['processPriority'] })
+                  }
+                  className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent-dim"
+                >
+                  <option value="high">高（优先保证游戏运行，游戏性能更佳，但可能造成其他程序卡顿）</option>
+                  <option value="normal">中（平衡）</option>
+                  <option value="low">低（优先保证其他程序运行，但可能让游戏卡顿，适合挂机时使用）</option>
+                </select>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  游戏启动后由启动器设置进程优先级（高 = 高于正常，低 = 低于正常），同时开启前台优先级提升。设置失败不会影响启动。
+                </p>
+              </div>
+
               <MemoryCard
                 settings={settings}
                 versionId={current?.id}
