@@ -85,22 +85,20 @@ public sealed class MinecraftLauncher
         }
     }
 
-    /// <summary>兼容旧调用：内部自己读 settings.json / instance.json。</summary>
-    public LaunchResult Launch(InstanceInfo instance, CmcSettings settings, AccountInfo? account)
-        => Launch(instance, settings, account, LaunchOptions.Load(_paths, instance));
+    /// <summary>兼容旧调用：内部自己读 settings.json / instance.json（不携带账户令牌，按离线 Player 启动）。</summary>
+    public LaunchResult Launch(InstanceInfo instance, CmcSettings settings)
+        => Launch(instance, settings, LaunchOptions.Load(_paths, instance));
 
     /// <summary>
     /// 启动游戏（同步阻塞到游戏退出）。必须在后台线程调用。
     /// </summary>
     /// <param name="instance">实例。</param>
     /// <param name="settings">基础设置（只用来找 Java 路径，其余配置在 <paramref name="options"/> 里）。</param>
-    /// <param name="account">当前账户。</param>
-    /// <param name="options">已解析的启动配置。</param>
+    /// <param name="options">已解析的启动配置（含本次账户身份）。</param>
     /// <param name="onStarted">进程已 spawn 的回调（主窗口用它做「启动后隐藏/最小化」）。</param>
     public LaunchResult Launch(
         InstanceInfo instance,
         CmcSettings settings,
-        AccountInfo? account,
         LaunchOptions options,
         Action? onStarted = null)
     {
@@ -118,6 +116,7 @@ public sealed class MinecraftLauncher
 
         _log($"Java: {java}（Java {javaMajor}）");
         _log($"工作目录: {gameDir}");
+        _log($"账户: {options.Account.Name} · {AccountTypes.Label(options.Account.Type)}（user_type={options.Account.UserType}）");
 
         // ---- 窗口 + options.txt ----------------------------------------
         var windowSize = options.Window;
@@ -152,8 +151,9 @@ public sealed class MinecraftLauncher
         _log($"classpath 条目: {classpath.Count}");
 
         // ---- 参数模板 --------------------------------------------------
-        var name = string.IsNullOrWhiteSpace(account?.Name) ? "Player" : account!.Name;
-        var uuid = string.IsNullOrWhiteSpace(account?.Uuid) ? Accounts.OfflineUuid(name) : account!.Uuid;
+        var launchAccount = options.Account;
+        var name = string.IsNullOrWhiteSpace(launchAccount.Name) ? "Player" : launchAccount.Name;
+        var uuid = string.IsNullOrWhiteSpace(launchAccount.Uuid) ? Accounts.OfflineUuid(name) : launchAccount.Uuid;
         var width = windowSize.WidthOr(WindowSizing.DefaultWidth);
         var height = windowSize.HeightOr(WindowSizing.DefaultHeight);
 
@@ -165,13 +165,13 @@ public sealed class MinecraftLauncher
             ["assets_root"] = _paths.AssetsDir,
             ["assets_index_name"] = meta.AssetIndexId ?? "legacy",
             ["auth_uuid"] = uuid.Replace("-", string.Empty),
-            ["auth_access_token"] = "0",
-            ["auth_session"] = "0",
-            ["user_type"] = "legacy",
+            ["auth_access_token"] = launchAccount.AccessToken,
+            ["auth_session"] = launchAccount.AccessToken,
+            ["user_type"] = launchAccount.UserType,
             ["version_type"] = string.IsNullOrWhiteSpace(meta.Type) ? "release" : meta.Type,
-            ["user_properties"] = "{}",
-            ["clientid"] = "0",
-            ["auth_xuid"] = "0",
+            ["user_properties"] = launchAccount.UserProperties,
+            ["clientid"] = launchAccount.ClientId,
+            ["auth_xuid"] = launchAccount.Xuid,
             ["library_directory"] = _paths.LibrariesDir,
             ["classpath_separator"] = Path.PathSeparator.ToString(),
             ["classpath"] = classpathText,
@@ -191,6 +191,15 @@ public sealed class MinecraftLauncher
             "-Dminecraft.launcher.brand=CMC.Avalonia",
             "-Dminecraft.launcher.version=0.1.0"
         };
+
+        // 皮肤站账户必须挂 authlib-injector，否则游戏连不上皮肤站的会话服务。
+        if (!string.IsNullOrWhiteSpace(launchAccount.AuthlibJar) &&
+            !string.IsNullOrWhiteSpace(launchAccount.AuthlibServer))
+        {
+            var authlibServer = launchAccount.AuthlibServer.TrimEnd('/');
+            argList.Add($"-javaagent:{launchAccount.AuthlibJar}={authlibServer}");
+            _log($"authlib-injector: {launchAccount.AuthlibJar} → {authlibServer}");
+        }
 
         // 用户参数：非自定义 GC 时先剥掉用户写的 GC 旗标，避免和预设打架
         var userJvm = options.UserJvmArgs.ToList();

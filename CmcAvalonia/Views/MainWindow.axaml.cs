@@ -14,6 +14,7 @@ using Avalonia.Platform.Storage;
 using CmcAvalonia.Views.Pages;
 using Avalonia.Threading;
 using CmcAvalonia.Core;
+using CmcAvalonia.Core.Auth;
 
 namespace CmcAvalonia.Views;
 
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
 {
     private readonly CmcPaths _paths;
     private CmcSettings _settings;
+    private AccountStore _accounts;
     private InstanceInfo? _selected;
     private readonly MinecraftLauncher _launcher;
     private readonly GameLog _gameLog;
@@ -43,10 +45,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         _paths = CmcPaths.Resolve(Environment.GetCommandLineArgs());
         _settings = CmcSettings.Load(_paths);
+        _accounts = AccountStore.Open(_paths, AppendLog);
         _gameLog = GameLog.For(_paths);
         _launcher = new MinecraftLauncher(_paths, AppendLog);
         RootText.Text = $"数据目录：{_paths.Root}";
         AppendLog("进程上下文：" + ProcessContext.Describe());
+        RefreshAccountDisplay();
         LoadVersions();
     }
 
@@ -77,8 +81,7 @@ public partial class MainWindow : Window
         JavaText.Text = java ?? "未找到（请在版本设置里指定 java.exe）";
         MemoryText.Text = $"{LaunchOptions.Load(_paths, _selected).MemoryMb} MB";
 
-        var account = Accounts.Current(_paths);
-        AccountText.Text = account is null ? "未登录（离线名将用 Player）" : $"{account.Name} · {account.Type}";
+        RefreshAccountDisplay();
 
         LaunchButton.IsEnabled = true;
         StatusText.Text = java is null ? "缺少 Java，无法启动" : "准备就绪";
@@ -92,18 +95,90 @@ public partial class MainWindow : Window
         if (_selected is null || _launching) return;
         if (_launcher.FindJava(_selected, _settings) is null) return;
 
-        // 启动配置（内存/GC/窗口/可见性/优先级/实例高级设置）一次性解析好
-        var options = LaunchOptions.Load(_paths, _selected, ClientSizeForLaunch(), ScreenWorkArea());
-        var plan = options.Visibility;
         var instance = _selected;
         var settings = _settings;
-        var account = Accounts.Current(_paths);
+        var account = _accounts.Current;
         var started = false;
 
         _launching = true;
         LaunchButton.IsEnabled = false;
         LaunchButton.Content = "启动中…";
         StatusText.Text = "启动中…";
+
+        // 微软账户：令牌快过期时用 refresh_token 静默续期；失效则引导重新登录
+        if (account?.Type == AccountTypes.Msa)
+        {
+            StatusText.Text = "正在检查微软登录状态…";
+            try
+            {
+                var clientId = SettingsStore.Open(_paths).Text("msClientId");
+                await MsaAuth.EnsureSessionAsync(account, clientId, AppendLog);
+                _accounts.Save();
+                RefreshAccountDisplay();
+            }
+            catch (MsaAuthException error)
+            {
+                AppendLog("微软登录续期失败：" + error.Message);
+                StatusText.Text = "微软登录已失效，请到「账户 → 正版」重新登录";
+                ShowPage("accounts");
+                _launching = false;
+                LaunchButton.Content = "启动游戏";
+                LaunchButton.IsEnabled = true;
+                return;
+            }
+            catch (Exception error)
+            {
+                AppendLog("微软登录续期失败（继续使用上次保存的令牌）：" + error.Message);
+            }
+        }
+
+        // 皮肤站账户：先校验令牌，失效则引导重新登录；再确保 authlib-injector.jar 存在
+        string? injectorJar = null;
+        if (account?.Type == AccountTypes.Authlib)
+        {
+            StatusText.Text = "正在校验皮肤站登录…";
+            bool valid;
+            try
+            {
+                valid = await YggdrasilAuth.ValidateAsync(
+                    account.ServerUrl, account.AccessToken, account.ClientToken, AppendLog);
+            }
+            catch (Exception error)
+            {
+                AppendLog("校验皮肤站令牌失败（按有效处理）：" + error.Message);
+                valid = true;
+            }
+            if (!valid)
+            {
+                AppendLog("皮肤站登录已失效：请到「账户 → 皮肤站」重新登录");
+                StatusText.Text = "皮肤站登录已失效，请重新登录";
+                ShowPage("accounts");
+                _launching = false;
+                LaunchButton.Content = "启动游戏";
+                LaunchButton.IsEnabled = true;
+                return;
+            }
+
+            StatusText.Text = "正在准备皮肤站鉴权…";
+            AppendLog($"皮肤站账户「{account.DisplayName}」：检查 authlib-injector …");
+            try
+            {
+                injectorJar = await AuthlibInjector.EnsureJarAsync(_paths, AppendLog);
+                if (injectorJar is null)
+                {
+                    StatusText.Text = "缺少 authlib-injector，仍可启动但不带皮肤站登录";
+                    AppendLog("警告：没有可用的 authlib-injector.jar，启动参数不会注入 -javaagent（游戏内将不是皮肤站登录状态）。");
+                }
+            }
+            catch (Exception error)
+            {
+                AppendLog("准备 authlib-injector 失败：" + error.Message);
+            }
+        }
+
+        // 启动配置（内存/GC/窗口/可见性/优先级/实例高级设置）一次性解析好
+        var options = LaunchOptions.Load(_paths, _selected, ClientSizeForLaunch(), ScreenWorkArea(), account, injectorJar);
+        var plan = options.Visibility;
 
         AppendLog($"=== 启动 {instance.Name} ({instance.Id}) ===");
         AppendLog("本次配置: " +
@@ -119,7 +194,7 @@ public partial class MainWindow : Window
         try
         {
             var result = await Task.Run(() => _launcher.Launch(
-                instance, settings, account, options,
+                instance, settings, options,
                 () =>
                 {
                     started = true;
@@ -244,6 +319,8 @@ public partial class MainWindow : Window
 
     private void OnNavHome(object? sender, RoutedEventArgs e) => ShowPage("home");
 
+    private void OnNavAccounts(object? sender, RoutedEventArgs e) => ShowPage("accounts");
+
     private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
 
     private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
@@ -258,6 +335,7 @@ public partial class MainWindow : Window
         PageHost.IsVisible = !home;
 
         NavHome.Classes.Set("active", home);
+        NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
         NavSettings.Classes.Set("active", page == "settings");
         NavMore.Classes.Set("active", page == "more");
@@ -275,6 +353,7 @@ public partial class MainWindow : Window
 
         Control created = page switch
         {
+            "accounts" => new Pages.AccountsPage(_paths, AppendLog, OnAccountsChanged),
             "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => { _settings = CmcSettings.Load(_paths); LoadVersions(); }),
             "download" => new Pages.ComingSoonPage("下载中心", "原版/加载器安装与资源下载正在实现中。"),
             "more" => new Pages.ComingSoonPage("更多", "帮助、关于、文件夹工具正在实现中。"),
@@ -283,6 +362,26 @@ public partial class MainWindow : Window
 
         _pageCache[page] = created;
         return created;
+    }
+
+    /// <summary>刷新概览卡里的「账户」行（名称 · 类型中文名）。</summary>
+    private void RefreshAccountDisplay()
+    {
+        var account = _accounts.Current;
+        AccountText.Text = account is null
+            ? "未登录（离线名将用 Player）"
+            : $"{account.DisplayName} · {AccountTypes.Label(account.Type)}";
+    }
+
+    /// <summary>账户页改动了 accounts.json：重新打开存储并同步概览卡。</summary>
+    private void OnAccountsChanged()
+    {
+        _accounts = AccountStore.Open(_paths, AppendLog);
+        RefreshAccountDisplay();
+        var current = _accounts.Current;
+        AppendLog(current is null
+            ? "当前账户：无"
+            : $"当前账户：{current.DisplayName} · {AccountTypes.Label(current.Type)}");
     }
 
     // ---------- tabs ----------

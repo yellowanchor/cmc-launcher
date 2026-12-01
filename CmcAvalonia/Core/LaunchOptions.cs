@@ -22,6 +22,46 @@ public enum WindowAction
 public sealed record VisibilityPlan(WindowAction AfterStart, WindowAction AfterExit, string Description);
 
 /// <summary>
+/// 本次启动的鉴权身份。type 与 accounts.json 一致：offline / msa / authlib。
+/// authlib 额外携带 injector jar 与服务器地址（启动参数里拼 -javaagent）。
+/// </summary>
+public sealed record LaunchAccount(
+    string Name,
+    string Uuid,
+    string Type,
+    string AccessToken,
+    string UserType,
+    string Xuid,
+    string ClientId,
+    string UserProperties,
+    string? AuthlibServer,
+    string? AuthlibJar)
+{
+    public static LaunchAccount Guest { get; } = new(
+        "Player", Accounts.OfflineUuid("Player"), AccountTypes.Offline, "0", "legacy", "", "0", "{}", null, null);
+
+    public static LaunchAccount From(AccountEntry? account, string? authlibJar)
+    {
+        if (account is null) return Guest;
+
+        var name = account.Name.Length > 0 ? account.Name : "Player";
+        var uuid = account.Uuid.Length > 0 ? account.Uuid : Accounts.OfflineUuid(name);
+        return account.Type switch
+        {
+            AccountTypes.Authlib => new LaunchAccount(
+                name, uuid, AccountTypes.Authlib, account.AccessToken, "mojang", "", "0", "{}",
+                account.ServerUrl, authlibJar),
+            AccountTypes.Msa => new LaunchAccount(
+                name, uuid, AccountTypes.Msa, account.AccessToken, "msa", account.Xuid, "0", "{}",
+                null, null),
+            _ => new LaunchAccount(
+                name, Accounts.OfflineUuid(name), AccountTypes.Offline, "0", "legacy", "", "0", "{}",
+                null, null),
+        };
+    }
+}
+
+/// <summary>
 /// 启动配置汇总：本次启动要用到的所有 settings.json / instance.json 字段，
 /// 一次性解析成强类型对象，启动器（MinecraftLauncher）不再到处翻 JsonNode。
 ///
@@ -59,6 +99,9 @@ public sealed class LaunchOptions
     public string AutoJoinServer { get; init; } = string.Empty;
     public IReadOnlyList<string> ExtraGameArgs { get; init; } = Array.Empty<string>();
 
+    /// <summary>本次启动使用的账户身份（离线 / 微软 / 皮肤站）。</summary>
+    public LaunchAccount Account { get; init; } = LaunchAccount.Guest;
+
     /// <summary>用户是否配了 JVM 参数（决定日志里要不要打出来）。</summary>
     public bool HasUserJvmArgs => UserJvmArgs.Count > 0;
 
@@ -76,7 +119,9 @@ public sealed class LaunchOptions
         CmcPaths paths,
         InstanceInfo instance,
         (int Width, int Height)? launcherSize = null,
-        (int Width, int Height)? workArea = null)
+        (int Width, int Height)? workArea = null,
+        AccountEntry? account = null,
+        string? authlibJar = null)
     {
         var settings = ReadObject(Path.Combine(paths.DataDir, "settings.json"));
         var inst = ReadObject(Path.Combine(instance.Dir, "CMC", "instance.json"));
@@ -156,6 +201,7 @@ public sealed class LaunchOptions
             PreLaunchCommand = Str(inst, "preLaunchCommand"),
             AutoJoinServer = Str(inst, "autoJoinServer"),
             ExtraGameArgs = extraGameArgs.Where(a => !string.IsNullOrWhiteSpace(a)).ToArray(),
+            Account = LaunchAccount.From(account, authlibJar),
         };
     }
 

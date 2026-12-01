@@ -1,0 +1,239 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.AccountsPage"
+             x:CompileBindings="False"
+             Background="Transparent">
+  <Grid Margin="20,18,20,16" RowDefinitions="Auto,Auto,Auto,*">
+    <!-- 标题 -->
+    <StackPanel Grid.Row="0" Spacing="4">
+      <TextBlock Text="账户" FontSize="22" FontWeight="Bold" Foreground="#E6EDF6" />
+      <TextBlock Classes="muted" Text="离线 / 皮肤站 / 微软正版三类账户分开管理，启动游戏时使用「当前账户」。" />
+    </StackPanel>
+
+    <!-- 当前账户 -->
+    <Border Grid.Row="1" Classes="card" Margin="0,14,0,0" Padding="18,16">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border x:Name="CurrentAvatar" Grid.Column="0" Width="56" Height="56" CornerRadius="12" Background="#263443" Margin="0,0,14,0">
+          <TextBlock x:Name="CurrentInitial" Text="?" FontSize="22" FontWeight="Bold"
+                     Foreground="#061018" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock x:Name="CurrentName" Text="未登录" FontSize="18" FontWeight="SemiBold" Foreground="#E6EDF6" />
+            <Border Classes="badge" VerticalAlignment="Center">
+              <TextBlock x:Name="CurrentTypeText" Text="未选择" FontSize="11" Foreground="#8A99AC" />
+            </Border>
+          </StackPanel>
+          <TextBlock x:Name="CurrentUuid" Classes="muted" Text="请先添加离线账户，或登录皮肤站 / 微软账户。"
+                     TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button x:Name="SwitchCurrentButton" Grid.Column="2" Classes="ghost" Content="切换账户" Margin="14,0,0,0"
+                VerticalAlignment="Center" Click="OnSwitchCurrent" />
+      </Grid>
+    </Border>
+
+    <!-- 页签 -->
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,12,0,0">
+      <Button x:Name="TabMsa" Classes="tab" Content="正版" Click="OnTabMsa" />
+      <Button x:Name="TabOffline" Classes="tab" Content="离线" Click="OnTabOffline" />
+      <Button x:Name="TabAuthlib" Classes="tab" Content="皮肤站" Click="OnTabAuthlib" />
+    </StackPanel>
+
+    <Grid Grid.Row="3" Margin="0,10,0,0">
+      <!-- ===================== 正版 / 微软 ===================== -->
+      <ScrollViewer x:Name="MsaScroll" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="微软登录（正版）" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="需要一个 Azure 客户端 ID：在 Azure 门户注册「个人 Microsoft 账户」应用，平台选「移动和桌面应用」，重定向 URI 不用填。没有 clientId 就无法登录，下面的说明会一直显示。" />
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBox x:Name="ClientIdBox" Classes="field" Watermark="Azure 应用（客户端）ID" />
+                <Button Grid.Column="1" Classes="ghost" Content="保存" Margin="8,0,0,0" Click="OnSaveClientId" />
+                <Button x:Name="StartMsaButton" Grid.Column="2" Classes="primary" Content="开始登录" Margin="8,0,0,0" Click="OnStartMsaLogin" />
+              </Grid>
+              <TextBlock x:Name="MsaStatus" Classes="muted" TextWrapping="Wrap"
+                         Text="客户端 ID 会保存到 settings.json 的 msClientId。" />
+              <Border x:Name="DeviceCodeCard" IsVisible="False" Background="#0A1512"
+                      BorderBrush="#1D3A2C" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="muted" Text="在浏览器打开下面的网址并输入代码（本启动器不会自动打开浏览器）：" />
+                  <TextBlock x:Name="DeviceCodeUri" FontSize="13" Foreground="#9FE8C0" TextWrapping="Wrap" />
+                  <TextBlock x:Name="DeviceCodeText" FontSize="30" FontWeight="Bold" Foreground="#3DD68C"
+                             FontFamily="Cascadia Mono, Consolas, monospace" />
+                  <TextBlock x:Name="DeviceCodeHint" Classes="muted" Text="等待授权…" />
+                </StackPanel>
+              </Border>
+              <Button x:Name="CancelMsaButton" Classes="ghost" Content="取消登录" IsVisible="False"
+                      HorizontalAlignment="Left" Click="OnCancelMsaLogin" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="16,12">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <TextBlock Classes="section" Text="正版账户" />
+                <TextBlock Grid.Column="1" x:Name="MsaCount" Classes="muted" Text="0 个" />
+              </Grid>
+              <TextBlock x:Name="MsaEmpty" Classes="muted" Text="还没有微软账户。填好客户端 ID 后点「开始登录」。" Margin="0,6,0,4" />
+              <ItemsControl x:Name="MsaList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{Binding AvatarBrush}" Margin="0,0,12,0">
+                          <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
+                                     Foreground="#061018" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
+                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                          <Button Classes="ghost tiny" Content="切换" IsVisible="{Binding ShowSwitch}" Click="OnSelectRow" />
+                          <Button Classes="ghost tiny" Content="改名" IsVisible="{Binding ShowRename}" Click="OnRenameRow" />
+                          <Button Classes="ghost tiny" Content="重新登录" IsVisible="{Binding ShowRelogin}" Click="OnReloginRow" />
+                          <Button Classes="ghost tiny" Content="删除" Click="OnDeleteRow" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ===================== 离线 ===================== -->
+      <ScrollViewer x:Name="OfflineScroll" VerticalScrollBarVisibility="Auto" IsVisible="False">
+        <StackPanel Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="添加离线账户" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="仅用于离线游戏。名字 3–16 位，只能包含字母、数字、下划线；UUID 由名字按离线规则计算。" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBox x:Name="OfflineNameBox" Classes="field" Watermark="账户名，例如 Steve_01" MaxLength="16" />
+                <Button Grid.Column="1" Classes="primary" Content="添加离线账户" Margin="10,0,0,0" Click="OnAddOffline" />
+              </Grid>
+              <TextBlock x:Name="OfflineStatus" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="16,12">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <TextBlock Classes="section" Text="离线账户" />
+                <TextBlock Grid.Column="1" x:Name="OfflineCount" Classes="muted" Text="0 个" />
+              </Grid>
+              <TextBlock x:Name="OfflineEmpty" Classes="muted" Text="还没有离线账户，先在上面添加一个。" Margin="0,6,0,4" />
+              <ItemsControl x:Name="OfflineList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{Binding AvatarBrush}" Margin="0,0,12,0">
+                          <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
+                                     Foreground="#061018" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
+                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                          <Button Classes="ghost tiny" Content="切换" IsVisible="{Binding ShowSwitch}" Click="OnSelectRow" />
+                          <Button Classes="ghost tiny" Content="改名" IsVisible="{Binding ShowRename}" Click="OnRenameRow" />
+                          <Button Classes="ghost tiny" Content="重新登录" IsVisible="{Binding ShowRelogin}" Click="OnReloginRow" />
+                          <Button Classes="ghost tiny" Content="删除" Click="OnDeleteRow" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ===================== 皮肤站 ===================== -->
+      <ScrollViewer x:Name="AuthlibScroll" VerticalScrollBarVisibility="Auto" IsVisible="False">
+        <StackPanel Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="皮肤站 / authlib 登录" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="支持 littleskin.cn 等 Yggdrasil 皮肤站。密码只发送给你填写的服务器，不会保存到本地。" />
+              <Grid ColumnDefinitions="*,180">
+                <TextBox x:Name="ServerBox" Classes="field" Text="https://littleskin.cn/api/yggdrasil"
+                         Watermark="https://…/api/yggdrasil" />
+                <ComboBox x:Name="ServerHistoryBox" Grid.Column="1" Classes="field" PlaceholderText="最近使用" Margin="8,0,0,0"
+                          SelectionChanged="OnServerHistoryChanged" />
+              </Grid>
+              <Grid ColumnDefinitions="*,*">
+                <TextBox x:Name="AuthlibUserBox" Classes="field" Watermark="邮箱或用户名" />
+                <TextBox x:Name="AuthlibPasswordBox" Grid.Column="1" Classes="field" PasswordChar="●" Watermark="密码" Margin="8,0,0,0" />
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*">
+                <Button x:Name="AuthlibLoginButton" Classes="primary" Content="登录" Click="OnAuthlibLogin" />
+                <TextBlock x:Name="AuthlibStatus" Grid.Column="1" Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0"
+                           TextWrapping="Wrap" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="16,12">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <TextBlock Classes="section" Text="皮肤站账户" />
+                <TextBlock Grid.Column="1" x:Name="AuthlibCount" Classes="muted" Text="0 个" />
+              </Grid>
+              <TextBlock x:Name="AuthlibEmpty" Classes="muted" Text="还没有皮肤站账户，先在上面登录一个。" Margin="0,6,0,4" />
+              <ItemsControl x:Name="AuthlibList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{Binding AvatarBrush}" Margin="0,0,12,0">
+                          <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
+                                     Foreground="#061018" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
+                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                          <Button Classes="ghost tiny" Content="切换" IsVisible="{Binding ShowSwitch}" Click="OnSelectRow" />
+                          <Button Classes="ghost tiny" Content="改名" IsVisible="{Binding ShowRename}" Click="OnRenameRow" />
+                          <Button Classes="ghost tiny" Content="重新登录" IsVisible="{Binding ShowRelogin}" Click="OnReloginRow" />
+                          <Button Classes="ghost tiny" Content="删除" Click="OnDeleteRow" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

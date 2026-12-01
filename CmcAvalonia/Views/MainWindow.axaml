@@ -26,6 +26,7 @@
       <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
         <StackPanel Spacing="4">
           <Button x:Name="NavHome" Classes="nav active" Content="启动" Click="OnNavHome" />
+          <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
           <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
           <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
           <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
