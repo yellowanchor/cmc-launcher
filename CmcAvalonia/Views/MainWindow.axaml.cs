@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     private CmcSettings _settings;
     private InstanceInfo? _selected;
     private readonly MinecraftLauncher _launcher;
+    private readonly GameLog _gameLog;
     private bool _launching;
 
     private List<ModEntry> _mods = new();
@@ -29,11 +31,19 @@ public partial class MainWindow : Window
     private bool _modsLoading;
     private string _modsVersionId = string.Empty;
 
+    /// <summary>日志区最多保留的字符数（超出后只留最后一段）。</summary>
+    private const int MaxLogChars = 200_000;
+
+    private readonly object _logGate = new();
+    private readonly List<string> _logPending = new();
+    private bool _logFlushScheduled;
+
     public MainWindow()
     {
         InitializeComponent();
         _paths = CmcPaths.Resolve(Environment.GetCommandLineArgs());
         _settings = CmcSettings.Load(_paths);
+        _gameLog = GameLog.For(_paths);
         _launcher = new MinecraftLauncher(_paths, AppendLog);
         RootText.Text = $"数据目录：{_paths.Root}";
         AppendLog("进程上下文：" + ProcessContext.Describe());
@@ -65,7 +75,7 @@ public partial class MainWindow : Window
         GameDirText.Text = _selected.GameDir(_paths);
         var java = _launcher.FindJava(_selected, _settings);
         JavaText.Text = java ?? "未找到（请在版本设置里指定 java.exe）";
-        MemoryText.Text = $"{_selected.MemoryMb ?? _settings.MemoryMb} MB";
+        MemoryText.Text = $"{LaunchOptions.Load(_paths, _selected).MemoryMb} MB";
 
         var account = Accounts.Current(_paths);
         AccountText.Text = account is null ? "未登录（离线名将用 Player）" : $"{account.Name} · {account.Type}";
@@ -80,18 +90,45 @@ public partial class MainWindow : Window
     private async void OnLaunch(object? sender, RoutedEventArgs e)
     {
         if (_selected is null || _launching) return;
-        _launching = true;
-        LaunchButton.IsEnabled = false;
-        StatusText.Text = "启动中…";
+        if (_launcher.FindJava(_selected, _settings) is null) return;
+
+        // 启动配置（内存/GC/窗口/可见性/优先级/实例高级设置）一次性解析好
+        var options = LaunchOptions.Load(_paths, _selected, ClientSizeForLaunch(), ScreenWorkArea());
+        var plan = options.Visibility;
         var instance = _selected;
         var settings = _settings;
         var account = Accounts.Current(_paths);
+        var started = false;
+
+        _launching = true;
+        LaunchButton.IsEnabled = false;
+        LaunchButton.Content = "启动中…";
+        StatusText.Text = "启动中…";
 
         AppendLog($"=== 启动 {instance.Name} ({instance.Id}) ===");
+        AppendLog("本次配置: " +
+                  $"内存 {options.MemoryMb} MB（{options.MemorySource}）" +
+                  $" · GC {GcModes.Label(options.GcMode)}" +
+                  $" · 窗口 {WindowSizing.Describe(options.Window)}" +
+                  $" · 可见性 {plan.Description}" +
+                  $" · 优先级 {ProcessPriority.Label(options.ProcessPriority)}");
+        if (options.MemoryOptimize) AppendLog("内存优化已开启（追加 PCL 风格 JVM 调优参数）");
+        if (!string.IsNullOrWhiteSpace(options.PreLaunchCommand)) AppendLog("启动前命令: " + options.PreLaunchCommand);
+        if (!string.IsNullOrWhiteSpace(options.AutoJoinServer)) AppendLog("自动进服: " + options.AutoJoinServer);
+
         try
         {
-            var result = await Task.Run(() => _launcher.Launch(instance, settings, account));
-            StatusText.Text = result.ExitCode == 0 ? "游戏已退出" : $"游戏异常退出（{result.ExitCode}）";
+            var result = await Task.Run(() => _launcher.Launch(
+                instance, settings, account, options,
+                () =>
+                {
+                    started = true;
+                    // 启动后动作（隐藏/最小化）延迟 900ms 执行，让用户看到「启动中…」
+                    Dispatcher.UIThread.Post(() => _ = ApplyVisibilityAfterStartAsync(plan));
+                }));
+
+            StatusText.Text = result.Summary;
+            AppendLog($"启动结果: {result.Summary}（运行 {result.Seconds:0.0} 秒）");
         }
         catch (Exception error)
         {
@@ -101,7 +138,76 @@ public partial class MainWindow : Window
         finally
         {
             _launching = false;
+            LaunchButton.Content = "启动游戏";
             LaunchButton.IsEnabled = true;
+            if (started)
+            {
+                ApplyVisibilityAfterExit(plan);
+            }
+        }
+    }
+
+    /// <summary>启动器客户区尺寸（窗口模式 = 与启动器相同时用）。</summary>
+    private (int Width, int Height)? ClientSizeForLaunch()
+    {
+        var width = (int)Math.Round(ClientSize.Width);
+        var height = (int)Math.Round(ClientSize.Height);
+        if (width < WindowSizing.MinSize || height < WindowSizing.MinSize) return null;
+        return (width, height);
+    }
+
+    /// <summary>
+    /// 主屏工作区尺寸（DIP，不含任务栏）——窗口模式 = 最大化时用。
+    /// Avalonia 的 WorkingArea 是物理像素，要除以缩放比才是 DIP（与旧版 Electron 的 workAreaSize 对齐）。
+    /// </summary>
+    private (int Width, int Height)? ScreenWorkArea()
+    {
+        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (screen is null) return null;
+        var scaling = screen.Scaling > 0 ? screen.Scaling : 1.0;
+        var width = (int)Math.Round(screen.WorkingArea.Width / scaling);
+        var height = (int)Math.Round(screen.WorkingArea.Height / scaling);
+        if (width < WindowSizing.MinSize || height < WindowSizing.MinSize) return null;
+        return (width, height);
+    }
+
+    /// <summary>启动后动作：延迟 900ms 再隐藏/最小化（旧版 ipc.ts 的行为）。</summary>
+    private async Task ApplyVisibilityAfterStartAsync(VisibilityPlan plan)
+    {
+        if (plan.AfterStart == WindowAction.None) return;
+        try
+        {
+            await Task.Delay(900);
+        }
+        catch
+        {
+            // 应用正在退出，忽略
+        }
+
+        switch (plan.AfterStart)
+        {
+            case WindowAction.Hide:
+                Hide();
+                break;
+            case WindowAction.Minimize:
+                WindowState = WindowState.Minimized;
+                break;
+        }
+    }
+
+    /// <summary>游戏退出后动作：恢复显示或关闭启动器。</summary>
+    private void ApplyVisibilityAfterExit(VisibilityPlan plan)
+    {
+        switch (plan.AfterExit)
+        {
+            case WindowAction.Show:
+                Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                break;
+            case WindowAction.Close:
+                Close();
+                break;
         }
     }
 
@@ -379,16 +485,78 @@ public partial class MainWindow : Window
 
     private void AppendLog(string line)
     {
+        // 1) 先落盘：GameLog 内部有锁，任何线程都能直接写，界面忙时日志文件不会落后。
+        _gameLog.Write(line);
+
+        // 2) 界面显示走「攒一批再一次性刷」：MC 启动瞬间每秒几百行，
+        //    逐行给 TextBox.Text 赋值会反复重排整段文本（实测会拖到 14 行/秒），必须批处理。
+        lock (_logGate)
+        {
+            _logPending.Add(line);
+            if (_logFlushScheduled) return;
+            _logFlushScheduled = true;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            FlushLog();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(FlushLog);
+        }
+    }
+
+    /// <summary>把缓冲区里的日志一次性写进日志区（只在 UI 线程执行）。</summary>
+    private void FlushLog()
+    {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => AppendLog(line));
+            Dispatcher.UIThread.Post(FlushLog);
             return;
         }
 
+        List<string> batch;
+        lock (_logGate)
+        {
+            if (_logPending.Count == 0)
+            {
+                _logFlushScheduled = false;
+                return;
+            }
+            batch = new List<string>(_logPending);
+            _logPending.Clear();
+        }
+
         var stamp = DateTime.Now.ToString("HH:mm:ss");
-        LogBox.Text = (LogBox.Text?.Length ?? 0) > 200_000
-            ? $"[{stamp}] {line}\n"
-            : (LogBox.Text ?? string.Empty) + $"[{stamp}] {line}\n";
-        LogBox.CaretIndex = LogBox.Text?.Length ?? 0;
+        var builder = new StringBuilder();
+        var existing = LogBox.Text ?? string.Empty;
+        if (existing.Length > 0 && existing.Length <= MaxLogChars) builder.Append(existing);
+        foreach (var item in batch)
+        {
+            builder.Append('[').Append(stamp).Append("] ").Append(item).Append('\n');
+        }
+
+        var text = builder.ToString();
+        if (text.Length > MaxLogChars)
+        {
+            // 超长时保留最后一段，并尽量从换行处开始，避免半行
+            var cut = text.Length - MaxLogChars;
+            var newline = text.IndexOf('\n', cut);
+            text = newline >= 0 ? text[(newline + 1)..] : text[cut..];
+        }
+
+        LogBox.Text = text;
+        LogBox.CaretIndex = text.Length;
+
+        var more = false;
+        lock (_logGate)
+        {
+            more = _logPending.Count > 0;
+            _logFlushScheduled = more;
+        }
+
+        // 还有积压就再排一次，让出事件循环，避免 UI 线程被刷日志独占
+        if (more) Dispatcher.UIThread.Post(FlushLog);
     }
 }
