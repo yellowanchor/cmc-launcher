@@ -9,3 +9,20 @@ CMC/
 .DS_Store
 Thumbs.db
 工作文档/
+
+# 0.0.1 portable build placed in the data root
+/CMC.exe
+/*.dll
+/*.pak
+/*.dat
+/*.bin
+/*.json.tmp
+/icudtl.dat
+/vk_swiftshader*
+/libEGL.dll
+/libGLESv2.dll
+/d3dcompiler_47.dll
+/dxcompiler.dll
+/dxil.dll
+/resources/
+/dist/

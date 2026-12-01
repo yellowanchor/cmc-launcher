@@ -1,7 +1,7 @@
 {
   "name": "cmc-launcher",
-  "version": "0.1.0",
-  "description": "CMC (CloudMinecraft) - Minecraft Java Edition launcher with cloud save sync",
+  "version": "0.0.1",
+  "description": "CMC (CloudMinecraft) - Minecraft Java Edition launcher",
   "main": "./out/main/index.js",
   "license": "MIT",
   "private": true,
@@ -36,10 +36,40 @@
     "@types/semver": "^7.8.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
+    "electron-builder": "^25.1.8",
     "electron-vite": "^6.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "author": "yellow_anchor",
+  "build": {
+    "appId": "com.yellowanchor.cmc",
+    "productName": "CMC",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "dir"
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "extraResources": [
+      {
+        "from": "tools",
+        "to": "tools"
+      }
+    ]
   }
 }

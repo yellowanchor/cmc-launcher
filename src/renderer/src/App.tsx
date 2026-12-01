@@ -60,6 +60,9 @@ const LS_VERSION = 'cmc.versionId'
 
 type Tab = 'play' | 'download' | 'settings' | 'more' | 'cloud' | 'ai'
 
+/** 0.0.1 内测版先不暴露云存档（代码与 IPC 仍在，只是没有入口）。 */
+const SHOW_CLOUD = false
+
 const DEFAULT_DOWNLOAD: Settings['download'] = {
   source: 'official-first',
   versionSource: 'official-first',
@@ -760,6 +763,7 @@ export default function App(): React.JSX.Element {
                 </button>
               )
             })}
+            {SHOW_CLOUD && (
             <button
               onClick={() => {
                 setVersionView(null)
@@ -774,6 +778,7 @@ export default function App(): React.JSX.Element {
               <IconCloud className="h-3.5 w-3.5" />
               云存档
             </button>
+            )}
             <button
               onClick={() => {
                 setVersionView(null)
@@ -1798,7 +1803,7 @@ export default function App(): React.JSX.Element {
             </>
           )}
 
-          {tab === 'cloud' && (
+          {SHOW_CLOUD && tab === 'cloud' && (
             <>
               <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
                 <div className="mb-2 flex items-center justify-between">

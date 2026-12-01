@@ -1,4 +1,19 @@
 import { spawnSync } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+import { dirname, join as joinPath } from 'node:path'
+
+/** Temporary: 0.0.1 packaging diagnostics (enabled with CMC_START_TRACE=1). */
+function trace(line: string): void {
+  if (process.env['CMC_START_TRACE'] !== '1') return
+  try {
+    const base = process.env['CMC_TRACE_DIR'] || (app.isReady() ? dirname(app.getPath('exe')) : process.cwd())
+    appendFileSync(joinPath(base, 'cmc-start.log'), new Date().toISOString() + '  ' + line + '\n')
+  } catch {
+    /* ignore */
+  }
+}
+trace('boot argv=' + JSON.stringify(process.argv))
+
 import { app, BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
@@ -185,6 +200,7 @@ function createWindow(): void {
   }
 }
 
+trace('app ready scheduled')
 app.whenReady().then(() => {
   const paths = getPaths()
   log('system', `CMC 启动器就绪，数据目录: ${paths.root}`)
