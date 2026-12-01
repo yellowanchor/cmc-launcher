@@ -21,7 +21,19 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="320,*" Margin="16">
+    <Grid Grid.Row="1" ColumnDefinitions="150,*" Margin="16">
+      <!-- 左侧导航 -->
+      <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
+        <StackPanel Spacing="4">
+          <Button x:Name="NavHome" Classes="nav active" Content="启动" Click="OnNavHome" />
+          <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
+          <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
+          <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Column="1">
+      <Grid x:Name="HomeRoot" ColumnDefinitions="320,*">
       <!-- version list -->
       <Border Grid.Column="0" Classes="card" Padding="12">
         <DockPanel>
@@ -141,6 +153,11 @@
             <TextBox x:Name="LogBox" Classes="log" Margin="8,0,8,8" />
           </DockPanel>
         </Border>
+      </Grid>
+      </Grid>
+
+      <!-- 页面宿主：下载 / 设置 / 更多 / 版本设置 -->
+      <ContentControl x:Name="PageHost" IsVisible="False" />
       </Grid>
     </Grid>
 

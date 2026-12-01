@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.ComingSoonPage"
+             x:CompileBindings="False">
+  <Border Classes="card" Margin="0,0,0,0">
+    <StackPanel Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <TextBlock x:Name="TitleText" Classes="section" FontSize="18" HorizontalAlignment="Center" Text="功能建设中" />
+      <TextBlock x:Name="DetailText" Classes="muted" TextWrapping="Wrap" MaxWidth="520" TextAlignment="Center" />
+    </StackPanel>
+  </Border>
+</UserControl>

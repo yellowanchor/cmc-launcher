@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using CmcAvalonia.Views.Pages;
 using Avalonia.Threading;
 using CmcAvalonia.Core;
 
@@ -129,6 +130,54 @@ public partial class MainWindow : Window
     }
 
     private void OnClearLog(object? sender, RoutedEventArgs e) => LogBox.Text = string.Empty;
+
+    // ---------- 左侧导航 / 页面宿主 ----------
+
+    private string _page = "home";
+    private readonly Dictionary<string, Control> _pageCache = new();
+
+    private void OnNavHome(object? sender, RoutedEventArgs e) => ShowPage("home");
+
+    private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
+
+    private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
+
+    private void OnNavMore(object? sender, RoutedEventArgs e) => ShowPage("more");
+
+    private void ShowPage(string page)
+    {
+        _page = page;
+        var home = page == "home";
+        HomeRoot.IsVisible = home;
+        PageHost.IsVisible = !home;
+
+        NavHome.Classes.Set("active", home);
+        NavDownload.Classes.Set("active", page == "download");
+        NavSettings.Classes.Set("active", page == "settings");
+        NavMore.Classes.Set("active", page == "more");
+
+        if (home) return;
+
+        var control = GetPage(page);
+        PageHost.Content = control;
+        if (control is ILauncherPage launcherPage) launcherPage.OnActivated();
+    }
+
+    private Control GetPage(string page)
+    {
+        if (_pageCache.TryGetValue(page, out var cached)) return cached;
+
+        Control created = page switch
+        {
+            "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => LoadVersions()),
+            "download" => new Pages.ComingSoonPage("下载中心", "原版/加载器安装与资源下载正在实现中。"),
+            "more" => new Pages.ComingSoonPage("更多", "帮助、关于、文件夹工具正在实现中。"),
+            _ => new Pages.ComingSoonPage("页面", "未知页面。")
+        };
+
+        _pageCache[page] = created;
+        return created;
+    }
 
     // ---------- tabs ----------
 

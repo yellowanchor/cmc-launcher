@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.SettingsPage"
+             x:CompileBindings="False">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="0">
+    <StackPanel Grid.Row="0" Spacing="2" Margin="4,0,0,12">
+      <TextBlock Classes="section" FontSize="16" Text="设置" />
+      <TextBlock x:Name="RootText" Classes="muted" Text="配置文件：" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="MemoryText" Text="当前内存：- MB" />
+        <TextBlock x:Name="JavaText" Text="Java：自动" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="WindowText" Text="窗口：-" />
+        <TextBlock Classes="muted" Text="完整设置项（内存 / Java / 窗口 / 下载 / 社区资源 / 网络 / 界面）正在实现中。" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="2" />
+  </Grid>
+</UserControl>
