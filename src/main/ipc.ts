@@ -1,6 +1,6 @@
-import { BrowserWindow, ipcMain, shell, app, dialog, screen } from 'electron'
+import { BrowserWindow, clipboard, ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { basename, dirname, extname, join } from 'node:path'
 import {
   CH,
@@ -1727,25 +1727,32 @@ export function registerIpc(): void {
       return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
     }
 
-    // Explorer first: ShellExecute (shell.openPath) pops a native Windows error
-    // dialog when it is denied, which looks like a crash. Spawning explorer.exe
-    // directly stays silent and reports a usable exit code instead.
-    const direct = spawnSync('explorer.exe', [dir], { timeout: 6000, windowsHide: true })
-    if (!direct.error && (direct.status === 0 || direct.status === 1)) return null
+    // explorer.exe must be started as a *visible* process: launching it with
+    // STARTF_USESHOWWINDOW/SW_HIDE (Node's `windowsHide`) makes it die during DLL
+    // init with 0xC0000142 on Windows 11, which looked like "no permission".
+    const direct = spawnSync('explorer.exe', [dir], { timeout: 8000, stdio: 'ignore' })
+    if (!direct.error && (direct.status === 0 || direct.status === 1 || direct.status === null)) return null
 
-    const viaCmd = spawnSync('cmd.exe', ['/c', 'start', '', dir], { timeout: 6000, windowsHide: true })
-    if (!viaCmd.error && viaCmd.status === 0) return null
+    // Async retry — a fresh process tree, no sync wait on the shell hand-off.
+    const launched = await new Promise<boolean>((resolve) => {
+      const child = spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' })
+      const timer = setTimeout(() => resolve(true), 1200)
+      child.once('error', () => {
+        clearTimeout(timer)
+        resolve(false)
+      })
+      child.once('spawn', () => {
+        clearTimeout(timer)
+        resolve(true)
+        child.unref()
+      })
+    })
+    if (launched) return null
 
-    // Do NOT fall back to shell.openPath here: when ShellExecute is denied it pops
-    // a native Windows error box ("Windows 无法访问指定设备、路径或文件"), which
-    // reads like a launcher crash. Report the reason in the app instead.
-    const details = [
-      direct.error ? `explorer: ${String(direct.error)}` : `explorer exit ${String(direct.status)}`,
-      viaCmd.error ? `cmd: ${String(viaCmd.error)}` : `cmd exit ${String(viaCmd.status)}`
-    ]
-    // The usual cause is the launcher itself running under a restricted token
-    // (started by a script / scheduler / CI job), not a problem with the folder.
-    return `打不开 ${dir}（${details.join('；')}）。若这个启动器是被后台脚本启动的，请关掉后从桌面快捷方式重新打开。`
+    // Give the user something that always works, even if the shell is blocked.
+    clipboard.writeText(dir)
+    const reason = direct.error ? String(direct.error) : `explorer exit ${String(direct.status)}`
+    return `打不开 ${dir}（${reason}）。路径已复制到剪贴板，可直接粘贴到资源管理器的地址栏。`
   }
 
   ipcMain.handle(CH.openFolder, async (_e, target: string) => {
