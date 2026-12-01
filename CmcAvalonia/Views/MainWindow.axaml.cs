@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _settings = CmcSettings.Load(_paths);
         _launcher = new MinecraftLauncher(_paths, AppendLog);
         RootText.Text = $"数据目录：{_paths.Root}";
+        AppendLog("进程上下文：" + ProcessContext.Describe());
         LoadVersions();
     }
 
@@ -118,15 +119,13 @@ public partial class MainWindow : Window
 
     private void OpenFolder(string dir)
     {
-        try
+        if (Shell.OpenFolder(dir, out var via))
         {
-            Directory.CreateDirectory(dir);
-            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"\"{dir}\"", UseShellExecute = true });
+            AppendLog("已打开目录：" + dir + "（" + via + "）");
+            return;
         }
-        catch (Exception error)
-        {
-            AppendLog("打开文件夹失败：" + error.Message);
-        }
+
+        AppendLog("打开文件夹失败：" + dir + "（" + via + "）");
     }
 
     private void OnClearLog(object? sender, RoutedEventArgs e) => LogBox.Text = string.Empty;
