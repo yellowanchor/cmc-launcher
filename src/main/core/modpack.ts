@@ -9,7 +9,7 @@ import { log } from '../util/log'
 import { downloadMany, type DownloadTask } from '../net/download'
 import { getPaths, instanceGameDir, versionMetaDir } from '../paths'
 import { ensureInstance } from '../store/instances'
-import { installLoader, installVanilla } from './install'
+import { installLoader, installVanilla, sanitizeVersionName, uniqueVersionId } from './install'
 import {
   assertSafeEntries,
   copyTree,
@@ -637,7 +637,9 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
     })
     versionId = result.versionId
   } else {
-    const label = packName || mcVersion
+    // A vanilla pack still needs its own folder; `uniqueVersionId` keeps it from
+    // merging into an existing `versions/1.20.1` that the user already has.
+    const label = uniqueVersionId(sanitizeVersionName(packName) || mcVersion)
     const result = await installVanilla(label, {
       mcVersion,
       aliasOf: label === mcVersion ? undefined : mcVersion,
