@@ -295,4 +295,25 @@
     <Setter Property="Background" Value="#101A26" />
     <Setter Property="BorderBrush" Value="#2AAE73" />
   </Style>
+
+  <!-- ===== 下载页（P5/P6）===== -->
+  <Style Selector="TextBlock.tiny">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="#6C7A8D" />
+  </Style>
+
+  <Style Selector="Button.quick">
+    <Setter Property="Background" Value="#0B1018" />
+    <Setter Property="BorderBrush" Value="#141C27" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Button.quick:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#101A26" />
+    <Setter Property="BorderBrush" Value="#2AAE73" />
+  </Style>
 </Styles>
