@@ -1,0 +1,96 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <Color x:Key="Ink950">#070B10</Color>
+    <Color x:Key="Ink900">#0B1018</Color>
+    <Color x:Key="Ink850">#101722</Color>
+    <Color x:Key="Ink800">#151E2B</Color>
+    <Color x:Key="Ink700">#1D2937</Color>
+    <Color x:Key="AccentColor">#3DD68C</Color>
+    <SolidColorBrush x:Key="Ink950Brush" Color="{StaticResource Ink950}" />
+    <SolidColorBrush x:Key="Ink900Brush" Color="{StaticResource Ink900}" />
+    <SolidColorBrush x:Key="Ink850Brush" Color="{StaticResource Ink850}" />
+    <SolidColorBrush x:Key="Ink800Brush" Color="{StaticResource Ink800}" />
+    <SolidColorBrush x:Key="Ink700Brush" Color="{StaticResource Ink700}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+    <SolidColorBrush x:Key="AccentDimBrush" Color="#2AAE73" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#8A99AC" />
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{StaticResource Ink950Brush}" />
+    <Setter Property="FontFamily" Value="Inter, Microsoft YaHei UI, Segoe UI" />
+  </Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource Ink900Brush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="#E6EDF6" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Foreground" Value="#052014" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="18,8" />
+  </Style>
+
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#4BE39B" />
+  </Style>
+
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="TextBlock.Foreground" Value="{StaticResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="Button.ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,6" />
+  </Style>
+
+  <Style Selector="ListBox.versions">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="ListBox.versions ListBoxItem">
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+
+  <Style Selector="ListBox.versions ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="#16252B" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentDimBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="TextBox.log">
+    <Setter Property="Background" Value="#05080C" />
+    <Setter Property="Foreground" Value="#9FE8C0" />
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="IsReadOnly" Value="True" />
+    <Setter Property="AcceptsReturn" Value="True" />
+  </Style>
+</Styles>
