@@ -28,11 +28,6 @@ public partial class MainWindow : Window
     private readonly GameLog _gameLog;
     private bool _launching;
 
-    private List<ModEntry> _mods = new();
-    private string _modFilter = string.Empty;
-    private bool _modsLoading;
-    private string _modsVersionId = string.Empty;
-
     /// <summary>日志区最多保留的字符数（超出后只留最后一段）。</summary>
     private const int MaxLogChars = 200_000;
 
@@ -59,6 +54,7 @@ public partial class MainWindow : Window
         var list = VersionScanner.Scan(_paths);
         VersionList.ItemsSource = list;
         AppendLog($"发现 {list.Count} 个版本（{_paths.VersionsDir}）");
+        NavVersion.IsEnabled = list.Count > 0;
         if (list.Count > 0) VersionList.SelectedIndex = 0;
         else
         {
@@ -87,7 +83,9 @@ public partial class MainWindow : Window
         StatusText.Text = java is null ? "缺少 Java，无法启动" : "准备就绪";
         if (java is null) LaunchButton.IsEnabled = false;
 
-        _ = LoadModsAsync(_selected);
+        NavVersion.IsEnabled = true;
+        if (_page == "instance" && !string.Equals(_selected.Id, _instancePageId, StringComparison.Ordinal))
+            ShowPage("instance");
     }
 
     private async void OnLaunch(object? sender, RoutedEventArgs e)
@@ -317,6 +315,9 @@ public partial class MainWindow : Window
     private string _page = "home";
     private readonly Dictionary<string, Control> _pageCache = new();
 
+    /// <summary>当前版本设置页对应的实例 id（用来判断切版本时要不要重建页面）。</summary>
+    private string _instancePageId = string.Empty;
+
     private void OnNavHome(object? sender, RoutedEventArgs e) => ShowPage("home");
 
     private void OnNavAccounts(object? sender, RoutedEventArgs e) => ShowPage("accounts");
@@ -327,14 +328,37 @@ public partial class MainWindow : Window
 
     private void OnNavMore(object? sender, RoutedEventArgs e) => ShowPage("more");
 
+    private void OnNavVersion(object? sender, RoutedEventArgs e)
+    {
+        if (_selected is null)
+        {
+            AppendLog("还没有选择版本：先在左侧版本列表里选一个");
+            return;
+        }
+
+        if (_pageCache.TryGetValue("instance:" + _selected.Id, out var cached) && cached is Pages.InstancePage page)
+            page.ResetToOverview();
+
+        ShowPage("instance");
+    }
+
+    private void OnVersionDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e) => OnNavVersion(sender, e);
+
+    /// <summary>启动页概览卡上的「版本设置」按钮：和左侧「版本」导航同一个页面。</summary>
+    private void OnOpenInstanceSettings(object? sender, RoutedEventArgs e) => OnNavVersion(sender, e);
+
     private void ShowPage(string page)
     {
+        // 「版本」页必须有选中实例，否则退回启动页（例如版本被外部删掉了）
+        if (page == "instance" && _selected is null) page = "home";
+
         _page = page;
         var home = page == "home";
         HomeRoot.IsVisible = home;
         PageHost.IsVisible = !home;
 
         NavHome.Classes.Set("active", home);
+        NavVersion.Classes.Set("active", page == "instance");
         NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
         NavSettings.Classes.Set("active", page == "settings");
@@ -349,6 +373,21 @@ public partial class MainWindow : Window
 
     private Control GetPage(string page)
     {
+        if (_page == "instance" || page == "instance")
+        {
+            var instance = _selected;
+            if (instance is null) return new Pages.ComingSoonPage("版本设置", "先在左侧选一个版本。");
+
+            // 按实例 id 缓存：切回同一个版本时保留页面状态，切到别的版本才重建
+            var key = "instance:" + instance.Id;
+            if (_pageCache.TryGetValue(key, out var cachedInstance)) return cachedInstance;
+
+            _instancePageId = instance.Id;
+            var instancePage = new Pages.InstancePage(_paths, instance, _settings, AppendLog, OnInstanceChanged);
+            _pageCache[key] = instancePage;
+            return instancePage;
+        }
+
         if (_pageCache.TryGetValue(page, out var cached)) return cached;
 
         Control created = page switch
@@ -373,6 +412,37 @@ public partial class MainWindow : Window
             : $"{account.DisplayName} · {AccountTypes.Label(account.Type)}";
     }
 
+    /// <summary>
+    /// 版本设置页写盘成功后的回调：重读全局设置（内存/Java 可能变）并刷新版本列表，
+    /// 但保持当前选中的版本，不能把用户从版本页弹回第一个实例。
+    /// </summary>
+    private void OnInstanceChanged()
+    {
+        _settings = CmcSettings.Load(_paths);
+        RefreshVersionsKeepingSelection();
+    }
+
+    private void RefreshVersionsKeepingSelection()
+    {
+        var currentId = _selected?.Id;
+        var list = VersionScanner.Scan(_paths);
+        VersionList.ItemsSource = list;
+        NavVersion.IsEnabled = list.Count > 0;
+
+        var index = -1;
+        for (var i = 0; i < list.Count; i += 1)
+        {
+            if (string.Equals(list[i].Id, currentId, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index >= 0) VersionList.SelectedIndex = index;
+        else if (list.Count == 0) VersionName.Text = "没有找到版本";
+    }
+
     /// <summary>账户页改动了 accounts.json：重新打开存储并同步概览卡。</summary>
     private void OnAccountsChanged()
     {
@@ -382,156 +452,6 @@ public partial class MainWindow : Window
         AppendLog(current is null
             ? "当前账户：无"
             : $"当前账户：{current.DisplayName} · {AccountTypes.Label(current.Type)}");
-    }
-
-    // ---------- tabs ----------
-
-    private void OnShowOverview(object? sender, RoutedEventArgs e) => ShowTab(overview: true);
-
-    private void OnShowMods(object? sender, RoutedEventArgs e) => ShowTab(overview: false);
-
-    private void ShowTab(bool overview)
-    {
-        OverviewPanel.IsVisible = overview;
-        ModsPanel.IsVisible = !overview;
-        TabOverviewButton.Classes.Set("active", overview);
-        TabModsButton.Classes.Set("active", !overview);
-    }
-
-    // ---------- mods ----------
-
-    private async Task LoadModsAsync(InstanceInfo instance)
-    {
-        if (_modsLoading) return;
-        _modsLoading = true;
-        _modsVersionId = instance.Id;
-        ModCountText.Text = "正在读取 mods 目录…";
-        try
-        {
-            var mods = await Task.Run(() => ModManager.Scan(instance, _paths));
-            if (_modsVersionId != instance.Id) return;
-            _mods = mods.ToList();
-            ApplyModFilter();
-            AppendLog($"实例「{instance.Name}」共 {_mods.Count} 个 Mod（启用 {_mods.Count(m => m.Enabled)} / 禁用 {_mods.Count(m => !m.Enabled)}）");
-        }
-        catch (Exception error)
-        {
-            AppendLog("读取 Mod 列表失败：" + error.Message);
-            ModCountText.Text = "读取失败：" + error.Message;
-        }
-        finally
-        {
-            _modsLoading = false;
-        }
-    }
-
-    private void ApplyModFilter()
-    {
-        var keyword = _modFilter.Trim();
-        var items = keyword.Length == 0
-            ? _mods
-            : _mods.Where(mod =>
-                mod.Title.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ||
-                mod.FileName.Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        ModList.ItemsSource = items;
-        ModScroll.Offset = new Vector(0, 0);
-        ModEmptyText.IsVisible = items.Count == 0;
-        ModEmptyText.Text = _mods.Count == 0
-            ? "这个实例的 mods 目录是空的（点右上「从文件安装…」添加）"
-            : "没有匹配的 Mod";
-
-        var enabled = _mods.Count(m => m.Enabled);
-        ModCountText.Text = _mods.Count == 0
-            ? "还没有 Mod"
-            : $"共 {_mods.Count} 个 · 已启用 {enabled} · 已禁用 {_mods.Count - enabled}"
-              + (keyword.Length > 0 ? $" · 筛选出 {items.Count}" : string.Empty);
-    }
-
-    private async void OnRefreshMods(object? sender, RoutedEventArgs e)
-    {
-        if (_selected is null) return;
-        await LoadModsAsync(_selected);
-    }
-
-    private void OnModSearchChanged(object? sender, TextChangedEventArgs e)
-    {
-        _modFilter = ModSearch.Text ?? string.Empty;
-        ApplyModFilter();
-    }
-
-    private void OnToggleMod(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: ModEntry mod }) return;
-        try
-        {
-            var updated = ModManager.SetEnabled(mod, !mod.Enabled);
-            _mods = _mods
-                .Select(item => ReferenceEquals(item, mod) ? updated : item)
-                .OrderByDescending(item => item.Enabled)
-                .ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
-            ApplyModFilter();
-            AppendLog($"{(updated.Enabled ? "启用" : "禁用")} Mod：{updated.FileName}");
-        }
-        catch (Exception error)
-        {
-            AppendLog("修改 Mod 状态失败：" + error.Message);
-        }
-    }
-
-    private async void OnDeleteMod(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: ModEntry mod }) return;
-        var confirmed = await ConfirmAsync("删除 Mod", $"确定删除「{mod.Title}」？\n\n{mod.FileName}");
-        if (!confirmed) return;
-        try
-        {
-            ModManager.Delete(mod);
-            _mods.Remove(mod);
-            ApplyModFilter();
-            AppendLog($"已删除 Mod：{mod.FileName}");
-        }
-        catch (Exception error)
-        {
-            AppendLog("删除 Mod 失败：" + error.Message);
-        }
-    }
-
-    private async void OnInstallMod(object? sender, RoutedEventArgs e)
-    {
-        if (_selected is null) return;
-        var storage = GetTopLevel(this)?.StorageProvider;
-        if (storage is null) return;
-
-        try
-        {
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "选择 Mod 文件（可多选）",
-                AllowMultiple = true,
-                FileTypeFilter = new[]
-                {
-                    new FilePickerFileType("Mod (.jar)") { Patterns = new[] { "*.jar" } },
-                    new FilePickerFileType("所有文件") { Patterns = new[] { "*.*" } }
-                }
-            });
-
-            var target = _selected;
-            foreach (var file in files)
-            {
-                var path = file.TryGetLocalPath();
-                if (string.IsNullOrEmpty(path)) continue;
-                var dest = ModManager.Install(target, _paths, path);
-                AppendLog($"已安装 Mod：{Path.GetFileName(dest)}");
-            }
-
-            if (files.Count > 0) await LoadModsAsync(target);
-        }
-        catch (Exception error)
-        {
-            AppendLog("安装 Mod 失败：" + error.Message);
-        }
     }
 
     // ---------- helpers ----------

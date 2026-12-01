@@ -1,0 +1,354 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.InstancePage"
+             x:CompileBindings="False">
+  <Grid ColumnDefinitions="184,*">
+    <!-- 左侧子导航 -->
+    <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="8,2,8,10">
+          <TextBlock x:Name="SideInstanceName" FontSize="12.5" FontWeight="SemiBold" Foreground="#E6EDF6"
+                     TextTrimming="CharacterEllipsis" Text="版本设置" />
+          <TextBlock x:Name="SideInstanceMeta" Classes="muted" TextTrimming="CharacterEllipsis" Text="" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="2">
+            <Button x:Name="NavOverview" Classes="nav active" Content="概览" Tag="overview"
+                    AutomationProperties.AutomationId="inav-overview" Click="OnNavClicked" />
+            <Button x:Name="NavSettings" Classes="nav" Content="设置" Tag="settings"
+                    AutomationProperties.AutomationId="inav-settings" Click="OnNavClicked" />
+            <Button x:Name="NavMods" Classes="nav" Content="Mod 管理" Tag="mods"
+                    AutomationProperties.AutomationId="inav-mods" Click="OnNavClicked" />
+            <Button x:Name="NavPacks" Classes="nav" Content="资源包" Tag="packs"
+                    AutomationProperties.AutomationId="inav-packs" Click="OnNavClicked" />
+            <Button x:Name="NavShaders" Classes="nav" Content="光影" Tag="shaders"
+                    AutomationProperties.AutomationId="inav-shaders" Click="OnNavClicked" />
+            <Button x:Name="NavDatapacks" Classes="nav" Content="数据包" Tag="datapacks"
+                    AutomationProperties.AutomationId="inav-datapacks" Click="OnNavClicked" />
+            <Button x:Name="NavShortcuts" Classes="nav" Content="快捷方式" Tag="shortcuts"
+                    AutomationProperties.AutomationId="inav-shortcuts" Click="OnNavClicked" />
+            <Border Height="1" Background="#141C27" Margin="8,8" />
+            <Button x:Name="NavExport" Classes="nav" Content="导出" Tag="export"
+                    AutomationProperties.AutomationId="inav-export" Click="OnNavClicked" />
+            <Button x:Name="NavScreenshots" Classes="nav" Content="截图" Tag="screenshots"
+                    AutomationProperties.AutomationId="inav-screenshots" Click="OnNavClicked" />
+            <Button x:Name="NavServers" Classes="nav" Content="服务器" Tag="servers"
+                    AutomationProperties.AutomationId="inav-servers" Click="OnNavClicked" />
+            <Button x:Name="NavSkin" Classes="nav" Content="皮肤" Tag="skin"
+                    AutomationProperties.AutomationId="inav-skin" Click="OnNavClicked" />
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- 右侧内容：所有子页都铺在同一格里，靠 IsVisible 切换 -->
+    <Grid Grid.Column="1">
+      <!-- ========== 概览 ========== -->
+      <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBox x:Name="OverviewNameBox" Classes="field" FontSize="19" FontWeight="SemiBold" MinHeight="42"
+                           Watermark="版本名称" />
+                  <TextBlock x:Name="OverviewMetaText" Classes="muted" Text="" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button Classes="ghost" Content="打开版本文件夹" Click="OnOpenVersionFolder" />
+                  <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsFolder" />
+                </StackPanel>
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="版本描述" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="OverviewDescBox" Classes="field" Height="86" AcceptsReturn="True"
+                         TextWrapping="Wrap" VerticalContentAlignment="Top" Watermark="这个整合包是做什么的（可留空）" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="OverviewSaveButton" Classes="primary" Content="保存名称与描述" Click="OnSaveOverview" />
+                <TextBlock x:Name="OverviewStatusText" Classes="muted" VerticalAlignment="Center" Text="" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,8" />
+              <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OverviewGameDirText" FontSize="12" Foreground="#C7D3E2"
+                         TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Java" Margin="0,0,10,8" />
+              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="OverviewJavaText" FontSize="12" Foreground="#C7D3E2"
+                         TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="内存" Margin="0,0,10,8" />
+              <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OverviewMemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="窗口" Margin="0,0,10,8" />
+              <TextBlock Grid.Row="3" Grid.Column="1" x:Name="OverviewWindowText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted" Text="实例 ID" />
+              <TextBlock Grid.Row="4" Grid.Column="1" x:Name="OverviewIdText" FontSize="12" Foreground="#C7D3E2"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ========== 设置 ========== -->
+      <ScrollViewer x:Name="SettingsPanel" IsVisible="False" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+          <!-- 内存 -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="section" Text="内存" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="MemoryValueText" Text="8192 MB" FontSize="12.5"
+                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+              </Grid>
+              <Slider x:Name="MemorySlider" Minimum="1024" Maximum="32768" TickFrequency="512"
+                      IsSnapToTickEnabled="True" ValueChanged="OnMemoryChanged" />
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="跟随全局内存设置" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="MemoryHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="MemoryFollowSwitch" Classes="switch on" Content="开"
+                        Click="OnToggleMemoryFollow" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Java -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="Java" />
+              <TextBox x:Name="JavaBox" Classes="field" Watermark="java.exe 的完整路径（留空 = 跟随全局）" />
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="跟随全局 Java 设置" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="JavaHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="JavaFollowSwitch" Classes="switch on" Content="开"
+                        Click="OnToggleJavaFollow" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 参数 -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="启动参数" />
+              <StackPanel Spacing="4">
+                <TextBlock Text="JVM 参数" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="JvmBox" Classes="field" Watermark="例如 -XX:+UseG1GC -Dfile.encoding=UTF-8" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="游戏参数" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="GameArgsBox" Classes="field" Height="66" AcceptsReturn="True"
+                         TextWrapping="Wrap" VerticalContentAlignment="Top"
+                         Watermark="传给游戏本身的参数，例如 --width 1280 --height 720" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="启动前命令" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="PreLaunchBox" Classes="field"
+                         Watermark="启动游戏前执行（失败会中断启动，留空 = 不执行）" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 行为 -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="行为" />
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="自动进入服务器" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="旧版在这里还能填服务器地址，新版先只保留开关。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="AutoJoinSwitch" Classes="switch" Content="关"
+                        Click="OnToggleAutoJoin" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="开启后存档 / mods / 配置都放在这个版本目录里，不和其它版本混用。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="IsolationSwitch" Classes="switch on" Content="开"
+                        Click="OnToggleIsolation" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 窗口 -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="游戏窗口" />
+              <Grid ColumnDefinitions="*,260">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="WindowHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="WindowModeBox" Classes="field">
+                  <ComboBoxItem Content="默认（854 × 480）" Tag="default" />
+                  <ComboBoxItem Content="自定义尺寸" Tag="custom" />
+                  <ComboBoxItem Content="与启动器尺寸一致" Tag="launcher" />
+                  <ComboBoxItem Content="最大化" Tag="maximized" />
+                  <ComboBoxItem Content="全屏" Tag="fullscreen" />
+                </ComboBox>
+              </Grid>
+              <Grid ColumnDefinitions="Auto,140,Auto,140,*">
+                <TextBlock Grid.Column="0" Text="宽" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" x:Name="WindowWidthBox" Classes="field" Watermark="854" Margin="8,0,0,0" />
+                <TextBlock Grid.Column="2" Text="高" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBox Grid.Column="3" x:Name="WindowHeightBox" Classes="field" Watermark="480" Margin="8,0,0,0" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button x:Name="SaveSettingsButton" Classes="primary" Content="保存版本设置" Click="OnSaveSettings" />
+              <TextBlock x:Name="SettingsStatusText" Classes="muted" VerticalAlignment="Center" Text="" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- ========== Mod 管理 ========== -->
+      <Grid x:Name="ModsPanel" IsVisible="False" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="section" Text="Mod 管理" FontSize="15" />
+            <TextBlock x:Name="ModCountText" Classes="muted" Text="选择版本后读取 mods 目录" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="ghost" Content="刷新" Click="OnRefreshMods" />
+            <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsFolder" />
+            <Button Classes="ghost" Content="从文件安装…" Click="OnInstallMod" />
+          </StackPanel>
+        </Grid>
+
+        <TextBox Grid.Row="1" x:Name="ModSearch" Classes="search" Watermark="搜索 Mod 名称 / 文件名"
+                 TextChanged="OnModSearchChanged" Margin="0,12,0,8" />
+
+        <Border Grid.Row="2" Classes="card" Padding="0">
+          <Grid>
+            <ScrollViewer x:Name="ModScroll" VerticalScrollBarVisibility="Auto">
+              <ItemsControl x:Name="ModList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,9">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding MetaText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="8,0,12,0">
+                          <TextBlock Text="{Binding EnabledText}" FontSize="11" Foreground="#9FE8C0" />
+                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Button Classes="ghost tiny" Content="{Binding ToggleLabel}" Click="OnToggleMod" />
+                          <Button Classes="ghost tiny" Content="删除" Click="OnDeleteMod" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock x:Name="ModEmptyText" Classes="muted" IsVisible="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Text="这个实例的 mods 目录是空的" TextWrapping="Wrap" TextAlignment="Center" />
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- ========== 资源包 / 光影 / 数据包（共用一套列表） ========== -->
+      <Grid x:Name="PacksPanel" IsVisible="False" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="PacksTitle" Classes="section" Text="资源包" FontSize="15" />
+            <TextBlock x:Name="PacksHintText" Classes="muted" Text="" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="ghost" Content="刷新" Click="OnRefreshPacks" />
+            <Button Classes="ghost" Content="打开目录" Click="OnOpenPacksFolder" />
+            <Button Classes="ghost" Content="从文件导入…" Click="OnImportPacks" />
+          </StackPanel>
+        </Grid>
+
+        <TextBox Grid.Row="1" x:Name="PacksSearch" Classes="search" Watermark="搜索名称"
+                 TextChanged="OnPacksSearchChanged" Margin="0,12,0,8" />
+
+        <Border Grid.Row="2" Classes="card" Padding="0">
+          <Grid>
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" x:Name="PacksCountText" Classes="muted" Margin="14,10,14,4" Text="" />
+              <ScrollViewer x:Name="PackScroll" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="PackList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,9">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                          <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding MetaText}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="8,0,12,0">
+                            <TextBlock Text="{Binding BadgeText}" FontSize="11" Foreground="#9FE8C0" />
+                          </Border>
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Classes="ghost tiny" Content="{Binding ToggleLabel}" Click="OnTogglePack" />
+                            <Button Classes="ghost tiny" Content="删除" Click="OnDeletePack" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+            <TextBlock x:Name="PackEmptyText" Classes="muted" IsVisible="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Text="" TextWrapping="Wrap" TextAlignment="Center" />
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- ========== 快捷方式 ========== -->
+      <ScrollViewer x:Name="ShortcutsPanel" IsVisible="False" VerticalScrollBarVisibility="Auto">
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="快捷方式" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="用系统资源管理器打开这个版本的相关文件夹（低权限环境下会失败并提示，属正常现象）。" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="ghost" Content="版本目录" Tag="version" Margin="0,0,10,10" Click="OnOpenShortcut" />
+              <Button Classes="ghost" Content="存档目录" Tag="saves" Margin="0,0,10,10" Click="OnOpenShortcut" />
+              <Button Classes="ghost" Content="Mod 目录" Tag="mods" Margin="0,0,10,10" Click="OnOpenShortcut" />
+              <Button Classes="ghost" Content="日志目录" Tag="logs" Margin="0,0,10,10" Click="OnOpenShortcut" />
+              <Button Classes="ghost" Content="游戏根目录" Tag="game" Margin="0,0,10,10" Click="OnOpenShortcut" />
+            </WrapPanel>
+            <TextBlock x:Name="ShortcutsHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <!-- ========== 占位子页（导出 / 截图 / 服务器 / 皮肤） ========== -->
+      <ScrollViewer x:Name="PlaceholderPanel" IsVisible="False" VerticalScrollBarVisibility="Auto">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock x:Name="PlaceholderTitle" Classes="section" Text="即将支持" />
+              <Border Classes="badge" VerticalAlignment="Center">
+                <TextBlock Text="即将支持" FontSize="11" Foreground="#9FE8C0" />
+              </Border>
+            </StackPanel>
+            <TextBlock x:Name="PlaceholderDesc" Classes="muted" TextWrapping="Wrap" Text="" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

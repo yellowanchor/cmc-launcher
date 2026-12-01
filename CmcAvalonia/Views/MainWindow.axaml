@@ -26,6 +26,7 @@
       <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
         <StackPanel Spacing="4">
           <Button x:Name="NavHome" Classes="nav active" Content="启动" Click="OnNavHome" />
+          <Button x:Name="NavVersion" Classes="nav" Content="版本" Click="OnNavVersion" />
           <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
           <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
           <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
@@ -41,7 +42,7 @@
           <TextBlock DockPanel.Dock="Top" Classes="section" Text="本地游戏" Margin="4,0,0,10" />
           <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="4,10,0,0" TextWrapping="Wrap"
                      Text="读取 .minecraft/versions 与各实例的 CMC/instance.json（与 Electron 版共用同一份数据）。" />
-          <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected">
+          <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected" DoubleTapped="OnVersionDoubleTapped">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <StackPanel Spacing="2">
@@ -56,12 +57,7 @@
 
       <!-- right column: tabs + log -->
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
-          <Button x:Name="TabOverviewButton" Classes="tab active" Content="概览" Click="OnShowOverview" />
-          <Button x:Name="TabModsButton" Classes="tab" Content="Mod 管理" Click="OnShowMods" />
-        </StackPanel>
-
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="0" Grid.RowSpan="2">
           <!-- overview -->
           <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
             <Border Classes="card">
@@ -71,6 +67,7 @@
                   <TextBlock x:Name="VersionMeta" Classes="muted" Text="" />
                 </StackPanel>
                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button x:Name="InstanceSettingsButton" Classes="ghost" Content="版本设置" Click="OnOpenInstanceSettings" />
                   <Button x:Name="OpenFolderButton" Classes="ghost" Content="打开版本文件夹" Click="OnOpenInstanceDir" />
                   <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsDir" />
                 </StackPanel>
@@ -94,54 +91,6 @@
             </Border>
           </ScrollViewer>
 
-          <!-- mods -->
-          <Grid x:Name="ModsPanel" IsVisible="False" RowDefinitions="Auto,Auto,*">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="section" Text="Mod 管理" FontSize="15" />
-                <TextBlock x:Name="ModCountText" Classes="muted" Text="选择版本后读取 mods 目录" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Classes="ghost" Content="刷新" Click="OnRefreshMods" />
-                <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsDir" />
-                <Button Classes="ghost" Content="从文件安装…" Click="OnInstallMod" />
-              </StackPanel>
-            </Grid>
-
-            <TextBox Grid.Row="1" x:Name="ModSearch" Classes="search" Watermark="搜索 Mod 名称 / 文件名"
-                     TextChanged="OnModSearchChanged" Margin="0,12,0,8" />
-
-            <Border Grid.Row="2" Classes="card" Padding="0">
-              <Grid>
-                <ScrollViewer x:Name="ModScroll" VerticalScrollBarVisibility="Auto">
-                  <ItemsControl x:Name="ModList">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,9">
-                          <Grid ColumnDefinitions="*,Auto,Auto">
-                            <StackPanel Grid.Column="0" Spacing="2">
-                              <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Text="{Binding MetaText}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="8,0,12,0">
-                              <TextBlock Text="{Binding EnabledText}" FontSize="11" Foreground="#9FE8C0" />
-                            </Border>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                              <Button Classes="ghost tiny" Content="{Binding ToggleLabel}" Click="OnToggleMod" />
-                              <Button Classes="ghost tiny" Content="删除" Click="OnDeleteMod" />
-                            </StackPanel>
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
-                <TextBlock x:Name="ModEmptyText" Classes="muted" IsVisible="False"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Text="这个实例的 mods 目录是空的" TextWrapping="Wrap" TextAlignment="Center" />
-              </Grid>
-            </Border>
-          </Grid>
         </Grid>
 
         <!-- log -->
