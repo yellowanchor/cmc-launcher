@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.Instance.ExportPanelView"
+             x:CompileBindings="False">
+  <UserControl.Styles>
+    <Style Selector="Button.fmt">
+      <Setter Property="Background" Value="#0E1621" />
+      <Setter Property="BorderBrush" Value="#1D2937" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#8A99AC" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="18,8" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Button.fmt.active">
+      <Setter Property="Background" Value="#12241D" />
+      <Setter Property="BorderBrush" Value="#2AAE73" />
+      <Setter Property="Foreground" Value="#BFF2D8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <!-- 顶部标题 -->
+    <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,10">
+      <TextBlock Classes="section" Text="导出整合包" FontSize="15" />
+      <TextBlock x:Name="HeaderHintText" Classes="muted" Text="" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
+        <!-- 格式 -->
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="格式" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="FormatZipButton" Classes="fmt active" Content="zip（解压即用）" Tag="zip" Click="OnFormatClicked" />
+              <Button x:Name="FormatMrpackButton" Classes="fmt" Content=".mrpack（Modrinth）" Tag="mrpack" Click="OnFormatClicked" />
+            </StackPanel>
+            <TextBlock x:Name="FormatHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+
+            <Grid ColumnDefinitions="Auto,220,*" Margin="0,4,0,0">
+              <TextBlock Grid.Column="0" Text="整合包版本" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" x:Name="PackVersionBox" Classes="field" Margin="10,0,0,0"
+                       Watermark="例如 1.0.0" />
+              <TextBlock Grid.Column="2" x:Name="PackVersionHint" Classes="muted" Margin="10,0,0,0"
+                         VerticalAlignment="Center" TextWrapping="Wrap" Text="" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 内容 -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Classes="section" Text="导出内容" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" x:Name="EstimateText" Classes="muted" Text="" VerticalAlignment="Center" />
+            </Grid>
+
+            <WrapPanel Orientation="Horizontal">
+              <CheckBox x:Name="ChkMods" Tag="Mods" Content="Mod 模组" IsChecked="True" />
+              <CheckBox x:Name="ChkOptions" Tag="Options" Content="游戏本体设置 options.txt" IsChecked="True" />
+              <CheckBox x:Name="ChkServers" Tag="Servers" Content="多人列表 servers.dat" IsChecked="True" />
+              <CheckBox x:Name="ChkResourcepacks" Tag="Resourcepacks" Content="资源包" IsChecked="True" />
+              <CheckBox x:Name="ChkShaderpacks" Tag="Shaderpacks" Content="光影" IsChecked="True" />
+              <CheckBox x:Name="ChkScreenshots" Tag="Screenshots" Content="截图" />
+              <CheckBox x:Name="ChkStructures" Tag="Structures" Content="结构（schematics）" />
+              <CheckBox x:Name="ChkSaves" Tag="Saves" Content="存档" />
+              <CheckBox x:Name="ChkIcon" Tag="Icon" Content="图标 icon.png" IsChecked="True" />
+            </WrapPanel>
+
+            <Border Height="1" Background="#141C27" />
+
+            <TextBlock Text="Mod 相关配置" FontSize="12.5" Foreground="#C7D3E2" />
+            <WrapPanel Orientation="Horizontal">
+              <CheckBox x:Name="ChkModData" Tag="ModData" Content="KubeJS / scripts / defaultconfigs" IsChecked="True" />
+              <CheckBox x:Name="ChkConfig" Tag="Config" Content="config 配置" IsChecked="True" />
+              <CheckBox x:Name="ChkTacz" Tag="Tacz" Content="TACZ 枪械包" IsChecked="True" />
+              <CheckBox x:Name="ChkMaps" Tag="Maps" Content="地图 / 路径点" />
+              <CheckBox x:Name="ChkJei" Tag="Jei" Content="JEI 配置" />
+              <CheckBox x:Name="ChkPatchouli" Tag="Patchouli" Content="帕秋莉手册数据" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 资源包 / 光影 自选 -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="资源包 / 光影自选" />
+            <TextBlock x:Name="PicksHintText" Classes="muted" TextWrapping="Wrap"
+                       Text="一个都不勾 = 全选（旧版语义，新装的文件自动带上）。勾选单个后只导出勾选的条目。" />
+            <Grid ColumnDefinitions="*,*">
+              <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
+                <TextBlock x:Name="ResourcepackTitle" Text="资源包" FontSize="12.5" Foreground="#C7D3E2" />
+                <StackPanel x:Name="ResourcepackPicksPanel" Spacing="2" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="ShaderpackTitle" Text="光影" FontSize="12.5" Foreground="#C7D3E2" />
+                <StackPanel x:Name="ShaderpackPicksPanel" Spacing="2" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 高级（只对 mrpack 生效） -->
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="高级选项" />
+            <CheckBox x:Name="ChkBundleAll" Tag="BundleAll" Content="所有 Mod 都打包进包里（不查 Modrinth）" />
+            <CheckBox x:Name="ChkOnlyModrinth" Tag="OnlyModrinth" Content="只导出 Modrinth 上查得到的 Mod" />
+            <TextBlock x:Name="AdvancedHint" Classes="muted" TextWrapping="Wrap" Text="仅 .mrpack 使用；zip 模式下 Mod 一律原样打包。" />
+          </StackPanel>
+        </Border>
+
+        <!-- 操作 -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="SaveSelectionButton" Classes="ghost" Content="保存勾选" Click="OnSaveSelection" />
+              <Button x:Name="ExportButton" Classes="primary" Content="导出…" Click="OnExport" />
+              <TextBlock x:Name="ExportStatusText" Classes="muted" VerticalAlignment="Center" Text="" />
+            </StackPanel>
+            <TextBlock x:Name="ExportProgressText" Classes="muted" TextWrapping="Wrap" Text="" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

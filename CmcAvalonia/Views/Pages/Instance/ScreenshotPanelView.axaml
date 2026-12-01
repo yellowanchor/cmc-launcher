@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.Instance.ScreenshotPanelView"
+             x:CompileBindings="False">
+  <Grid RowDefinitions="Auto,*">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock Classes="section" Text="截图" FontSize="15" />
+        <TextBlock x:Name="HeaderHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock x:Name="CountText" Classes="muted" VerticalAlignment="Center" Text="" />
+        <Button x:Name="RefreshButton" Classes="ghost" Content="刷新" Click="OnRefresh" />
+        <Button x:Name="OpenFolderButton" Classes="ghost" Content="打开目录" Click="OnOpenFolder" />
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <Grid>
+        <ItemsControl x:Name="ShotsList">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Classes="shot" Margin="0,0,12,12" Padding="8" HorizontalContentAlignment="Stretch"
+                      Click="OnShotClicked" Tag="{Binding}">
+                <StackPanel Spacing="6" Width="188">
+                  <Border Background="#04070B" CornerRadius="6" ClipToBounds="True" Height="106">
+                    <Image Source="{Binding Thumb}" Stretch="Uniform" />
+                  </Border>
+                  <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="#C7D3E2"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Meta}" FontSize="10.5" Foreground="#6F8098"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border x:Name="EmptyPanel" IsVisible="False" Padding="0,60,0,0">
+          <StackPanel Spacing="6" HorizontalAlignment="Center">
+            <TextBlock Text="还没有截图" FontSize="15" Foreground="#8A99AC" HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptyHintText" Classes="muted" HorizontalAlignment="Center"
+                       Text="在游戏里按 F2 截的图会自动出现在这里。" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

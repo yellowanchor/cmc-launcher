@@ -170,7 +170,7 @@ public partial class InstancePage : UserControl, ILauncherPage
         ModsPanel.IsVisible = tag == "mods";
         PacksPanel.IsVisible = packSection;
         ShortcutsPanel.IsVisible = tag == "shortcuts";
-        PlaceholderPanel.IsVisible = tag is "export" or "screenshots" or "servers" or "skin";
+        SubPageHost.IsVisible = tag is "export" or "screenshots" or "servers" or "skin";
 
         switch (tag)
         {
@@ -191,8 +191,11 @@ public partial class InstancePage : UserControl, ILauncherPage
             case "shortcuts":
                 ShortcutsHintText.Text = $"版本目录：{_instance.Dir}";
                 break;
-            default:
-                ShowPlaceholder(tag);
+            case "export":
+            case "screenshots":
+            case "servers":
+            case "skin":
+                ShowSubPage(tag);
                 break;
         }
     }
@@ -904,20 +907,50 @@ public partial class InstancePage : UserControl, ILauncherPage
         }
     }
 
-    // ===================== 占位子页 =====================
+    // ===================== 导出 / 截图 / 服务器 / 皮肤 =====================
 
-    private void ShowPlaceholder(string tag)
+    private bool _subPagesAttached;
+
+    /// <summary>四个子页第一次被打开时才挂数据（导出要读 export.json、截图要扫目录，启动时不做）。</summary>
+    private void EnsureSubPages()
     {
-        var (title, desc) = tag switch
-        {
-            "export" => ("导出整合包", "把当前版本打包成可分享的整合包（zip / .mrpack），后续版本接入。"),
-            "screenshots" => ("截图管理", "浏览、打开与清理 logs/../screenshots 里的游戏截图，后续版本接入。"),
-            "servers" => ("服务器列表", "编辑这个版本的 servers.dat（版本隔离时按实例独立存放），后续版本接入。"),
-            _ => ("皮肤", "为当前账号设置皮肤 / 披风并应用到本版本，后续版本接入。")
-        };
+        if (_subPagesAttached) return;
+        _subPagesAttached = true;
+        ExportPanel.Attach(_paths, _instance, _settings, _log, OnSubPageChanged);
+        ScreenshotsPanel.Attach(_paths, _instance);
+        ServersPanel.Attach(_paths, _instance, _log, OnSubPageChanged);
+        SkinPanel.Attach(_paths, _instance, _log, OnSubPageChanged);
+    }
 
-        PlaceholderTitle.Text = title;
-        PlaceholderDesc.Text = desc;
+    private void ShowSubPage(string tag)
+    {
+        EnsureSubPages();
+        ExportPanel.IsVisible = tag == "export";
+        ScreenshotsPanel.IsVisible = tag == "screenshots";
+        ServersPanel.IsVisible = tag == "servers";
+        SkinPanel.IsVisible = tag == "skin";
+
+        switch (tag)
+        {
+            case "export":
+                ExportPanel.Refresh();
+                break;
+            case "screenshots":
+                ScreenshotsPanel.Refresh();
+                break;
+            case "servers":
+                ServersPanel.Refresh();
+                break;
+            default:
+                SkinPanel.Refresh();
+                break;
+        }
+    }
+
+    /// <summary>子页改了磁盘上的东西（导出勾选、servers.dat、皮肤）后刷新概览。</summary>
+    private void OnSubPageChanged()
+    {
+        if (_section == "overview") LoadOverview();
     }
 
     // ===================== 小工具 =====================

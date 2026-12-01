@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.Instance.SkinPanelView"
+             x:CompileBindings="False">
+  <Grid ColumnDefinitions="Auto,*">
+    <!-- 预览 -->
+    <Border Grid.Column="0" Classes="card" Margin="0,0,12,0" VerticalAlignment="Top" Width="200">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="section" Text="预览" FontSize="13" />
+        <Border Background="#04070B" CornerRadius="8" Padding="10" HorizontalAlignment="Center">
+          <Image x:Name="PreviewImage" Stretch="None" Width="96" Height="192"
+                 RenderOptions.BitmapInterpolationMode="None" />
+        </Border>
+        <TextBlock x:Name="AccountText" Classes="muted" HorizontalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" Text="" />
+        <TextBlock x:Name="PresetText" Classes="muted" HorizontalAlignment="Center" Text="" />
+      </StackPanel>
+    </Border>
+
+    <!-- 操作 -->
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="账户皮肤" FontSize="15" />
+            <TextBlock x:Name="HeaderHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+            <WrapPanel Orientation="Horizontal">
+              <Button x:Name="SteveButton" Classes="ghost" Content="Steve" Margin="0,0,8,8" Click="OnSteve" />
+              <Button x:Name="AlexButton" Classes="ghost" Content="Alex" Margin="0,0,8,8" Click="OnAlex" />
+              <Button x:Name="RandomButton" Classes="ghost" Content="随机" Margin="0,0,8,8" Click="OnRandom" />
+              <Button x:Name="CustomButton" Classes="ghost" Content="自定义 PNG…" Margin="0,0,8,8" Click="OnCustom" />
+            </WrapPanel>
+            <TextBlock x:Name="StatusText" Classes="muted" TextWrapping="Wrap" Text="" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="应用到当前版本" FontSize="13" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="把皮肤打包成资源包放进实例的 resourcepacks/，并把条目追加到 options.txt 的 resourcePacks 末尾（不会重排其它条目）。" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="ApplyButton" Classes="primary" Content="应用到当前版本" Click="OnApply" />
+              <TextBlock x:Name="ApplyStatusText" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="" />
+            </StackPanel>
+            <TextBlock x:Name="PathHintText" Classes="muted" TextWrapping="Wrap" Text="" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

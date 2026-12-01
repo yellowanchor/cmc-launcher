@@ -272,4 +272,27 @@
     <Setter Property="BorderBrush" Value="#2AAE73" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
+  <!-- ===== 版本设置：导出 / 截图 / 服务器 / 皮肤 ===== -->
+  <Style Selector="CheckBox">
+    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+
+  <Style Selector="CheckBox:disabled">
+    <Setter Property="Foreground" Value="#5A6A7E" />
+  </Style>
+
+  <Style Selector="Button.shot">
+    <Setter Property="Background" Value="#0B1018" />
+    <Setter Property="BorderBrush" Value="#141C27" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Button.shot:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#101A26" />
+    <Setter Property="BorderBrush" Value="#2AAE73" />
+  </Style>
 </Styles>

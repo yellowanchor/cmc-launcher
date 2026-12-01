@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:instance="using:CmcAvalonia.Views.Pages.Instance"
              x:Class="CmcAvalonia.Views.Pages.InstancePage"
              x:CompileBindings="False">
   <Grid ColumnDefinitions="184,*">
@@ -335,20 +336,13 @@
         </Border>
       </ScrollViewer>
 
-      <!-- ========== 占位子页（导出 / 截图 / 服务器 / 皮肤） ========== -->
-      <ScrollViewer x:Name="PlaceholderPanel" IsVisible="False" VerticalScrollBarVisibility="Auto">
-        <Border Classes="card">
-          <StackPanel Spacing="10">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock x:Name="PlaceholderTitle" Classes="section" Text="即将支持" />
-              <Border Classes="badge" VerticalAlignment="Center">
-                <TextBlock Text="即将支持" FontSize="11" Foreground="#9FE8C0" />
-              </Border>
-            </StackPanel>
-            <TextBlock x:Name="PlaceholderDesc" Classes="muted" TextWrapping="Wrap" Text="" />
-          </StackPanel>
-        </Border>
-      </ScrollViewer>
+      <!-- ========== 导出 / 截图 / 服务器 / 皮肤 ========== -->
+      <Grid x:Name="SubPageHost" IsVisible="False">
+        <instance:ExportPanelView x:Name="ExportPanel" IsVisible="False" />
+        <instance:ScreenshotPanelView x:Name="ScreenshotsPanel" IsVisible="False" />
+        <instance:ServerPanelView x:Name="ServersPanel" IsVisible="False" />
+        <instance:SkinPanelView x:Name="SkinPanel" IsVisible="False" />
+      </Grid>
     </Grid>
   </Grid>
 </UserControl>
