@@ -113,6 +113,28 @@ function createWindow(): void {
         log('system', `integrity probe failed: ${error instanceof Error ? error.message : String(error)}`)
       }
     }, 2500)
+      if (process.env['CMC_TEST_RUNAS'] === '1') {
+        const out = join(getPaths().root, '.cache', 'runas-medium.txt')
+        const inner = `C:\\Windows\\System32\\whoami.exe /groups > "${out}"`
+        const runas = spawnSync('runas.exe', ['/trustlevel:0x20000', `cmd /c ${inner}`], {
+          timeout: 15000,
+          stdio: 'ignore'
+        })
+        setTimeout(() => {
+          let text = 'no file'
+          try {
+            text = require('node:fs').readFileSync(out, 'utf8')
+          } catch (error) {
+            text = 'read failed: ' + (error instanceof Error ? error.message : String(error))
+          }
+          const level = text
+            .split(/\r?\n/)
+            .filter((line) => line.includes('S-1-16-'))
+            .join(' | ')
+          log('system', `runas probe exit=${String(runas.status)} level=${level || text.slice(0, 120)}`)
+        }, 5000)
+      }
+
   })
 
   window.webContents.setWindowOpenHandler(({ url }) => {

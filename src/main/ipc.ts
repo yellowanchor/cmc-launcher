@@ -1,5 +1,6 @@
 import { BrowserWindow, clipboard, ipcMain, shell, app, dialog, screen } from 'electron'
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
 import { basename, dirname, extname, join } from 'node:path'
 import {
@@ -1727,7 +1728,28 @@ export function registerIpc(): void {
       return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
     }
 
-    // In-process ShellExecute first: it launches the shell without creating a child
+    // A Low-integrity launcher cannot start explorer.exe (0xC0000142) nor talk to
+    // the shell (UIPI), so it hands the request to the optional Medium-integrity
+    // helper (tools/folder-helper.ps1) through a small queue file.
+    const helperPing = join(getPaths().dataDir, 'tmp', 'helper-alive.txt')
+    const helperQueue = join(getPaths().dataDir, 'tmp', 'open-folder.txt')
+    try {
+      const ping = await stat(helperPing)
+      if (Date.now() - ping.mtimeMs < 6000) {
+        await writeFile(helperQueue, dir, 'utf8')
+        for (let i = 0; i < 20; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+          if (!existsSync(helperQueue)) {
+            log('system', `open folder ${dir}: handed to folder helper`)
+            return null
+          }
+        }
+      }
+    } catch {
+      /* helper not running */
+    }
+
+    // In-process ShellExecute next: it launches the shell without creating a child
     // process, so it still works when spawning explorer.exe is blocked (some AV and
     // AppCompat shims kill children with STATUS_DLL_INIT_FAILED / 0xC0000142).
     const shellError = await shell.openPath(dir)
