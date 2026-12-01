@@ -152,4 +152,124 @@
     <Setter Property="Background" Value="#16252B" />
     <Setter Property="Foreground" Value="#E6EDF6" />
   </Style>
+
+  <!-- ===================== 设置页：输入框 / 下拉 / 开关 / 可选列表 ===================== -->
+
+  <!-- 单行输入框 -->
+  <Style Selector="TextBox.field">
+    <Setter Property="Background" Value="#0D141D" />
+    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBox.field /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+
+  <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="#2A3A4C" />
+  </Style>
+
+  <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="#3DD68C" />
+  </Style>
+
+  <!-- 下拉框 -->
+  <Style Selector="ComboBox.field">
+    <Setter Property="Background" Value="#0D141D" />
+    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ComboBox.field /template/ Border#Background">
+    <Setter Property="Background" Value="#0D141D" />
+    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+
+  <Style Selector="ComboBox.field:pointerover /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="#2A3A4C" />
+  </Style>
+
+  <Style Selector="ComboBox.field:focus /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="#3DD68C" />
+  </Style>
+
+  <Style Selector="ComboBox.field /template/ TextBlock#PlaceholderTextBlock">
+    <Setter Property="Foreground" Value="#E6EDF6" />
+  </Style>
+
+  <!-- 下拉项 -->
+  <Style Selector="ComboBox.field ComboBoxItem">
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <!-- 开关（用 Button 实现：开=主色，关=灰） -->
+  <Style Selector="Button.switch">
+    <Setter Property="MinWidth" Value="58" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="15" />
+    <Setter Property="Background" Value="#16202C" />
+    <Setter Property="BorderBrush" Value="#263443" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#8A99AC" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.switch.on">
+    <Setter Property="Background" Value="#152B22" />
+    <Setter Property="BorderBrush" Value="#3DD68C" />
+    <Setter Property="Foreground" Value="#3DD68C" />
+  </Style>
+
+  <Style Selector="Button.switch:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1B2733" />
+  </Style>
+
+  <Style Selector="Button.switch.on:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#19392B" />
+  </Style>
+
+  <!-- Java 扫描结果列表 -->
+  <Style Selector="ListBox.picks">
+    <Setter Property="Background" Value="#0A1017" />
+    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+
+  <Style Selector="ListBox.picks ListBoxItem">
+    <Setter Property="Padding" Value="8,7" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <Style Selector="ListBox.picks ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#121C27" />
+  </Style>
+
+  <Style Selector="ListBox.picks ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="#16252B" />
+    <Setter Property="BorderBrush" Value="#2AAE73" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
 </Styles>

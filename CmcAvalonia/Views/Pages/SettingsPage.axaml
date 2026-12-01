@@ -2,21 +2,340 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CmcAvalonia.Views.Pages.SettingsPage"
              x:CompileBindings="False">
-  <Grid RowDefinitions="Auto,Auto,*" Margin="0">
+  <UserControl.Resources>
+    <!-- 只在本页覆盖滑杆配色，避免动到全局主题 -->
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#3DD68C" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#4BE39B" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#2AAE73" />
+    <SolidColorBrush x:Key="SliderTrackFill" Color="#1D2937" />
+    <SolidColorBrush x:Key="SliderThumbBackground" Color="#E6EDF6" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#3DD68C" />
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- 标题 -->
     <StackPanel Grid.Row="0" Spacing="2" Margin="4,0,0,12">
       <TextBlock Classes="section" FontSize="16" Text="设置" />
-      <TextBlock x:Name="RootText" Classes="muted" Text="配置文件：" />
+      <TextBlock x:Name="ConfigPathText" Classes="muted" Text="配置文件：" />
     </StackPanel>
 
-    <Border Grid.Row="1" Classes="card">
-      <StackPanel Spacing="8">
-        <TextBlock x:Name="MemoryText" Text="当前内存：- MB" />
-        <TextBlock x:Name="JavaText" Text="Java：自动" TextTrimming="CharacterEllipsis" />
-        <TextBlock x:Name="WindowText" Text="窗口：-" />
-        <TextBlock Classes="muted" Text="完整设置项（内存 / Java / 窗口 / 下载 / 社区资源 / 网络 / 界面）正在实现中。" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="150,*">
+      <!-- 左侧分组 -->
+      <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0" VerticalAlignment="Top">
+        <StackPanel Spacing="4">
+          <Button x:Name="NavStart" Classes="nav active" Content="启动" Click="OnNavStartClicked" />
+          <Button x:Name="NavJava" Classes="nav" Content="Java" Click="OnNavJavaClicked" />
+          <Button x:Name="NavWindow" Classes="nav" Content="窗口" Click="OnNavWindowClicked" />
+          <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownloadClicked" />
+          <Button x:Name="NavCommunity" Classes="nav" Content="社区资源" Click="OnNavCommunityClicked" />
+          <Button x:Name="NavNetwork" Classes="nav" Content="网络与界面" Click="OnNavNetworkClicked" />
+        </StackPanel>
+      </Border>
 
-    <Border Grid.Row="2" />
+      <!-- 右侧单列卡片：每次只显示当前分组 -->
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+        <StackPanel Spacing="12">
+
+          <!-- ========== 启动 ========== -->
+          <Border x:Name="CardStart" Classes="card">
+            <StackPanel>
+              <TextBlock Classes="section" Text="启动" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="内存、垃圾回收、版本隔离与启动器行为，都是全局默认值。" />
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                <TextBlock Grid.Column="0" Text="内存" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="MemoryValueText" Text="8192 MB" FontSize="12.5"
+                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+              </Grid>
+              <Slider x:Name="MemorySlider" Minimum="1024" Maximum="32768" TickFrequency="512"
+                      IsSnapToTickEnabled="True" ValueChanged="OnMemoryChanged" />
+              <TextBlock Classes="muted" Margin="0,2,0,16" TextWrapping="Wrap"
+                         Text="范围 1024–32768 MB，步长 512。单个版本可在「版本设置」里单独覆盖；拖动滑杆会把内存模式切到「自定义」。" />
+
+              <Border Height="1" Background="#141C27" Margin="0,0,0,14" />
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,14">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="垃圾回收（GC）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="GcHintText" Classes="muted" TextWrapping="Wrap" Text="调优 G1GC：总是 G1GC，附带 PCL 调优参数（默认）。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="GcBox" Classes="field" SelectionChanged="OnGcChanged">
+                  <ComboBoxItem Content="尽量使用 ZGC" Tag="auto-zgc" />
+                  <ComboBoxItem Content="尽量使用分代 ZGC" Tag="generational-zgc" />
+                  <ComboBoxItem Content="标准 G1GC" Tag="g1gc" />
+                  <ComboBoxItem Content="调优 G1GC" Tag="tuned-g1gc" />
+                  <ComboBoxItem Content="自定义（不加 GC 参数）" Tag="custom" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="新安装的版本单独使用自己的 mods / config / 存档。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="IsolationSwitch" Classes="switch on" Content="开"
+                        VerticalAlignment="Center" Click="OnToggleIsolation" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,14">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="启动器可见性" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="VisibilityHintText" Classes="muted" TextWrapping="Wrap" Text="游戏启动后仍保持不变。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="VisibilityBox" Classes="field" SelectionChanged="OnVisibilityChanged">
+                  <ComboBoxItem Content="立即关闭" Tag="close" />
+                  <ComboBoxItem Content="隐藏，退出后关闭" Tag="hide-exit-close" />
+                  <ComboBoxItem Content="隐藏，退出后重开" Tag="hide-exit-reopen" />
+                  <ComboBoxItem Content="最小化" Tag="minimize" />
+                  <ComboBoxItem Content="保持不变" Tag="keep" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,280">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="进程优先级" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="游戏进程的 Windows 优先级类别。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="PriorityBox" Classes="field">
+                  <ComboBoxItem Content="高（游戏优先）" Tag="high" />
+                  <ComboBoxItem Content="中（平衡）" Tag="normal" />
+                  <ComboBoxItem Content="低（其他程序优先）" Tag="low" />
+                </ComboBox>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== Java ========== -->
+          <Border x:Name="CardJava" Classes="card" IsVisible="False">
+            <StackPanel>
+              <TextBlock Classes="section" Text="Java" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="留空表示由启动器自动选择；也可以指定某个 java.exe。" />
+
+              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+                <TextBox Grid.Column="0" x:Name="JavaPathBox" Classes="field"
+                         Watermark="留空 = 自动选择（例如 C:\Program Files\Java\jdk-17\bin\java.exe）" />
+                <Button Grid.Column="1" x:Name="JavaScanButton" Classes="ghost" Content="扫描" Margin="8,0,0,0" Click="OnScanJava" />
+                <Button Grid.Column="2" Classes="ghost" Content="自动" Margin="8,0,0,0" Click="OnClearJava" />
+              </Grid>
+              <TextBlock x:Name="JavaStatusText" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,10"
+                         Text="点「扫描」查找本机已安装的 Java。" />
+
+              <ListBox x:Name="JavaList" Classes="picks" Height="180" IsVisible="False" SelectionChanged="OnJavaPicked">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Display}" FontSize="12" Foreground="#C7D3E2"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== 窗口 ========== -->
+          <Border x:Name="CardWindow" Classes="card" IsVisible="False">
+            <StackPanel>
+              <TextBlock Classes="section" Text="窗口" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="游戏窗口的大小；宽高只在「自定义尺寸」时生效。" />
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,16">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="WindowHintText" Classes="muted" TextWrapping="Wrap" Text="默认：854 × 480。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="WindowModeBox" Classes="field" SelectionChanged="OnWindowModeChanged">
+                  <ComboBoxItem Content="全屏" Tag="fullscreen" />
+                  <ComboBoxItem Content="默认（854 × 480）" Tag="default" />
+                  <ComboBoxItem Content="与启动器尺寸一致" Tag="launcher" />
+                  <ComboBoxItem Content="自定义尺寸" Tag="custom" />
+                  <ComboBoxItem Content="最大化" Tag="maximized" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="自定义尺寸" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="宽 × 高（像素），范围 100–99999。" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBox x:Name="WindowWidthBox" Classes="field" Width="110" TextAlignment="Right" />
+                  <TextBlock Text="×" Foreground="#8A99AC" VerticalAlignment="Center" />
+                  <TextBox x:Name="WindowHeightBox" Classes="field" Width="110" TextAlignment="Right" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== 下载 ========== -->
+          <Border x:Name="CardDownload" Classes="card" IsVisible="False">
+            <StackPanel>
+              <TextBlock Classes="section" Text="下载" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="下载源、并发、超时、限速与 SSL 校验。" />
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="文件下载源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="官方源加载缓慢时会自动换镜像。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="DownloadSourceBox" Classes="field">
+                  <ComboBoxItem Content="官方优先" Tag="official-first" />
+                  <ComboBoxItem Content="镜像优先" Tag="mirror-first" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="版本列表源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="读取 Minecraft 版本清单用的源。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="VersionSourceBox" Classes="field">
+                  <ComboBoxItem Content="官方优先" Tag="official-first" />
+                  <ComboBoxItem Content="镜像优先" Tag="mirror-first" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="下载并发数" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="同时下载的文件数，1–32。" />
+                </StackPanel>
+                <TextBox Grid.Column="1" x:Name="ConcurrencyBox" Classes="field" Width="120" TextAlignment="Right" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="单文件超时（毫秒）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="1000–600000 毫秒。" />
+                </StackPanel>
+                <TextBox Grid.Column="1" x:Name="TimeoutBox" Classes="field" Width="120" TextAlignment="Right" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <TextBlock Grid.Column="0" Text="速度限制" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="SpeedLimitText" Text="不限制" FontSize="12.5"
+                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+              </Grid>
+              <Slider x:Name="SpeedLimitSlider" Minimum="0" Maximum="20480" TickFrequency="512"
+                      IsSnapToTickEnabled="True" ValueChanged="OnSpeedLimitChanged" />
+              <TextBlock Classes="muted" Margin="0,2,0,16" TextWrapping="Wrap"
+                         Text="0 = 不限制；拉满为 20 MB/s（20480 KB/s）。" />
+
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="校验 SSL 证书" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="关闭后允许自签名证书（公司代理 / 抓包环境），有被中间人攻击的风险。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="SslSwitch" Classes="switch on" Content="开"
+                        VerticalAlignment="Center" Click="OnToggleSsl" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== 社区资源 ========== -->
+          <Border x:Name="CardCommunity" Classes="card" IsVisible="False">
+            <StackPanel>
+              <TextBlock Classes="section" Text="社区资源" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="下载 Mod / 整合包时的命名方式与 Mod 列表的显示样式。" />
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="文件名格式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="保存到 mods 目录时的文件名模板。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="FileNameFormatBox" Classes="field">
+                  <ComboBoxItem Content="【名称】文件名.jar" Tag="bracket-full" />
+                  <ComboBoxItem Content="[名称] 文件名.jar" Tag="bracket" />
+                  <ComboBoxItem Content="名称-文件名.jar" Tag="name-first" />
+                  <ComboBoxItem Content="文件名-名称.jar" Tag="name-last" />
+                  <ComboBoxItem Content="保留原文件名" Tag="original" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="Mod 列表样式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Mod 管理里标题优先显示什么。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="ModStyleBox" Classes="field">
+                  <ComboBoxItem Content="显示名称（悬停看文件名）" Tag="name-first" />
+                  <ComboBoxItem Content="显示文件名" Tag="file-first" />
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="CurseForge Key" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="在 console.curseforge.com 创建，只存本机。" />
+                </StackPanel>
+                <Grid Grid.Column="1" Width="380" ColumnDefinitions="*,Auto">
+                  <TextBox Grid.Column="0" x:Name="CurseKeyBox" Classes="field" PasswordChar="●"
+                           Watermark="粘贴 CurseForge API Key" />
+                  <Button Grid.Column="1" x:Name="CurseKeyRevealButton" Classes="ghost" Content="显示"
+                          Margin="8,0,0,0" Click="OnRevealCurseKey" />
+                </Grid>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== 网络与界面 ========== -->
+          <Border x:Name="CardNetwork" Classes="card" IsVisible="False">
+            <StackPanel>
+              <TextBlock Classes="section" Text="网络与界面" />
+              <TextBlock Classes="muted" Margin="0,2,0,14" TextWrapping="Wrap"
+                         Text="下载失败重试、代理地址，以及启动器自身的动画。" />
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="失败重试次数" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="单个文件失败后重试的次数，0–5。" />
+                </StackPanel>
+                <TextBox Grid.Column="1" x:Name="RetriesBox" Classes="field" Width="120" TextAlignment="Right" />
+              </Grid>
+
+              <TextBlock Text="代理地址" FontSize="12.5" Foreground="#C7D3E2" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,2,0,6" Text="留空跟随系统；例如 http://127.0.0.1:7890" />
+              <TextBox x:Name="ProxyBox" Classes="field" Margin="0,0,0,16" Watermark="http://127.0.0.1:7890" />
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="界面动画" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="关闭后页面切换、卡片悬停不再有过渡。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="AnimSwitch" Classes="switch on" Content="开"
+                        VerticalAlignment="Center" Click="OnToggleAnim" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <TextBlock Grid.Column="0" Text="动画速度" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="AnimSpeedText" Text="1.0×" FontSize="12.5"
+                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+              </Grid>
+              <Slider x:Name="AnimSpeedSlider" Minimum="0.5" Maximum="2" TickFrequency="0.1"
+                      IsSnapToTickEnabled="True" ValueChanged="OnAnimSpeedChanged" />
+              <TextBlock Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"
+                         Text="0.5×（更慢）到 2.0×（更快）。" />
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- 底部保存栏 -->
+    <Border Grid.Row="2" Classes="card" Padding="12,10" Margin="0,12,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"
+                   Text="修改后点击「保存设置」写入 CMC/settings.json。" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="ReloadButton" Classes="ghost" Content="重新载入" Click="OnReload" />
+          <Button x:Name="SaveButton" Classes="primary" Content="保存设置" Click="OnSave" />
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>
