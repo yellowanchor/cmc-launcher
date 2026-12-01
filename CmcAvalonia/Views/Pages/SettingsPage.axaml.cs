@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -163,6 +164,15 @@ public partial class SettingsPage : UserControl, ILauncherPage
         AnimSpeedSlider.Value = _store.SectionNumber("interface", "animSpeed", 1.0, 0.5, 2.0);
         UpdateAnimText();
 
+        // 背景图：settings 里存文件名，文件实际在 CMC/background/
+        var backgroundName = _store.Text("backgroundImage", "");
+        UpdateBackgroundName(backgroundName);
+
+        // 启动器窗口模式：新键优先，没有就回到旧版同名键
+        var launcherMode = _store.Text("launcherWindowMode", "");
+        if (string.IsNullOrWhiteSpace(launcherMode)) launcherMode = _store.Text("windowMode", "default");
+        SelectByTag(LauncherWindowModeBox, launcherMode);
+
         if (!string.IsNullOrEmpty(_store.LoadError))
         {
             SetStatus("配置文件解析失败，已按默认值显示：" + _store.LoadError, false);
@@ -269,6 +279,85 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private void OnToggleIsolation(object? sender, RoutedEventArgs e) => SetSwitch(IsolationSwitch, !IsSwitchOn(IsolationSwitch));
     private void OnToggleSsl(object? sender, RoutedEventArgs e) => SetSwitch(SslSwitch, !IsSwitchOn(SslSwitch));
     private void OnToggleAnim(object? sender, RoutedEventArgs e) => SetSwitch(AnimSwitch, !IsSwitchOn(AnimSwitch));
+
+    // ===================== 启动器背景 =====================
+    //
+    // 选图后**立刻**写盘并通知主窗口重绘，不等「保存设置」按钮：
+    // 背景图是所见即所得的东西，让用户点两次保存很容易忘。
+
+    private void UpdateBackgroundName(string? fileName)
+    {
+        BackgroundNameText.Text = string.IsNullOrWhiteSpace(fileName) ? "未设置" : fileName;
+    }
+
+    private async void OnPickBackground(object? sender, RoutedEventArgs e)
+    {
+        // 系统文件对话框在 Low IL 下不可用，用内置的「粘贴路径」窗口
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            SetStatus("选图失败：找不到主窗口", false);
+            return;
+        }
+
+        System.Threading.Tasks.Task<string?> pickTask;
+        try
+        {
+            pickTask = BackgroundImage.PromptPathAsync(
+            owner,
+            "选择启动器背景",
+            "把图片的完整路径粘贴进来（资源管理器中 Shift+右键 → 复制文件地址）。\n" +
+            "支持 png / jpg / webp / bmp / gif；图片会被复制到 CMC/background/。");
+        }
+        catch (Exception pickError)
+        {
+            _log("[设置] 打开选图窗口失败：" + pickError.Message);
+            SetStatus("打开选图窗口失败：" + pickError.Message, false);
+            return;
+        }
+
+        var picked = await pickTask;
+
+        if (string.IsNullOrWhiteSpace(picked)) return;
+
+        var (fileName, error) = BackgroundImage.Import(_paths, picked);
+        if (fileName is null)
+        {
+            SetStatus(error ?? "选图失败", false);
+            _log("[设置] 背景图导入失败：" + error);
+            return;
+        }
+
+        try
+        {
+            _store.Save(root => root["backgroundImage"] = fileName);
+            UpdateBackgroundName(fileName);
+            SetStatus("背景图已更新：" + fileName, true);
+            _log("[设置] 背景图：" + fileName);
+            _onSaved();               // 主窗口立刻换背景
+        }
+        catch (Exception ex)
+        {
+            SetStatus("保存背景图设置失败：" + ex.Message, false);
+        }
+    }
+
+    private void OnClearBackground(object? sender, RoutedEventArgs e)
+    {
+        var current = _store.Text("backgroundImage", "");
+        try
+        {
+            BackgroundImage.Delete(_paths, current);
+            _store.Save(root => root["backgroundImage"] = (JsonNode?)null);
+            UpdateBackgroundName(string.Empty);
+            SetStatus("已清除背景图，恢复纯色背景。", true);
+            _log("[设置] 已清除背景图");
+            _onSaved();
+        }
+        catch (Exception ex)
+        {
+            SetStatus("清除背景图失败：" + ex.Message, false);
+        }
+    }
 
     private static bool IsSwitchOn(Button button) => button.Classes.Contains("on");
 
@@ -454,6 +543,9 @@ public partial class SettingsPage : UserControl, ILauncherPage
                 var ui = SettingsStore.Child(root, "interface");
                 ui["animations"] = animations;
                 ui["animSpeed"] = animSpeed;
+
+                // ---- 启动器窗口（和上面游戏窗口分开存） ----
+                root["launcherWindowMode"] = SelectedTag(LauncherWindowModeBox) ?? "default";
             });
 
             string message = "设置已保存到 CMC/settings.json。";

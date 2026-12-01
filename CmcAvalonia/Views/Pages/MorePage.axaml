@@ -1,0 +1,201 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.MorePage"
+             x:CompileBindings="False"
+             Background="Transparent">
+
+  <!-- 「更多」页：左侧小节导航 + 右侧卡片（对齐设置页的左栏写法）。
+       工具 / 帮助 / 关于三个小节用 IsVisible 切换，不换页面实例，切换时保留帮助的滚动位置。 -->
+  <Grid ColumnDefinitions="150,*">
+
+    <!-- 左栏 -->
+    <Border Classes="card" VerticalAlignment="Top" Padding="10">
+      <StackPanel Spacing="6">
+        <TextBlock Text="更多" Classes="section" Margin="6,4,6,8" />
+
+        <Button x:Name="NavTools" Content="工具与进度" Classes="nav active"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                Click="OnNavTools" />
+        <Button x:Name="NavHelp" Content="帮助" Classes="nav"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                Click="OnNavHelp" />
+        <Button x:Name="NavAbout" Content="关于" Classes="nav"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                Click="OnNavAbout" />
+
+        <TextBlock x:Name="VersionHint" Classes="tiny" Margin="6,14,6,0" TextWrapping="Wrap"
+                   Text="帮助与关于内容来自旧版启动器（Electron），文案保持一致。" />
+      </StackPanel>
+    </Border>
+
+    <!-- 右栏 -->
+    <ScrollViewer Grid.Column="1" Margin="14,0,0,0">
+      <StackPanel Spacing="12">
+
+        <!-- ================= 工具 ================= -->
+        <StackPanel x:Name="ToolsSection" Spacing="12">
+
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Text="工具" Classes="section" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="打开启动器用到的几个目录，或者重新扫一遍系统里的 Java。低完整性级别（Low IL）下系统不允许唤起资源管理器，按钮会直接给出原因。" />
+
+              <WrapPanel ItemWidth="228" ItemHeight="38" Orientation="Horizontal">
+                <Button Content="打开 .minecraft 目录" Classes="ghost" Margin="0,0,8,8"
+                        HorizontalAlignment="Stretch" Click="OnOpenMinecraftDir" />
+                <Button Content="打开启动器目录（CMC）" Classes="ghost" Margin="0,0,8,8"
+                        HorizontalAlignment="Stretch" Click="OnOpenLauncherDir" />
+                <Button Content="打开日志目录（CMC/logs）" Classes="ghost" Margin="0,0,8,8"
+                        HorizontalAlignment="Stretch" Click="OnOpenLogsDir" />
+                <Button x:Name="RescanJavaButton" Content="重新扫描 Java" Classes="ghost" Margin="0,0,8,8"
+                        HorizontalAlignment="Stretch" Click="OnRescanJava" />
+              </WrapPanel>
+
+              <!-- Java 扫描结果：默认藏起来，点「重新扫描」之后显示 -->
+              <Border x:Name="JavaResultCard" IsVisible="False"
+                      Background="#0D141D" BorderBrush="#1D2937" BorderThickness="1"
+                      CornerRadius="8" Padding="10">
+                <StackPanel Spacing="4">
+                  <TextBlock x:Name="JavaResultTitle" FontSize="12" Foreground="#E6EDF6" />
+                  <TextBlock x:Name="JavaResultText" Classes="tiny" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="ToolStatusText" Classes="tiny" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <!-- 显示运行日志：写 settings.showLogPanel，主窗口底部日志区跟着显隐 -->
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="功能显示" Classes="section" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="ShowLogSwitch" Content="开" Classes="switch on" Click="OnToggleShowLog" />
+                <TextBlock Text="显示运行日志" FontSize="13" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                         Text="勾选后主窗口底部显示运行日志；关掉时日志区收起，把空间留给版本列表和概览。设置立即保存并在下次启动时保持。" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="功能进度" Classes="section" />
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                         Text="Avalonia 重写版对照旧版的功能清单，详细对照见《交接文档-功能对照.md》§4。" />
+
+              <StackPanel Spacing="3" Margin="0,4,0,0">
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P0 · 工程脚手架 / 打包" />
+                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P1 · 原版下载 / 启动 / 离线账户" />
+                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P2 · 加载器安装 / Java 与内存 / 版本设置" />
+                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P3 · 资源中心 / 整合包导入 / 导出" />
+                  <Run Text="  —  已完成，待打磨" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P7 · 资源中心 / 整合包 / 导出" />
+                  <Run Text="  —  已实现" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P8 · 更新检查 / AI 崩溃分析" />
+                  <Run Text="  —  已实现" Foreground="#3DD68C" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P9 · 更多页 / 背景图 / 动画 / 帮助 / 关于" />
+                  <Run Text="  —  本次完成" Foreground="#F5C451" />
+                </TextBlock>
+                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                  <Run Text="P5 · 云存档 / 正版 MSA 与皮肤站登录" />
+                  <Run Text="  —  计划中" Foreground="#8A99AC" />
+                </TextBlock>
+              </StackPanel>
+
+              <TextBlock Classes="tiny" Margin="0,6,0,0" TextWrapping="Wrap"
+                         Text="绿色＝可用，琥珀色＝本次新增，灰色＝尚未实现。" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- ================= 帮助 ================= -->
+        <StackPanel x:Name="HelpSection" IsVisible="False" Spacing="12">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="170,*">
+              <!-- 左侧文章列表 -->
+              <StackPanel Spacing="4" Margin="0,0,12,0">
+                <TextBlock Text="帮助" Classes="section" Margin="0,0,0,8" />
+                <Button x:Name="HelpStart" Content="第一次启动" Classes="nav active"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Click="OnHelpStart" />
+                <Button x:Name="HelpModpack" Content="怎么装整合包" Classes="nav"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Click="OnHelpModpack" />
+                <Button x:Name="HelpJava" Content="Java 与内存" Classes="nav"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Click="OnHelpJava" />
+                <Button x:Name="HelpIssues" Content="出问题了" Classes="nav"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Click="OnHelpIssues" />
+              </StackPanel>
+
+              <!-- 右侧正文：由代码把 Markdown 渲染成控件塞进 HelpContent -->
+              <Border Grid.Column="1" Background="#0A1017" BorderBrush="#1D2937" BorderThickness="1"
+                      CornerRadius="8" Padding="16">
+                <ScrollViewer Height="470" VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="HelpContent" Spacing="6" />
+                </ScrollViewer>
+              </Border>
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <!-- ================= 关于 ================= -->
+        <StackPanel x:Name="AboutSection" IsVisible="False" Spacing="12">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock x:Name="AboutName" FontSize="22" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                <TextBlock x:Name="AboutTagline" FontSize="12" Foreground="#8A99AC" />
+              </StackPanel>
+
+              <Border Background="#0D141D" BorderBrush="#1D2937" BorderThickness="1" CornerRadius="8" Padding="12">
+                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" >
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="启动器版本" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" x:Name="AboutVersion" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text=".NET 运行时" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AboutDotNet" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Avalonia" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="AboutAvalonia" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="系统" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AboutSystem" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+
+                  <TextBlock Grid.Row="4" Grid.Column="0" Text="数据目录" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" x:Name="AboutDataDir" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+
+                  <TextBlock Grid.Row="5" Grid.Column="0" Text="仓库地址" Foreground="#8A99AC" FontSize="12" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" x:Name="AboutRepo" Foreground="#C7D3E2" FontSize="12" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+
+              <TextBlock Classes="tiny" TextWrapping="Wrap"
+                         Text="本页信息定义在 Core/BuildInfo.cs（版本号写死在代码里，发版时改那里）。数据目录下 .minecraft 与 CMC 同级，整个目录可以拷到别的机器上继续用。" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

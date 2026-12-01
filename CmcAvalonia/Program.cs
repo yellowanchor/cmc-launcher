@@ -1,15 +1,141 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using Avalonia;
+using CmcAvalonia.Core;
 
 namespace CmcAvalonia;
 
 internal static class Program
 {
+    /// <summary>单实例用的命名互斥体（跨会话，所以放 Global 命名空间）。</summary>
+    private const string SingleInstanceMutexName = @"Global\CMC-Avalonia";
+
+    /// <summary>Global 命名空间在某些受限账户下创建不了，退回当前会话的 Local。</summary>
+    private const string SingleInstanceMutexFallback = @"Local\CMC-Avalonia";
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private const uint MB_OK = 0x00000000;
+    private const uint MB_ICONINFORMATION = 0x00000040;
+    private const uint MB_SETFOREGROUND = 0x00010000;
+    private const uint MB_TOPMOST = 0x00040000;
+
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static void Main(string[] args)
+    {
+        // ---------- 单实例锁（旧版 index.ts:37 的 requestSingleInstanceLock） ----------
+        // 第二个实例**只提示然后退出**：不做跨进程「激活已有窗口」。
+        // 原因：要让已有窗口到前台，得先找到它的 HWND（EnumWindows 按标题找并不可靠，
+        // 标题会随页面/版本变化），再跨进程 SetForegroundWindow —— 而 Windows 的前台
+        // 抢占规则（SetForegroundWindow 只对前台进程/刚收到输入者生效）经常把它吃掉，
+        // 结果是「点了图标什么都没发生」。成本高于收益，宁可在第二个窗口里说清楚。
+        var paths = CmcPaths.Resolve(args);
+        Mutex? singleInstance = TryAcquireSingleInstance();
+        if (singleInstance is null)
+        {
+            // 锁创建失败（极端受限账户）：宁可不锁也不要让启动器起不来
+            WriteSingleInstanceLog(paths, "创建单实例锁失败，按单实例继续启动（未加锁）");
+        }
+        else if (!IsFirstInstance(singleInstance))
+        {
+            ReportSecondInstance(paths, singleInstance);
+            return;
+        }
+
+        UiOptions.Load(paths);
+
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+
+        // 让 Mutex 活到应用退出：局部变量被 GC 回收会关掉句柄，等于提前放锁
+        GC.KeepAlive(singleInstance);
+    }
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+
+    private static Mutex? TryAcquireSingleInstance()
+    {
+        foreach (var name in new[] { SingleInstanceMutexName, SingleInstanceMutexFallback })
+        {
+            try
+            {
+                return new Mutex(initiallyOwned: true, name, out _);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Global 命名空间需要 SeCreateGlobalPrivilege，没有就试 Local
+            }
+            catch (Exception)
+            {
+                // 其它异常（比如名字被占用成另一种对象）也退化
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 判断自己是不是第一个实例：Mutex 用 initiallyOwned:true 创建，
+    /// 新建成功则 createdNew 为 true；已存在时构造出的对象不持有所有权，WaitOne(0) 会失败。
+    /// </summary>
+    private static bool IsFirstInstance(Mutex mutex)
+    {
+        try
+        {
+            // 自己创建并持有 → WaitOne 立即成功。已存在且被别的进程持有 → 失败。
+            return mutex.WaitOne(0);
+        }
+        catch (AbandonedMutexException)
+        {
+            // 上一个实例崩溃留下的遗弃锁：本进程就是新的持锁者
+            return true;
+        }
+    }
+
+    private static void ReportSecondInstance(CmcPaths paths, Mutex mutex)
+    {
+        const string message =
+            "CMC 启动器已经在运行了。\n\n" +
+            "请在任务栏里找到已经打开的窗口；如果看不到，可以用任务管理器结束残留的 " +
+            "CmcAvalonia 进程后再启动。";
+
+        WriteSingleInstanceLog(paths,
+            $"检测到已有实例，第二个实例退出。pid={Environment.ProcessId}，时间={DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+        try
+        {
+            MessageBoxW(IntPtr.Zero, message, "CMC 启动器", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
+        }
+        catch
+        {
+            // 弹不出提示也要退出（有时候 MessageBox 在非交互会话里会被拒绝）
+        }
+
+        mutex.Dispose();
+    }
+
+    /// <summary>
+    /// 单实例相关的事件单独记一个小日志（不放总日志里，免得每次启动都加一行）：
+    /// 自测时用它证明「第二个实例确实被拦下并退出了」。
+    /// </summary>
+    private static void WriteSingleInstanceLog(CmcPaths paths, string line)
+    {
+        try
+        {
+            var dir = Path.Combine(paths.DataDir, "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "single-instance.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {line}{Environment.NewLine}");
+        }
+        catch
+        {
+            // 日志写不了不影响功能
+        }
+    }
 }

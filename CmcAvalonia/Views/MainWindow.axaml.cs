@@ -49,7 +49,162 @@ public partial class MainWindow : Window
         AppendLog("进程上下文：" + ProcessContext.Describe());
         RefreshAccountDisplay();
         LoadVersions();
+
+        // 背景图 / 日志区显隐 / 记住的窗口尺寸：都要在 LoadVersions 之后、首次显示之前应用
+        ApplyWindowMode();
+        ApplyBackground();
+        ApplyLogPanelVisibility();
+
+        // 记住上次的窗口尺寸：只记「正常」状态下的尺寸，最大化时不动记录
+        SizeChanged += OnWindowSizeChanged;
+        Closing += OnWindowClosing;
+
+        // 侧栏导航的 hover 变色按「设置 → 动画」的时长走（UiOptions 在 Program.Main 里已加载）
+        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavResource, NavSettings, NavMore })
+            UiOptions.AttachHover(nav);
     }
+
+    // ---------- 启动器窗口尺寸记忆（旧版 core/windowSize.ts） ----------
+
+    private const double LauncherDefaultWidth = 1180;
+    private const double LauncherDefaultHeight = 800;
+
+    private Size _lastNormalSize = new(LauncherDefaultWidth, LauncherDefaultHeight);
+
+    /// <summary>
+    /// 读窗口模式。优先读新键 launcherWindowMode；没有就退回旧版同名键 windowMode
+    /// （旧版只有 default/fixed/maximized/remember/custom 五种，语义一致）。
+    /// 之所以另开新键：settings.windowMode 是**游戏窗口**的模式（版本设置里可改），
+    /// 启动器自己的窗口不该跟它抢同一个键。
+    /// </summary>
+    private static string ReadLauncherWindowMode(SettingsStore store)
+    {
+        var mode = store.Text("launcherWindowMode");
+        if (string.IsNullOrWhiteSpace(mode)) mode = store.Text("windowMode");
+        return mode.Trim().ToLowerInvariant();
+    }
+
+    private void ApplyWindowMode()
+    {
+        var store = SettingsStore.Open(_paths);
+        var mode = ReadLauncherWindowMode(store);
+
+        switch (mode)
+        {
+            case "maximized":
+                WindowState = WindowState.Maximized;
+                break;
+
+            case "fixed":
+                // 固定尺寸：不允许拉伸，但仍是 1180×800 的观感
+                CanResize = false;
+                break;
+
+            case "remember":
+            case "custom":
+                var width = (double)store.Int("launcherWindowWidth", (int)LauncherDefaultWidth, 640, 20000);
+                var height = (double)store.Int("launcherWindowHeight", (int)LauncherDefaultHeight, 480, 20000);
+
+                // 换了小屏幕之后旧尺寸可能超出工作区，夹一下，别让窗口一出来就跑到屏幕外
+                var screen = Screens.Primary;
+                if (screen is not null)
+                {
+                    var scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
+                    var maxW = screen.WorkingArea.Width / scale - 40;
+                    var maxH = screen.WorkingArea.Height / scale - 40;
+                    width = Math.Clamp(width, 640, Math.Max(640, maxW));
+                    height = Math.Clamp(height, 480, Math.Max(480, maxH));
+                }
+
+                Width = width;
+                Height = height;
+                _lastNormalSize = new Size(width, height);
+                break;
+
+            // default：保持 XAML 里的 1180×800，什么都不做
+        }
+    }
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (WindowState == WindowState.Normal && e.NewSize.Width >= 640 && e.NewSize.Height >= 480)
+            _lastNormalSize = e.NewSize;
+    }
+
+    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        try
+        {
+            var store = SettingsStore.Open(_paths);
+            if (ReadLauncherWindowMode(store) is not ("remember" or "custom")) return;
+
+            // 用 SizeChanged 记住的「正常」尺寸而不是当前 Width/Height：
+            // 最大化关闭时 Width 是最大化后的值，写回去下次就只能全屏开了
+            var width = (int)Math.Round(_lastNormalSize.Width);
+            var height = (int)Math.Round(_lastNormalSize.Height);
+
+            store.Save(root =>
+            {
+                root["launcherWindowMode"] = "remember";
+                root["launcherWindowWidth"] = width;
+                root["launcherWindowHeight"] = height;
+            });
+        }
+        catch (Exception error)
+        {
+            // 关窗时保存失败不能拦住退出
+            AppendLog("保存窗口尺寸失败：" + error.Message);
+        }
+    }
+
+    // ---------- 背景图（旧版 settings.backgroundImage） ----------
+
+    /// <summary>
+    /// settings.backgroundImage 存的是 `CMC/background/` 下的**文件名**；
+    /// 文件不在（用户手动删了）就静默退回纯色，不弹错。
+    /// </summary>
+    private void ApplyBackground()
+    {
+        var store = SettingsStore.Open(_paths);
+        var file = store.Text("backgroundImage");
+        var full = BackgroundImage.Resolve(_paths, file);
+
+        if (full is null)
+        {
+            BackgroundImageControl.Source = null;
+            BackgroundImageControl.IsVisible = false;
+            BackgroundScrim.IsVisible = false;
+            BackgroundRoot.Classes.Remove("bg-photo");
+            return;
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(full);
+            BackgroundImageControl.Source = new Avalonia.Media.Imaging.Bitmap(stream);
+            BackgroundImageControl.IsVisible = true;
+            BackgroundScrim.IsVisible = true;
+            // 卡片改成半透明（Styles/AppStyles.axaml 里的 Panel.bg-photo Border.card），
+            // 否则不透明的 #0B1018 会把墙纸整片盖死，只剩窗口四周 16px 的一条边。
+            BackgroundRoot.Classes.Add("bg-photo");
+        }
+        catch (Exception error)
+        {
+            AppendLog("加载背景图失败：" + error.Message);
+            BackgroundImageControl.Source = null;
+            BackgroundImageControl.IsVisible = false;
+            BackgroundScrim.IsVisible = false;
+            BackgroundRoot.Classes.Remove("bg-photo");
+        }
+    }
+
+    /// <summary>底部日志区显隐（settings.showLogPanel，缺省显示以保持原有观感）。</summary>
+    private void ApplyLogPanelVisibility()
+    {
+        ApplyLogPanelVisibility(SettingsStore.Open(_paths).Flag("showLogPanel", true));
+    }
+
+    private void ApplyLogPanelVisibility(bool visible) => LogPanel.IsVisible = visible;
 
     private void LoadVersions()
     {
@@ -377,7 +532,20 @@ public partial class MainWindow : Window
 
         var control = GetPage(page);
         PageHost.Content = control;
+        // 页面切换的淡入：时长取自「设置 → 动画」，关掉动画时等于瞬切
+        UiOptions.FadeIn(PageHost);
         if (control is ILauncherPage launcherPage) launcherPage.OnActivated();
+    }
+
+    /// <summary>
+    /// 版本页「下载新的 Mod / 资源包 / 光影 / 数据包」的入口：
+    /// 切到资源页并按当前版本的 mc 版本 + 加载器预填筛选（对应旧版 openResource）。
+    /// </summary>
+    public void OpenResource(string kind, string mcVersion, string loader)
+    {
+        ShowPage("resource");
+        if (GetPage("resource") is Pages.ResourcePage resourcePage)
+            resourcePage.Prefill(mcVersion, loader, kind);
     }
 
     /// <summary>下载页的「打开资源中心」：切到资源页（保留已有筛选状态）。</summary>
@@ -388,6 +556,19 @@ public partial class MainWindow : Window
     {
         ShowPage("resource");
         if (GetPage("resource") is Pages.ResourcePage page) _ = page.ImportLocalPackAsync();
+    }
+
+    /// <summary>
+    /// 设置页写盘之后的回调：重读内存/Java 等启动参数，并立刻应用那些会影响主窗口的项
+    /// （背景图、日志区显隐、动画时长），不能等下次启动。
+    /// </summary>
+    private void OnSettingsSaved()
+    {
+        _settings = CmcSettings.Load(_paths);
+        LoadVersions();
+        ApplyBackground();
+        ApplyLogPanelVisibility();
+        UiOptions.Load(_paths);
     }
 
     private Control GetPage(string page)
@@ -412,10 +593,10 @@ public partial class MainWindow : Window
         Control created = page switch
         {
             "accounts" => new Pages.AccountsPage(_paths, AppendLog, OnAccountsChanged),
-            "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => { _settings = CmcSettings.Load(_paths); LoadVersions(); }),
+            "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, OnSettingsSaved),
             "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions(), OpenResourcePage, ImportPackFromResourcePage),
             "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
-            "more" => new Pages.ComingSoonPage("更多", "帮助、关于、文件夹工具正在实现中。"),
+            "more" => new Pages.MorePage(_paths, AppendLog, ApplyLogPanelVisibility),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
         };
 

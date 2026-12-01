@@ -224,6 +224,8 @@
             <TextBlock x:Name="ModCountText" Classes="muted" Text="选择版本后读取 mods 目录" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <!-- 下载新的 Mod：跳资源中心并按本版本的 mc 版本 + 加载器预填筛选 -->
+            <Button Classes="ghost" Content="下载新的 Mod" Click="OnDownloadNewMod" />
             <Button x:Name="CheckUpdatesButton" Classes="ghost" Content="检查更新" Click="OnCheckUpdates" />
             <Button x:Name="ApplyUpdatesButton" Classes="ghost" Content="全部更新" IsEnabled="False"
                     Click="OnApplyUpdates" />
@@ -308,6 +310,9 @@
             <TextBlock x:Name="PacksHintText" Classes="muted" Text="" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <!-- 文案随子页（资源包/光影/数据包）变化，见 SetPackMode -->
+            <Button x:Name="DownloadNewPackButton" Classes="ghost" Content="下载新的资源包"
+                    Click="OnDownloadNewPack" />
             <Button Classes="ghost" Content="刷新" Click="OnRefreshPacks" />
             <Button Classes="ghost" Content="打开目录" Click="OnOpenPacksFolder" />
             <Button Classes="ghost" Content="从文件导入…" Click="OnImportPacks" />

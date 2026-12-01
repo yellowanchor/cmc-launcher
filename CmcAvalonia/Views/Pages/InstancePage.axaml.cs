@@ -693,8 +693,36 @@ public partial class InstancePage : UserControl, ILauncherPage
         };
 
         PacksSearch.Watermark = "搜索" + PacksTitle.Text + "名称";
+        DownloadNewPackButton.Content = "下载新的" + PacksTitle.Text;
         _ = LoadPacksAsync();
     }
+
+    // ===================== 「下载新的…」入口（交给主窗口切资源页） =====================
+
+    /// <summary>
+    /// 版本页各子页右上角的「下载新的…」：切到资源中心并按本版本的 mc 版本 + 加载器预填筛选。
+    /// 本页不自己建资源页——那样会有两份筛选状态，用户切回来看到的还是旧的。
+    /// </summary>
+    private void OpenResourcePage(string kind)
+    {
+        if (TopLevel.GetTopLevel(this) is not CmcAvalonia.Views.MainWindow main)
+        {
+            _log("找不到主窗口，无法切到资源中心");
+            return;
+        }
+
+        main.OpenResource(kind, _instance.McVersion, _instance.Loader);
+    }
+
+    private void OnDownloadNewMod(object? sender, RoutedEventArgs e) => OpenResourcePage("mod");
+
+    private void OnDownloadNewPack(object? sender, RoutedEventArgs e) =>
+        OpenResourcePage(_packFolder switch
+        {
+            "shaderpacks" => "shader",
+            "datapacks" => "datapack",
+            _ => "resourcepack"
+        });
 
     private async Task LoadPacksAsync()
     {

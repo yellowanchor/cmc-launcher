@@ -320,6 +320,38 @@
                       IsSnapToTickEnabled="True" ValueChanged="OnAnimSpeedChanged" />
               <TextBlock Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"
                          Text="0.5×（更慢）到 2.0×（更快）。" />
+
+              <!-- 启动器背景：图片复制进 CMC/background/，settings 只存文件名 -->
+              <Border BorderBrush="#1D2937" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="启动器背景" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="挑一张图片当启动器背景。图片会复制到 CMC/background/ 里，原图挪走或删掉都不影响；启动器会盖一层 80% 的深色蒙版保证文字清晰。" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="ghost" Content="选择图片…" Click="OnPickBackground" />
+                    <Button Classes="ghost" Content="清除" Click="OnClearBackground" />
+                    <TextBlock x:Name="BackgroundNameText" Classes="muted" VerticalAlignment="Center"
+                               Text="未设置" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                  </StackPanel>
+                  <TextBlock Classes="tiny" TextWrapping="Wrap"
+                             Text="系统文件对话框在受限环境里不可用，这里改成「粘贴图片路径」的输入框；也可以直接把完整路径粘进去。" />
+                </StackPanel>
+              </Border>
+
+              <!-- 启动器自己的窗口（和上面「游戏窗口」不是一回事） -->
+              <Border BorderBrush="#1D2937" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="启动器窗口" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="「记住上次尺寸」会在关闭启动器时把当前大小写进设置，下次启动保持；默认仍是 1180×800。" />
+                  <ComboBox x:Name="LauncherWindowModeBox" Classes="field" Width="240" HorizontalAlignment="Left">
+                    <ComboBoxItem Content="默认（1180 × 800）" Tag="default" />
+                    <ComboBoxItem Content="固定大小（不可拉伸）" Tag="fixed" />
+                    <ComboBoxItem Content="最大化启动" Tag="maximized" />
+                    <ComboBoxItem Content="记住上次尺寸" Tag="remember" />
+                  </ComboBox>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </Border>
 

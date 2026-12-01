@@ -316,4 +316,10 @@
     <Setter Property="Background" Value="#101A26" />
     <Setter Property="BorderBrush" Value="#2AAE73" />
   </Style>
+
+  <!-- 设了启动器背景图时，MainWindow 会给根 Panel 加 bg-photo 类：
+       卡片从 #0B1018 变成半透明，让墙纸从面板后面透出来（80% 的深色蒙版仍在最底层压着，保证文字可读）。 -->
+  <Style Selector="Panel.bg-photo Border.card">
+    <Setter Property="Background" Value="#330B1018" />
+  </Style>
 </Styles>
