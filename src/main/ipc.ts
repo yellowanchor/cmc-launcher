@@ -1727,16 +1727,19 @@ export function registerIpc(): void {
       return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
     }
 
-    // explorer.exe must be started as a *visible* process: launching it with
-    // STARTF_USESHOWWINDOW/SW_HIDE (Node's `windowsHide`) makes it die during DLL
-    // init with 0xC0000142 on Windows 11, which looked like "no permission".
-    const direct = spawnSync('explorer.exe', [dir], { timeout: 8000, stdio: 'ignore' })
-    if (!direct.error && (direct.status === 0 || direct.status === 1 || direct.status === null)) return null
+    // `/e,` forces "open this folder in a new Explorer window". A bare path can be
+    // swallowed by the already-running shell (DDE hand-off) and look like a dead
+    // button, while explorer itself exits 0.
+    const syncTry = spawnSync('explorer.exe', [`/e,${dir}`], { timeout: 8000, stdio: 'ignore' })
+    log(
+      'system',
+      `open folder ${dir}: explorer /e exit=${String(syncTry.status)} signal=${String(syncTry.signal)} error=${syncTry.error ? String(syncTry.error) : 'none'}`
+    )
+    if (!syncTry.error && (syncTry.status === 0 || syncTry.status === 1 || syncTry.status === null)) return null
 
-    // Async retry — a fresh process tree, no sync wait on the shell hand-off.
     const launched = await new Promise<boolean>((resolve) => {
-      const child = spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' })
-      const timer = setTimeout(() => resolve(true), 1200)
+      const child = spawn('explorer.exe', [`/e,${dir}`], { detached: true, stdio: 'ignore' })
+      const timer = setTimeout(() => resolve(true), 1500)
       child.once('error', () => {
         clearTimeout(timer)
         resolve(false)
@@ -1747,11 +1750,11 @@ export function registerIpc(): void {
         child.unref()
       })
     })
+    log('system', `open folder ${dir}: async retry launched=${String(launched)}`)
     if (launched) return null
 
-    // Give the user something that always works, even if the shell is blocked.
     clipboard.writeText(dir)
-    const reason = direct.error ? String(direct.error) : `explorer exit ${String(direct.status)}`
+    const reason = syncTry.error ? String(syncTry.error) : `explorer exit ${String(syncTry.status)}`
     return `打不开 ${dir}（${reason}）。路径已复制到剪贴板，可直接粘贴到资源管理器的地址栏。`
   }
 
