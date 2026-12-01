@@ -1727,6 +1727,13 @@ export function registerIpc(): void {
       return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
     }
 
+    // In-process ShellExecute first: it launches the shell without creating a child
+    // process, so it still works when spawning explorer.exe is blocked (some AV and
+    // AppCompat shims kill children with STATUS_DLL_INIT_FAILED / 0xC0000142).
+    const shellError = await shell.openPath(dir)
+    log('system', `open folder ${dir}: shell.openPath=${shellError === '' ? 'ok' : shellError}`)
+    if (shellError === '') return null
+
     // `/e,` forces "open this folder in a new Explorer window". A bare path can be
     // swallowed by the already-running shell (DDE hand-off) and look like a dead
     // button, while explorer itself exits 0.
