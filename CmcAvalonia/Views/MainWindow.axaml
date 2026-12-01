@@ -57,7 +57,7 @@
       </Border>
 
       <!-- right column: tabs + log -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
         <Grid Grid.Row="0" Grid.RowSpan="2">
           <!-- overview -->
           <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
@@ -94,8 +94,28 @@
 
         </Grid>
 
+        <!-- 崩溃横幅：崩溃判定成立后出现，分析中显示进度 -->
+        <Border x:Name="CrashBanner" Grid.Row="2" IsVisible="False" Margin="0,12,0,0" Padding="12,10"
+                CornerRadius="10" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="检测到异常退出" FontSize="13" FontWeight="SemiBold" Foreground="#F6C177" />
+                <TextBlock x:Name="CrashTypeText" FontSize="11.5" Foreground="#C9A46A" VerticalAlignment="Center" Text="" />
+              </StackPanel>
+              <TextBlock x:Name="CrashDetailText" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Text="" />
+              <TextBlock x:Name="CrashProgressText" Classes="muted" FontSize="11.5" IsVisible="False" Foreground="#3DD68C" Text="" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+              <Button x:Name="AnalyzeCrashButton" Classes="primary" Content="分析这次崩溃" Click="OnAnalyzeCrash" />
+              <Button x:Name="ViewAiReportButton" Classes="ghost" Content="查看 AI 报告" Click="OnViewAiReport" />
+              <Button x:Name="DismissCrashButton" Classes="ghost" Content="忽略" Click="OnDismissCrash" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
         <!-- log -->
-        <Border Grid.Row="2" Classes="card" Height="210" Margin="0,12,0,0" Padding="0">
+        <Border Grid.Row="3" Classes="card" Height="210" Margin="0,12,0,0" Padding="0">
           <DockPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,6">
               <TextBlock Classes="section" Text="运行日志" FontSize="13" />

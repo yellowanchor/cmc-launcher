@@ -15,6 +15,7 @@ using CmcAvalonia.Views.Pages;
 using Avalonia.Threading;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Auth;
+using CmcAvalonia.Core.Ai;
 
 namespace CmcAvalonia.Views;
 
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
         _accounts = AccountStore.Open(_paths, AppendLog);
         _gameLog = GameLog.For(_paths);
         _launcher = new MinecraftLauncher(_paths, AppendLog);
+        _launcher.CrashDetected += OnCrashDetected;
         RootText.Text = $"数据目录：{_paths.Root}";
         AppendLog("进程上下文：" + ProcessContext.Describe());
         RefreshAccountDisplay();
@@ -102,6 +104,10 @@ public partial class MainWindow : Window
         LaunchButton.IsEnabled = false;
         LaunchButton.Content = "启动中…";
         StatusText.Text = "启动中…";
+        _lastCrash = null;
+        _lastAnalysis = null;
+        CrashBanner.IsVisible = false;
+        CrashProgressText.IsVisible = false;
 
         // 微软账户：令牌快过期时用 refresh_token 静默续期；失效则引导重新登录
         if (account?.Type == AccountTypes.Msa)
@@ -591,5 +597,134 @@ public partial class MainWindow : Window
 
         // 还有积压就再排一次，让出事件循环，避免 UI 线程被刷日志独占
         if (more) Dispatcher.UIThread.Post(FlushLog);
+    }
+
+    // ===================== AI 崩溃分析（P8） =====================
+
+    private CrashDetection? _lastCrash;
+    private CrashAnalysis? _lastAnalysis;
+    private bool _analyzing;
+    private string? _lastReportDir;
+
+    /// <summary>MinecraftLauncher 在崩溃判定成立后回调（后台线程）→ 回到 UI 线程显示横幅。</summary>
+    private void OnCrashDetected(CrashDetection crash)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            _lastCrash = crash;
+            _lastAnalysis = null;
+            _lastReportDir = null;
+
+            CrashTypeText.Text = $"{crash.KindLabel} · 运行 {crash.Seconds:0.0} 秒";
+            CrashDetailText.Text = string.IsNullOrWhiteSpace(crash.Hint) ? crash.Verdict : crash.Hint;
+            CrashProgressText.IsVisible = false;
+            CrashProgressText.Text = string.Empty;
+            CrashBanner.IsVisible = true;
+
+            AppendLog("崩溃横幅已显示：可点「分析这次崩溃」手动分析。");
+            var config = AiConfig.Load(_paths);
+            if (config.Enabled && config.AutoAnalyze)
+            {
+                _ = RunAiAnalysisAsync(automatic: true);
+            }
+        });
+    }
+
+    private void OnDismissCrash(object? sender, RoutedEventArgs e)
+    {
+        CrashBanner.IsVisible = false;
+        CrashProgressText.IsVisible = false;
+        AppendLog("已忽略本次崩溃提示（报告文件仍保留在 CMC/ai/reports）。");
+    }
+
+    private void OnAnalyzeCrash(object? sender, RoutedEventArgs e) => _ = RunAiAnalysisAsync(automatic: false);
+
+    private void OnViewAiReport(object? sender, RoutedEventArgs e)
+    {
+        string? dir = _lastReportDir;
+        if (dir is null)
+        {
+            var latest = AiReports.List(_paths).FirstOrDefault();
+            dir = latest?.Dir;
+        }
+
+        if (dir is null)
+        {
+            CrashProgressText.IsVisible = true;
+            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F6C177"));
+            CrashProgressText.Text = "还没有 AI 报告：先点「分析这次崩溃」。";
+            return;
+        }
+
+        OpenAiReport(dir);
+    }
+
+    private void OpenAiReport(string dir)
+    {
+        try
+        {
+            var window = new AiReportWindow(_paths, dir, AppendLog);
+            window.ShowDialog(this);
+        }
+        catch (Exception error)
+        {
+            AppendLog("打开 AI 报告失败：" + error.Message);
+        }
+    }
+
+    /// <summary>手动/自动分析共用。<paramref name="automatic"/> 为 true 时受 cooldown 限制。</summary>
+    private async Task RunAiAnalysisAsync(bool automatic)
+    {
+        if (_analyzing || _lastCrash is null) return;
+
+        var crash = _lastCrash;
+        var config = AiConfig.Load(_paths);
+        if (!config.Enabled)
+        {
+            CrashProgressText.IsVisible = true;
+            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F6C177"));
+            CrashProgressText.Text = "AI 分析已关闭：请到「设置 → AI 崩溃分析」打开开关（并保存）。";
+            AppendLog("AI 分析已关闭，本次崩溃没有发送给任何服务。");
+            return;
+        }
+
+        _analyzing = true;
+        AnalyzeCrashButton.IsEnabled = false;
+        CrashProgressText.IsVisible = true;
+        CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#3DD68C"));
+        CrashProgressText.Text = automatic ? "正在自动分析…（采集上下文并请求模型）" : "正在分析…（采集上下文并请求模型）";
+
+        try
+        {
+            var analyzer = new AiAnalyzer(_paths, AppendLog);
+            var analysis = _lastAnalysis ?? analyzer.Prepare(crash, config.LogLines);
+            _lastAnalysis = analysis;
+            _lastReportDir = analysis.ContextDir;
+
+            var result = await analyzer.AnalyzeAsync(analysis, config, automatic);
+            if (result.Ok)
+            {
+                CrashProgressText.Text = result.Message + (result.MissingSections.Count == 0 ? "" : "（缺节已高亮）");
+                AppendLog(result.Message);
+                if (!automatic) OpenAiReport(analysis.ContextDir);
+            }
+            else
+            {
+                CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+                CrashProgressText.Text = result.Message;
+                AppendLog("AI 分析未完成：" + result.Message);
+            }
+        }
+        catch (Exception error)
+        {
+            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+            CrashProgressText.Text = "分析失败：" + error.Message;
+            AppendLog("AI 分析失败：" + error.Message);
+        }
+        finally
+        {
+            _analyzing = false;
+            AnalyzeCrashButton.IsEnabled = true;
+        }
     }
 }

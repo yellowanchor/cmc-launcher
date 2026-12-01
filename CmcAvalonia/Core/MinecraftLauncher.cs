@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using CmcAvalonia.Core.Ai;
 
 namespace CmcAvalonia.Core;
 
@@ -51,6 +52,12 @@ public sealed class MinecraftLauncher
         public double Seconds { get; init; }
         public string Summary => Crashed ? $"游戏异常退出（退出码 {ExitCode}）" : "游戏已退出";
     }
+
+    /// <summary>
+    /// 崩溃判定成立后的通知（P8 AI 崩溃分析用）。只做事件通知，不参与判定；
+    /// 处理器抛出的异常会被吞掉，绝不影响启动流程的返回值。
+    /// </summary>
+    public event Action<CrashDetection>? CrashDetected;
 
     public string? FindJava(InstanceInfo instance, CmcSettings settings)
     {
@@ -407,6 +414,27 @@ public sealed class MinecraftLauncher
         {
             verdict = "游戏正常退出";
             _log(verdict);
+        }
+
+        if (crashed)
+        {
+            try
+            {
+                CrashDetected?.Invoke(new CrashDetection
+                {
+                    Instance = instance,
+                    ExitCode = exitCode,
+                    Seconds = seconds,
+                    SawStopping = stopping,
+                    Hint = hint,
+                    Verdict = verdict,
+                    RecentLines = recent,
+                });
+            }
+            catch (Exception error)
+            {
+                _log("崩溃回调失败：" + error.Message);
+            }
         }
 
         return new LaunchResult

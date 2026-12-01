@@ -217,23 +217,58 @@
       </ScrollViewer>
 
       <!-- ========== Mod 管理 ========== -->
-      <Grid x:Name="ModsPanel" IsVisible="False" RowDefinitions="Auto,Auto,*">
+      <Grid x:Name="ModsPanel" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*">
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <TextBlock Classes="section" Text="Mod 管理" FontSize="15" />
             <TextBlock x:Name="ModCountText" Classes="muted" Text="选择版本后读取 mods 目录" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="CheckUpdatesButton" Classes="ghost" Content="检查更新" Click="OnCheckUpdates" />
+            <Button x:Name="ApplyUpdatesButton" Classes="ghost" Content="全部更新" IsEnabled="False"
+                    Click="OnApplyUpdates" />
             <Button Classes="ghost" Content="刷新" Click="OnRefreshMods" />
             <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsFolder" />
             <Button Classes="ghost" Content="从文件安装…" Click="OnInstallMod" />
           </StackPanel>
         </Grid>
 
-        <TextBox Grid.Row="1" x:Name="ModSearch" Classes="search" Watermark="搜索 Mod 名称 / 文件名"
+        <!-- 更新检查结果（默认隐藏） -->
+        <Border Grid.Row="1" x:Name="ModUpdatePanel" Classes="card" Padding="0" Margin="0,10,0,0" IsVisible="False">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="14,9,12,4">
+              <TextBlock Grid.Column="0" x:Name="ModUpdateSummaryText" Classes="muted" Text=""
+                         VerticalAlignment="Center" TextWrapping="Wrap" />
+              <Button Grid.Column="1" x:Name="UpdateCancelButton" Classes="ghost tiny" Content="取消"
+                      Margin="8,0,8,0" IsVisible="False" Click="OnCancelUpdates" />
+              <Button Grid.Column="2" Classes="ghost tiny" Content="关闭" Click="OnCloseUpdatePanel" />
+            </Grid>
+            <ScrollViewer MaxHeight="196" VerticalScrollBarVisibility="Auto">
+              <ItemsControl x:Name="ModUpdateList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,7">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="12.5" Foreground="#E6EDF6"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding VersionText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding StatusLabel}" FontSize="11.5" Width="76" TextAlignment="Right"
+                                     Foreground="{Binding StatusColor}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <TextBox Grid.Row="2" x:Name="ModSearch" Classes="search" Watermark="搜索 Mod 名称 / 文件名"
                  TextChanged="OnModSearchChanged" Margin="0,12,0,8" />
 
-        <Border Grid.Row="2" Classes="card" Padding="0">
+        <Border Grid.Row="3" Classes="card" Padding="0">
           <Grid>
             <ScrollViewer x:Name="ModScroll" VerticalScrollBarVisibility="Auto">
               <ItemsControl x:Name="ModList">

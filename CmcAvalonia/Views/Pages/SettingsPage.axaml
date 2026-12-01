@@ -30,6 +30,7 @@
           <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownloadClicked" />
           <Button x:Name="NavCommunity" Classes="nav" Content="社区资源" Click="OnNavCommunityClicked" />
           <Button x:Name="NavNetwork" Classes="nav" Content="网络与界面" Click="OnNavNetworkClicked" />
+          <Button x:Name="NavAi" Classes="nav" Content="AI 崩溃分析" Click="OnNavAiClicked" />
         </StackPanel>
       </Border>
 
@@ -319,6 +320,116 @@
                       IsSnapToTickEnabled="True" ValueChanged="OnAnimSpeedChanged" />
               <TextBlock Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"
                          Text="0.5×（更慢）到 2.0×（更快）。" />
+            </StackPanel>
+          </Border>
+
+          <!-- ========== AI 崩溃分析 ========== -->
+          <Border x:Name="CardAi" Classes="card" IsVisible="False">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="AI 崩溃分析" />
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="可选功能，默认关闭。打开后，游戏异常退出时可以把手动/自动把崩溃上下文发给 AI 分析，报告保存在 CMC/ai/reports。密钥用 Windows DPAPI 加密后写进 CMC/ai/keys.json，不会明文落盘。" />
+
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="启用 AI 崩溃分析" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="AiEnableHintText" Classes="muted" TextWrapping="Wrap" Text="关闭时：不收集上下文、不发送请求，也拒绝保存密钥。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="AiSwitch" Classes="switch" Content="关" AutomationProperties.AutomationId="ai-switch"
+                        VerticalAlignment="Center" Click="OnAiToggleEnabled" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="崩溃后自动分析" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock x:Name="AiAutoHintText" Classes="muted" TextWrapping="Wrap" Text="只在总开关打开时生效；两次自动分析之间至少间隔下面的冷却秒数。" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="AiAutoSwitch" Classes="switch" Content="关" AutomationProperties.AutomationId="ai-auto"
+                        VerticalAlignment="Center" Click="OnAiToggleAuto" />
+              </Grid>
+
+              <Border Height="1" Background="#141C27" />
+
+              <Grid ColumnDefinitions="*,260">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="分析来源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="OpenAI 兼容接口（DeepSeek / 通义 / 本地 vLLM 等），或在本机跑命令行 agent。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="AiProviderBox" Classes="field" AutomationProperties.AutomationId="ai-provider" SelectionChanged="OnAiProviderChanged">
+                  <ComboBoxItem Content="OpenAI 兼容接口" Tag="openai-compatible" />
+                  <ComboBoxItem Content="本地 agent 命令行" Tag="local-agent" />
+                </ComboBox>
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="服务地址" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="AiBaseUrlBox" Classes="field" AutomationProperties.AutomationId="ai-baseurl" Watermark="https://api.openai.com/v1" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="要写到 /v1 这一层，程序会自己拼 /chat/completions；已填 /chat/completions 也能识别。" />
+              </StackPanel>
+
+              <Grid ColumnDefinitions="*,*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="模型" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBox x:Name="AiModelBox" Classes="field" AutomationProperties.AutomationId="ai-model" Watermark="gpt-4o-mini" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4" Margin="16,0,0,0">
+                  <TextBlock Text="API 密钥" FontSize="12.5" Foreground="#C7D3E2" />
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBox Grid.Column="0" x:Name="AiKeyBox" Classes="field" AutomationProperties.AutomationId="ai-key" PasswordChar="●"
+                             Watermark="粘贴密钥后点「保存密钥」" />
+                    <Button Grid.Column="1" Classes="ghost" Content="保存" AutomationProperties.AutomationId="ai-save-key" Margin="8,0,0,0" Click="OnAiSaveKey" />
+                    <Button Grid.Column="2" Classes="ghost" Content="清除" AutomationProperties.AutomationId="ai-clear-key" Margin="6,0,0,0" Click="OnAiClearKey" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="AiKeyStatusText" Classes="muted" TextWrapping="Wrap" Text="" />
+
+              <StackPanel x:Name="AiAgentPanel" Spacing="4" IsVisible="False">
+                <TextBlock Text="本地 agent 命令模板" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBox x:Name="AiAgentCommandBox" Classes="field"
+                         Watermark="例如 codex exec --skip-git-repo-check -  （可用占位符见下方说明）" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="支持占位符：{promptFile} 提示词文件、{context} context.json、{report} 报告目录、{prompt} 提示词正文。不写占位符时，提示词文件路径会自动追加到命令末尾；命令的 stdout 就是报告正文。" />
+              </StackPanel>
+
+              <Border Height="1" Background="#141C27" />
+
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                  <TextBlock Text="自动分析冷却（秒）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBox x:Name="AiCooldownBox" Classes="field" AutomationProperties.AutomationId="ai-cooldown" Watermark="120" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4" Margin="16,0,0,0">
+                  <TextBlock Text="温度（0–2）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBox x:Name="AiTempBox" Classes="field" Watermark="0.2" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" Margin="0,10,0,0">
+                  <TextBlock Text="最大输出 tokens" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBox x:Name="AiMaxTokensBox" Classes="field" Watermark="1800" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4" Margin="16,10,0,0">
+                  <TextBlock Text="上下文日志行数（每份）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBox x:Name="AiLogLinesBox" Classes="field" Watermark="400" />
+                </StackPanel>
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="报告目录" FontSize="12.5" Foreground="#C7D3E2" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" x:Name="AiReportDirText" Classes="muted" TextWrapping="Wrap"
+                             VerticalAlignment="Center" Text="CMC/ai/reports" />
+                  <Button Grid.Column="1" Classes="ghost" Content="打开报告目录" Click="OnAiOpenReportDir" />
+                </Grid>
+                <TextBlock x:Name="AiReportHintText" Classes="muted" TextWrapping="Wrap"
+                           Text="每份报告包含 context.json / context.md / report.md / meta.json，并覆盖 latest.md 与 latest.context.json。" />
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="AiSaveButton" Classes="primary" Content="保存 AI 设置" Click="OnAiSave" />
+                <Button x:Name="AiTestButton" Classes="ghost" Content="测试连接" AutomationProperties.AutomationId="ai-test" Click="OnAiTest" />
+                <TextBlock x:Name="AiStatusText" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="" />
+              </StackPanel>
             </StackPanel>
           </Border>
 

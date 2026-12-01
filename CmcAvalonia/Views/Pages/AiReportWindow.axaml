@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Pages.AiReportWindow"
+        x:CompileBindings="False"
+        Title="AI 崩溃报告"
+        Width="920" Height="740" MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="#070B10">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="22,18,22,10">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock x:Name="TitleText" Classes="section" FontSize="17" Text="AI 崩溃报告" />
+        <Border Classes="badge" VerticalAlignment="Center">
+          <TextBlock x:Name="SourceText" FontSize="11" Foreground="#9FE8C0" Text="来源：AI" />
+        </Border>
+        <Border Classes="badge" VerticalAlignment="Center">
+          <TextBlock x:Name="CompleteText" FontSize="11" Foreground="#9FE8C0" Text="六节齐全" />
+        </Border>
+      </StackPanel>
+      <TextBlock x:Name="PathText" Classes="muted" TextTrimming="CharacterEllipsis" Text="" />
+    </StackPanel>
+
+    <!-- 缺节提示：醒目橙色条 -->
+    <Border Grid.Row="1" x:Name="MissingBanner" IsVisible="False" Margin="22,0,22,10" Padding="12,8"
+            CornerRadius="8" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
+      <TextBlock x:Name="MissingText" FontSize="12" Foreground="#F6C177" TextWrapping="Wrap" Text="" />
+    </Border>
+
+    <ScrollViewer Grid.Row="2" Margin="22,0,22,0" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="ReportBody" Spacing="6" Margin="0,0,8,12" />
+    </ScrollViewer>
+
+    <Border Grid.Row="3" Classes="card" Margin="22,10,22,16" Padding="14,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0" x:Name="StatusText" Classes="muted" VerticalAlignment="Center"
+                   TextWrapping="Wrap" Text="" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="OpenDirButton" Classes="ghost" Content="打开报告目录" Click="OnOpenDir" />
+          <Button x:Name="DeleteButton" Classes="ghost" Content="删除报告" Click="OnDelete" />
+          <Button Classes="primary" Content="关闭" Click="OnClose" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

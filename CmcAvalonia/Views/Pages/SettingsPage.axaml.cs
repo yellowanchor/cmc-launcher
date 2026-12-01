@@ -23,7 +23,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#F87171"));
 
     // 左侧分组标签，顺序必须与 _navButtons/_cards 一致
-    private static readonly string[] NavTags = { "start", "java", "window", "download", "community", "network" };
+    private static readonly string[] NavTags = { "start", "java", "window", "download", "community", "network", "ai" };
 
     private readonly CmcPaths _paths;
     private readonly CmcSettings _settings;
@@ -71,12 +71,13 @@ public partial class SettingsPage : UserControl, ILauncherPage
     /// <summary>两个构造函数共用的初始化：绑定左栏分组、显示第一组、读入当前配置。</summary>
     private void InitializePage()
     {
-        _navButtons.AddRange(new[] { NavStart, NavJava, NavWindow, NavDownload, NavCommunity, NavNetwork });
-        _cards.AddRange(new[] { CardStart, CardJava, CardWindow, CardDownload, CardCommunity, CardNetwork });
+        _navButtons.AddRange(new[] { NavStart, NavJava, NavWindow, NavDownload, NavCommunity, NavNetwork, NavAi });
+        _cards.AddRange(new[] { CardStart, CardJava, CardWindow, CardDownload, CardCommunity, CardNetwork, CardAi });
 
         ConfigPathText.Text = "配置文件：" + _store.FilePath;
         ShowSection("start");
         LoadValues();
+        LoadAiValues();
     }
 
     public void OnActivated()
@@ -172,6 +173,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private void OnReload(object? sender, RoutedEventArgs e)
     {
         LoadValues();
+        LoadAiValues();
         SetStatus("已重新载入 CMC/settings.json。", true);
         _log("设置已重新载入");
     }
