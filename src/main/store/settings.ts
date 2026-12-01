@@ -93,6 +93,7 @@ export function defaultSettings(): Settings {
     languageAutoZh: true,
     network: { retries: 2, proxy: '' },
     interface: { animations: true, animSpeed: 1 },
+    cloud: { enabled: false, url: '', user: '', remoteDir: 'mcsave' },
     curseForgeKey: '',
     msClientId: '',
     closeToTray: true,

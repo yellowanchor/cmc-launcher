@@ -136,6 +136,17 @@ export default function App(): React.JSX.Element {
   const [draggingFile, setDraggingFile] = useState(false)
   const [tasks, setTasks] = useState<TaskView[]>([])
   const [error, setError] = useState<string | null>(null)
+
+  // API helpers (opening folders, copying paths) cannot reach the App's state
+  // directly; they broadcast on this channel instead of failing silently.
+  useEffect(() => {
+    const onError = (event: Event): void => {
+      const detail = (event as CustomEvent<string>).detail
+      if (typeof detail === 'string' && detail.length > 0) setError(detail)
+    }
+    window.addEventListener('cmc:error', onError)
+    return () => window.removeEventListener('cmc:error', onError)
+  }, [])
   const [curseKeyDraft, setCurseKeyDraft] = useState('')
   const [testingCurseKey, setTestingCurseKey] = useState(false)
   const [curseStatus, setCurseStatus] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)

@@ -587,9 +587,12 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
       const sourceJson = join(destDir, 'versions', versionId2, `${versionId2}.json`)
       if (exists(sourceJson)) copyFileSync(sourceJson, join(registryDir, `${versionId2}.json`))
     }
+    // Fat packs ship their own `versions/<名字>`; that name IS the pack name.
+    // Never overwrite it with the archive title — the folder on disk is what the
+    // user sees in PCL and in the game, so the two must stay identical.
     await ensureInstance({
       versionId,
-      name: (request.name || descriptor.name || versionId).trim(),
+      name: versionId,
       mcVersion,
       ...(descriptor.loader ? { loader: descriptor.loader } : {}),
       isolation: false,
@@ -618,22 +621,34 @@ export async function installModpack(request: ModpackInstallRequest): Promise<Mo
   }
   const mcVersion = descriptor.mcVersion
 
+  // Name the version folder after the pack (PCL does the same: `versions/落幕曲`),
+  // instead of the loader default like `1.20.1-Forge 47.4.29`. Sorting a pack out
+  // of a folder full of loader builds is what made the list unreadable.
+  const packName = (request.name || descriptor.name || '').trim()
   let versionId: string
   if (descriptor.loader) {
     const result = await installLoader({
       mcVersion,
       type: descriptor.loader.type,
       version: descriptor.loader.version,
+      ...(packName ? { name: packName } : {}),
       onProgress: emit,
       signal: request.signal
     })
     versionId = result.versionId
   } else {
-    const result = await installVanilla(mcVersion, { mcVersion, loader: null, onProgress: emit, signal: request.signal })
+    const label = packName || mcVersion
+    const result = await installVanilla(label, {
+      mcVersion,
+      aliasOf: label === mcVersion ? undefined : mcVersion,
+      loader: null,
+      onProgress: emit,
+      signal: request.signal
+    })
     versionId = result.versionId
   }
 
-  const displayName = (request.name || descriptor.name || defaultVersionName(mcVersion, 'vanilla', '')).trim()
+  const displayName = versionId
   await ensureInstance({
     versionId,
     name: displayName,

@@ -510,10 +510,22 @@ export const appearance = {
   backgroundData: (): Promise<string | null> => unwrap<string | null>(bridge.appearance.backgroundData())
 }
 
-export const openFolder = (target: string): Promise<string> => unwrap<string>(bridge.openFolder(target))
+/**
+ * "Open folder" buttons used to swallow every failure, so a denied Explorer
+ * launch looked like a dead button. Surface the reason through the app-wide
+ * toast (`cmc:error`) and keep rejecting for callers that want to handle it.
+ */
+const reportOpenFailure = (error: unknown): never => {
+  const message = error instanceof Error ? error.message : String(error)
+  window.dispatchEvent(new CustomEvent('cmc:error', { detail: message }))
+  throw error
+}
+
+export const openFolder = (target: string): Promise<string> =>
+  unwrap<string>(bridge.openFolder(target)).catch(reportOpenFailure)
 
 export const openInstanceFolder = (id: string, kind: string): Promise<string> =>
-  unwrap<string>(bridge.openInstanceFolder(id, kind))
+  unwrap<string>(bridge.openInstanceFolder(id, kind)).catch(reportOpenFailure)
 
 /** Open a link in the system browser (only http/https survive the IPC guard). */
 export const openUrl = (url: string): Promise<boolean> => unwrap<boolean>(bridge.openUrl(url))

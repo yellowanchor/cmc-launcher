@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, shell, app, dialog, screen } from 'electron'
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { basename, dirname, extname, join } from 'node:path'
 import {
   CH,
@@ -24,6 +25,18 @@ import {
 } from '@shared/types'
 import type { AiEvent } from '@shared/ai'
 import { getPaths, instanceGameDir } from './paths'
+import {
+  cloudAuthOf,
+  deleteRemoteSave,
+  downloadSave,
+  duplicateSave,
+  listLocalSaves,
+  listRemoteSaves,
+  savesDir,
+  uploadSave
+} from './core/cloudSaves'
+import { getCloudPassword, hasCloudPassword, setCloudPassword } from './store/cloud'
+import { testConnection } from './core/webdav'
 import { exists } from './util/fsx'
 import { readFolderIcons, type IconFolder } from './core/fileIcons'
 import { lookupModInfo } from './core/modrinthLookup'
@@ -800,6 +813,124 @@ export function registerIpc(): void {
     }
   })
 
+
+  // ---- Cloud saves (P4) -------------------------------------------------
+  const cloudConfig = async (): Promise<{ enabled: boolean; url: string; user: string; remoteDir: string }> => {
+    const settings = await loadSettings()
+    return settings.cloud
+  }
+
+  const cloudAuth = async (): Promise<ReturnType<typeof cloudAuthOf> | null> => {
+    const config = await cloudConfig()
+    if (!config.url.trim()) return null
+    const password = await getCloudPassword()
+    return cloudAuthOf({ url: config.url, user: config.user, password })
+  }
+
+  const requireInstance = async (versionId: string) => {
+    const instance = await readVersionDetail(versionId)
+    if (!instance) throw new Error(`版本 ${versionId} 不存在`)
+    return instance
+  }
+
+  ipcMain.handle(CH.cloudPasswordHas, async () => ok({ has: await hasCloudPassword() }))
+
+  ipcMain.handle(CH.cloudPasswordSet, async (_e, value: string) => {
+    try {
+      const result = await setCloudPassword(String(value ?? '').trim())
+      if (!result.ok) return fail('INVALID_ARG', result.error ?? '密码保存失败')
+      log('system', 'WebDAV credential updated')
+      return ok({ ok: true })
+    } catch (error) {
+      return fail('INTERNAL', `保存 WebDAV 密码失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.cloudTest, async () => {
+    const auth = await cloudAuth()
+    if (!auth) return fail('INVALID_ARG', '先在设置里填写 WebDAV 地址')
+    const result = await testConnection(auth)
+    return result.ok ? ok(result) : fail('NETWORK', result.message)
+  })
+
+  ipcMain.handle(CH.saveListLocal, async (_e, versionId: string) => {
+    try {
+      const instance = await requireInstance(versionId)
+      return ok(listLocalSaves(instanceGameDir(instance)))
+    } catch (error) {
+      return fail('INTERNAL', `读取本地存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveRemoteList, async (_e, versionId: string) => {
+    const auth = await cloudAuth()
+    if (!auth) return fail('INVALID_ARG', '先在设置里配置 WebDAV')
+    try {
+      const config = await cloudConfig()
+      return ok(await listRemoteSaves(auth, config.remoteDir || 'mcsave', versionId))
+    } catch (error) {
+      return fail('NETWORK', `读取云端存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveUpload, async (_e, versionId: string, name: string) => {
+    const auth = await cloudAuth()
+    if (!auth) return fail('INVALID_ARG', '先在设置里配置 WebDAV')
+    if (!name) return fail('INVALID_ARG', '存档名不能为空')
+    try {
+      const instance = await requireInstance(versionId)
+      const config = await cloudConfig()
+      const result = await uploadSave(auth, config.remoteDir || 'mcsave', instanceGameDir(instance), versionId, name)
+      log('system', `cloud save uploaded: ${name} (${result.bytes} bytes)`)
+      return ok(result)
+    } catch (error) {
+      return fail('NETWORK', `上传存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveDownload, async (_e, versionId: string, name: string) => {
+    const auth = await cloudAuth()
+    if (!auth) return fail('INVALID_ARG', '先在设置里配置 WebDAV')
+    try {
+      const instance = await requireInstance(versionId)
+      const config = await cloudConfig()
+      const result = await downloadSave(auth, config.remoteDir || 'mcsave', instanceGameDir(instance), versionId, name)
+      log('system', `cloud save downloaded: ${name}${result.movedAside ? ` (local moved to ${result.movedAside})` : ''}`)
+      return ok(result)
+    } catch (error) {
+      return fail('NETWORK', `下载存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveRemoteDelete, async (_e, versionId: string, name: string) => {
+    const auth = await cloudAuth()
+    if (!auth) return fail('INVALID_ARG', '先在设置里配置 WebDAV')
+    try {
+      const config = await cloudConfig()
+      await deleteRemoteSave(auth, config.remoteDir || 'mcsave', versionId, name)
+      return ok({ ok: true })
+    } catch (error) {
+      return fail('NETWORK', `删除云端存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveDuplicate, async (_e, versionId: string, name: string, nextName: string) => {
+    try {
+      const instance = await requireInstance(versionId)
+      return ok({ name: await duplicateSave(instanceGameDir(instance), name, nextName) })
+    } catch (error) {
+      return fail('INTERNAL', `复制存档失败：${String(error)}`)
+    }
+  })
+
+  ipcMain.handle(CH.saveOpenFolder, async (_e, versionId: string) => {
+    const instance = await requireInstance(versionId)
+    const dir = savesDir(instanceGameDir(instance))
+    const opening = await openFolderOrExplain(dir)
+    if (opening) return fail('INVALID_ARG', opening)
+    return ok({ dir })
+  })
+
   ipcMain.handle(CH.versionSkinPreset, async (_e, accountId: string, preset: string) => {
     if (typeof accountId !== 'string' || accountId === '') return fail('INVALID_ARG', '账户 id 不能为空')
     if (preset !== 'steve' && preset !== 'alex' && preset !== 'random') {
@@ -1089,8 +1220,8 @@ export function registerIpc(): void {
       logs: join(detail.gameDir, 'logs')
     }
     const dir = named[kind] ?? detail.versionDir
-    await mkdir(dir, { recursive: true })
-    await shell.openPath(dir)
+    const opening = await openFolderOrExplain(dir)
+    if (opening) return fail('INVALID_ARG', opening)
     return ok(dir)
   })
 
@@ -1583,6 +1714,37 @@ export function registerIpc(): void {
     }
   })
 
+  /**
+   * Explorer needs a normal user token (ShellExecute / COM). If the launcher was
+   * spawned by a restricted parent — a CI job, a sandbox, a scheduler task — every
+   * "open folder" button silently does nothing or fails with ERROR_ACCESS_DENIED.
+   * Try the three usual routes and return the real reason so the UI can show it.
+   */
+  const openFolderOrExplain = async (dir: string): Promise<string | null> => {
+    try {
+      await mkdir(dir, { recursive: true })
+    } catch (error) {
+      return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
+    }
+    const shellError = await shell.openPath(dir)
+    if (!shellError) return null
+
+    // Route 2: ask explorer directly (no ShellExecute, no COM).
+    const direct = spawnSync('explorer.exe', [dir], { timeout: 6000, windowsHide: true })
+    if (!direct.error && (direct.status === 0 || direct.status === 1)) return null
+
+    // Route 3: classic `start` through cmd.
+    const viaCmd = spawnSync('cmd.exe', ['/c', 'start', '', dir], { timeout: 6000, windowsHide: true })
+    if (!viaCmd.error && viaCmd.status === 0) return null
+
+    const details = [
+      `shell.openPath: ${shellError}`,
+      direct.error ? `explorer: ${String(direct.error)}` : `explorer exit ${String(direct.status)}`,
+      viaCmd.error ? `cmd: ${String(viaCmd.error)}` : `cmd exit ${String(viaCmd.status)}`
+    ]
+    return `打不开 ${dir}（${details.join('；')}）`
+  }
+
   ipcMain.handle(CH.openFolder, async (_e, target: string) => {
     const paths = getPaths()
     const map: Record<string, string> = {
@@ -1594,7 +1756,8 @@ export function registerIpc(): void {
       instancesData: paths.instancesDir
     }
     const dir = map[target] ?? paths.root
-    await shell.openPath(dir)
+    const opening = await openFolderOrExplain(dir)
+    if (opening) return fail('INVALID_ARG', opening)
     return ok(dir)
   })
 

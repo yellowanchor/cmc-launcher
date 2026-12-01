@@ -157,6 +157,15 @@ export interface Settings {
     /** Motion speed multiplier: 0.5 = half speed, 2 = twice as fast. */
     animSpeed: number
   }
+  /** Cloud saves (WebDAV). The password lives in `CMC/cloud.json`, never here. */
+  cloud: {
+    enabled: boolean
+    /** Collection URL, e.g. `https://dav.jianguoyun.com/dav/`. */
+    url: string
+    user: string
+    /** Remote folder that holds `<version>/<world>.zip`. */
+    remoteDir: string
+  }
   curseForgeKey: string
   msClientId: string
   closeToTray: boolean
@@ -675,6 +684,17 @@ export const CH = {
   curseTest: 'curse:test',
   modsApplyUpdates: 'mods:applyUpdates',
   versionModpackUpdate: 'version:modpackUpdate',
+  cloudTest: 'cloud:test',
+  cloudPasswordHas: 'cloud:password:has',
+  cloudPasswordSet: 'cloud:password:set',
+  saveListLocal: 'save:listLocal',
+  saveZip: 'save:zip',
+  saveRemoteList: 'save:remoteList',
+  saveUpload: 'save:upload',
+  saveDownload: 'save:download',
+  saveRemoteDelete: 'save:remoteDelete',
+  saveDuplicate: 'save:duplicate',
+  saveOpenFolder: 'save:openFolder',
   versionIcon: 'version:icon',
   versionSetIcon: 'version:setIcon',
   iconList: 'icons:list',
