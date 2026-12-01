@@ -54,6 +54,8 @@ public partial class DownloadPage : UserControl, ILauncherPage
     private readonly CmcPaths _paths;
     private readonly Action<string> _log;
     private readonly Action? _onVersionsChanged;
+    private readonly Action? _onOpenResource;
+    private readonly Action? _onImportPack;
 
     private CmcSettings _settings;
     private SettingsStore _store;
@@ -80,16 +82,21 @@ public partial class DownloadPage : UserControl, ILauncherPage
             CmcPaths.Resolve(Array.Empty<string>()),
             CmcSettings.Load(CmcPaths.Resolve(Array.Empty<string>())),
             _ => { },
+            null,
+            null,
             null)
     {
     }
 
-    public DownloadPage(CmcPaths paths, CmcSettings settings, Action<string> log, Action? onVersionsChanged)
+    public DownloadPage(CmcPaths paths, CmcSettings settings, Action<string> log, Action? onVersionsChanged,
+        Action? onOpenResource = null, Action? onImportPack = null)
     {
         _paths = paths;
         _settings = settings;
         _log = log ?? (_ => { });
         _onVersionsChanged = onVersionsChanged;
+        _onOpenResource = onOpenResource;
+        _onImportPack = onImportPack;
 
         InitializeComponent();
 
@@ -116,6 +123,32 @@ public partial class DownloadPage : UserControl, ILauncherPage
     }
 
     // ==================== 生命周期 ====================
+
+    /// <summary>社区资源卡的「打开资源中心」：交给 MainWindow 切页。</summary>
+    private void OnOpenResourceClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_onOpenResource is null)
+        {
+            AppendHint("资源中心入口没有接线（OnOpenResource 为空）。");
+            return;
+        }
+
+        _onOpenResource();
+    }
+
+    /// <summary>社区资源卡的「导入整合包」：切到资源页并弹导入对话框。</summary>
+    private void OnImportPackClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_onImportPack is null)
+        {
+            AppendHint("整合包导入入口没有接线（OnImportPack 为空）。");
+            return;
+        }
+
+        _onImportPack();
+    }
+
+    private void AppendHint(string text) => _log("下载页：" + text);
 
     public void OnActivated()
     {

@@ -324,6 +324,8 @@ public partial class MainWindow : Window
 
     private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
 
+    private void OnNavResource(object? sender, RoutedEventArgs e) => ShowPage("resource");
+
     private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
 
     private void OnNavMore(object? sender, RoutedEventArgs e) => ShowPage("more");
@@ -361,6 +363,7 @@ public partial class MainWindow : Window
         NavVersion.Classes.Set("active", page == "instance");
         NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
+        NavResource.Classes.Set("active", page == "resource");
         NavSettings.Classes.Set("active", page == "settings");
         NavMore.Classes.Set("active", page == "more");
 
@@ -369,6 +372,16 @@ public partial class MainWindow : Window
         var control = GetPage(page);
         PageHost.Content = control;
         if (control is ILauncherPage launcherPage) launcherPage.OnActivated();
+    }
+
+    /// <summary>下载页的「打开资源中心」：切到资源页（保留已有筛选状态）。</summary>
+    private void OpenResourcePage() => ShowPage("resource");
+
+    /// <summary>下载页快捷卡的「导入整合包」：切到资源页并直接弹导入对话框。</summary>
+    private void ImportPackFromResourcePage()
+    {
+        ShowPage("resource");
+        if (GetPage("resource") is Pages.ResourcePage page) _ = page.ImportLocalPackAsync();
     }
 
     private Control GetPage(string page)
@@ -394,7 +407,8 @@ public partial class MainWindow : Window
         {
             "accounts" => new Pages.AccountsPage(_paths, AppendLog, OnAccountsChanged),
             "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => { _settings = CmcSettings.Load(_paths); LoadVersions(); }),
-            "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions()),
+            "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions(), OpenResourcePage, ImportPackFromResourcePage),
+            "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
             "more" => new Pages.ComingSoonPage("更多", "帮助、关于、文件夹工具正在实现中。"),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
         };

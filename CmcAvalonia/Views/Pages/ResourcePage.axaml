@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.ResourcePage">
+  <!-- 资源中心：左侧分类 + 顶部筛选 → 左列表 / 右详情 -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,14,18,14">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="section" Text="资源中心" />
+        <TextBlock Classes="muted" Text="检索 Modrinth / CurseForge，一键装到指定实例；也支持导入本地整合包。" />
+      </StackPanel>
+      <Button x:Name="ImportButton" Grid.Column="1" Classes="ghost" Content="导入本地整合包"
+              VerticalAlignment="Center" Click="OnImportClicked" />
+    </Grid>
+
+    <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,10">
+      <WrapPanel x:Name="KindBar" Orientation="Horizontal" />
+      <WrapPanel x:Name="FilterBar" Orientation="Horizontal">
+        <TextBox x:Name="SearchBox" Width="280" Margin="0,0,8,6" Classes="search"
+                 Watermark="搜索名称 / 关键词（回车开始搜索）" />
+        <ComboBox x:Name="VersionBox" Width="130" Margin="0,0,8,6" Classes="field" />
+        <ComboBox x:Name="LoaderBox" Width="120" Margin="0,0,8,6" Classes="field" />
+        <ComboBox x:Name="SortBox" Width="110" Margin="0,0,8,6" Classes="field" />
+        <ComboBox x:Name="SourceBox" Width="200" Margin="0,0,8,6" Classes="field" />
+        <Button x:Name="SearchButton" Content="搜索" Classes="primary" Margin="0,0,8,6"
+                Click="OnSearchClicked" />
+      </WrapPanel>
+      <TextBlock x:Name="NoticeText" Classes="tiny" TextWrapping="Wrap" IsVisible="False" />
+    </StackPanel>
+
+    <Grid Grid.Row="2" x:Name="BodyGrid" ColumnDefinitions="*,380">
+      <Border x:Name="ListCard" Grid.Column="0" Classes="card" Padding="0">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="HitList" Spacing="2" Margin="8" />
+          </ScrollViewer>
+          <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="#1D2937" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button x:Name="PrevButton" Classes="tiny" Content="上一页" Click="OnPrevClicked" />
+              <TextBlock x:Name="PageText" Classes="muted" HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
+              <Button x:Name="NextButton" Grid.Column="2" Classes="tiny" Content="下一页"
+                      Click="OnNextClicked" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <Border x:Name="DetailCard" Grid.Column="1" Classes="card" Margin="12,0,0,0">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border x:Name="DetailIconHost" Width="52" Height="52" CornerRadius="10"
+                    Background="#0A1119" BorderBrush="#1D2937" BorderThickness="1"
+                    ClipToBounds="True" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="3">
+              <TextBlock x:Name="DetailTitle" Classes="section" Text="未选择条目" TextWrapping="Wrap" />
+              <TextBlock x:Name="DetailMeta" Classes="tiny" Text="在左侧点一个条目查看详情"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="6">
+            <TextBlock Classes="muted" Text="安装到" />
+            <ComboBox x:Name="TargetBox" Classes="field" HorizontalAlignment="Stretch" />
+            <TextBlock x:Name="DetailStatus" Classes="tiny" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <Grid Grid.Row="2" Margin="0,8,0,0" RowDefinitions="Auto,Auto,*">
+            <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <TextBlock x:Name="DetailDesc" Classes="muted" TextWrapping="Wrap" />
+            </ScrollViewer>
+            <TextBlock Grid.Row="1" Classes="section" Text="版本" Margin="0,10,0,0" />
+            <ScrollViewer Grid.Row="2" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="VersionList" Spacing="4" />
+            </ScrollViewer>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Border x:Name="TaskCard" Grid.Row="3" Classes="card" IsVisible="False" Margin="0,10,0,0">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="muted" Text="资源任务（可取消）" />
+        <StackPanel x:Name="TaskList" Spacing="4" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>
