@@ -1,10 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CmcAvalonia.Core;
 
@@ -17,6 +22,11 @@ public partial class MainWindow : Window
     private InstanceInfo? _selected;
     private readonly MinecraftLauncher _launcher;
     private bool _launching;
+
+    private List<ModEntry> _mods = new();
+    private string _modFilter = string.Empty;
+    private bool _modsLoading;
+    private string _modsVersionId = string.Empty;
 
     public MainWindow()
     {
@@ -61,6 +71,8 @@ public partial class MainWindow : Window
         LaunchButton.IsEnabled = true;
         StatusText.Text = java is null ? "缺少 Java，无法启动" : "准备就绪";
         if (java is null) LaunchButton.IsEnabled = false;
+
+        _ = LoadModsAsync(_selected);
     }
 
     private async void OnLaunch(object? sender, RoutedEventArgs e)
@@ -101,7 +113,7 @@ public partial class MainWindow : Window
     private void OnOpenModsDir(object? sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        OpenFolder(Path.Combine(_selected.GameDir(_paths), "mods"));
+        OpenFolder(ModManager.ModsDir(_selected, _paths));
     }
 
     private void OpenFolder(string dir)
@@ -118,6 +130,204 @@ public partial class MainWindow : Window
     }
 
     private void OnClearLog(object? sender, RoutedEventArgs e) => LogBox.Text = string.Empty;
+
+    // ---------- tabs ----------
+
+    private void OnShowOverview(object? sender, RoutedEventArgs e) => ShowTab(overview: true);
+
+    private void OnShowMods(object? sender, RoutedEventArgs e) => ShowTab(overview: false);
+
+    private void ShowTab(bool overview)
+    {
+        OverviewPanel.IsVisible = overview;
+        ModsPanel.IsVisible = !overview;
+        TabOverviewButton.Classes.Set("active", overview);
+        TabModsButton.Classes.Set("active", !overview);
+    }
+
+    // ---------- mods ----------
+
+    private async Task LoadModsAsync(InstanceInfo instance)
+    {
+        if (_modsLoading) return;
+        _modsLoading = true;
+        _modsVersionId = instance.Id;
+        ModCountText.Text = "正在读取 mods 目录…";
+        try
+        {
+            var mods = await Task.Run(() => ModManager.Scan(instance, _paths));
+            if (_modsVersionId != instance.Id) return;
+            _mods = mods.ToList();
+            ApplyModFilter();
+            AppendLog($"实例「{instance.Name}」共 {_mods.Count} 个 Mod（启用 {_mods.Count(m => m.Enabled)} / 禁用 {_mods.Count(m => !m.Enabled)}）");
+        }
+        catch (Exception error)
+        {
+            AppendLog("读取 Mod 列表失败：" + error.Message);
+            ModCountText.Text = "读取失败：" + error.Message;
+        }
+        finally
+        {
+            _modsLoading = false;
+        }
+    }
+
+    private void ApplyModFilter()
+    {
+        var keyword = _modFilter.Trim();
+        var items = keyword.Length == 0
+            ? _mods
+            : _mods.Where(mod =>
+                mod.Title.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ||
+                mod.FileName.Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        ModList.ItemsSource = items;
+        ModScroll.Offset = new Vector(0, 0);
+        ModEmptyText.IsVisible = items.Count == 0;
+        ModEmptyText.Text = _mods.Count == 0
+            ? "这个实例的 mods 目录是空的（点右上「从文件安装…」添加）"
+            : "没有匹配的 Mod";
+
+        var enabled = _mods.Count(m => m.Enabled);
+        ModCountText.Text = _mods.Count == 0
+            ? "还没有 Mod"
+            : $"共 {_mods.Count} 个 · 已启用 {enabled} · 已禁用 {_mods.Count - enabled}"
+              + (keyword.Length > 0 ? $" · 筛选出 {items.Count}" : string.Empty);
+    }
+
+    private async void OnRefreshMods(object? sender, RoutedEventArgs e)
+    {
+        if (_selected is null) return;
+        await LoadModsAsync(_selected);
+    }
+
+    private void OnModSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        _modFilter = ModSearch.Text ?? string.Empty;
+        ApplyModFilter();
+    }
+
+    private void OnToggleMod(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ModEntry mod }) return;
+        try
+        {
+            var updated = ModManager.SetEnabled(mod, !mod.Enabled);
+            _mods = _mods
+                .Select(item => ReferenceEquals(item, mod) ? updated : item)
+                .OrderByDescending(item => item.Enabled)
+                .ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            ApplyModFilter();
+            AppendLog($"{(updated.Enabled ? "启用" : "禁用")} Mod：{updated.FileName}");
+        }
+        catch (Exception error)
+        {
+            AppendLog("修改 Mod 状态失败：" + error.Message);
+        }
+    }
+
+    private async void OnDeleteMod(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ModEntry mod }) return;
+        var confirmed = await ConfirmAsync("删除 Mod", $"确定删除「{mod.Title}」？\n\n{mod.FileName}");
+        if (!confirmed) return;
+        try
+        {
+            ModManager.Delete(mod);
+            _mods.Remove(mod);
+            ApplyModFilter();
+            AppendLog($"已删除 Mod：{mod.FileName}");
+        }
+        catch (Exception error)
+        {
+            AppendLog("删除 Mod 失败：" + error.Message);
+        }
+    }
+
+    private async void OnInstallMod(object? sender, RoutedEventArgs e)
+    {
+        if (_selected is null) return;
+        var storage = GetTopLevel(this)?.StorageProvider;
+        if (storage is null) return;
+
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "选择 Mod 文件（可多选）",
+                AllowMultiple = true,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Mod (.jar)") { Patterns = new[] { "*.jar" } },
+                    new FilePickerFileType("所有文件") { Patterns = new[] { "*.*" } }
+                }
+            });
+
+            var target = _selected;
+            foreach (var file in files)
+            {
+                var path = file.TryGetLocalPath();
+                if (string.IsNullOrEmpty(path)) continue;
+                var dest = ModManager.Install(target, _paths, path);
+                AppendLog($"已安装 Mod：{Path.GetFileName(dest)}");
+            }
+
+            if (files.Count > 0) await LoadModsAsync(target);
+        }
+        catch (Exception error)
+        {
+            AppendLog("安装 Mod 失败：" + error.Message);
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private async Task<bool> ConfirmAsync(string title, string message)
+    {
+        var result = false;
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            SystemDecorations = SystemDecorations.BorderOnly,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.Parse("#0B1018")),
+            ShowInTaskbar = false
+        };
+
+        var confirmButton = new Button { Content = "确定", Classes = { "primary" } };
+        var cancelButton = new Button { Content = "取消", Classes = { "ghost" } };
+        confirmButton.Click += (_, _) => { result = true; dialog.Close(); };
+        cancelButton.Click += (_, _) => dialog.Close();
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 16,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = message,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = new SolidColorBrush(Color.Parse("#C7D3E2"))
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { cancelButton, confirmButton }
+                }
+            }
+        };
+
+        await dialog.ShowDialog(this);
+        return result;
+    }
 
     private void AppendLog(string line)
     {

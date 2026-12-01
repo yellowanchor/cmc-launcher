@@ -67,6 +67,45 @@
     <Setter Property="Padding" Value="12,6" />
   </Style>
 
+  <Style Selector="Button.tiny">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="#8A99AC" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <Style Selector="Button.tab.active">
+    <Setter Property="Background" Value="#16252B" />
+    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentDimBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Border.badge">
+    <Setter Property="Background" Value="#102019" />
+    <Setter Property="BorderBrush" Value="#1D3A2C" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+
+  <Style Selector="TextBox.search">
+    <Setter Property="Background" Value="#0B1018" />
+    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
   <Style Selector="ListBox.versions">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />

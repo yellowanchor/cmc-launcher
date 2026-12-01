@@ -3,3 +3,4 @@ obj/
 dist/
 dist-folder/
 *.user
+dist-avalonia/
