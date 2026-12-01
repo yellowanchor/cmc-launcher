@@ -1726,23 +1726,26 @@ export function registerIpc(): void {
     } catch (error) {
       return `无法创建目录 ${dir}：${error instanceof Error ? error.message : String(error)}`
     }
-    const shellError = await shell.openPath(dir)
-    if (!shellError) return null
 
-    // Route 2: ask explorer directly (no ShellExecute, no COM).
+    // Explorer first: ShellExecute (shell.openPath) pops a native Windows error
+    // dialog when it is denied, which looks like a crash. Spawning explorer.exe
+    // directly stays silent and reports a usable exit code instead.
     const direct = spawnSync('explorer.exe', [dir], { timeout: 6000, windowsHide: true })
     if (!direct.error && (direct.status === 0 || direct.status === 1)) return null
 
-    // Route 3: classic `start` through cmd.
     const viaCmd = spawnSync('cmd.exe', ['/c', 'start', '', dir], { timeout: 6000, windowsHide: true })
     if (!viaCmd.error && viaCmd.status === 0) return null
 
+    // Do NOT fall back to shell.openPath here: when ShellExecute is denied it pops
+    // a native Windows error box ("Windows 无法访问指定设备、路径或文件"), which
+    // reads like a launcher crash. Report the reason in the app instead.
     const details = [
-      `shell.openPath: ${shellError}`,
       direct.error ? `explorer: ${String(direct.error)}` : `explorer exit ${String(direct.status)}`,
       viaCmd.error ? `cmd: ${String(viaCmd.error)}` : `cmd exit ${String(viaCmd.status)}`
     ]
-    return `打不开 ${dir}（${details.join('；')}）`
+    // The usual cause is the launcher itself running under a restricted token
+    // (started by a script / scheduler / CI job), not a problem with the folder.
+    return `打不开 ${dir}（${details.join('；')}）。若这个启动器是被后台脚本启动的，请关掉后从桌面快捷方式重新打开。`
   }
 
   ipcMain.handle(CH.openFolder, async (_e, target: string) => {
