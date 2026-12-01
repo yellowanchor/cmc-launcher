@@ -24,12 +24,13 @@ if (!gotLock) {
   app.quit()
 }
 
-// Chromium's sandbox cannot initialize inside some restricted environments
-// (CI, sandboxed IDEs, service sessions): startup then dies with
-// STATUS_BREAKPOINT (0x80000003) before any JS runs. Dev runs therefore disable
-// it unconditionally — the renderer only loads our own local bundle — while a
-// packaged build keeps the sandbox unless CMC_NO_SANDBOX=1 is set explicitly.
-if (!app.isPackaged || process.env['CMC_NO_SANDBOX'] === '1') {
+// Chromium's sandbox dies with STATUS_BREAKPOINT (0x80000003) inside restricted
+// environments (CI jobs, sandboxed IDEs), so automation opts out explicitly with
+// CMC_NO_SANDBOX=1. Normal runs MUST keep the sandbox: `--no-sandbox` also drops
+// the process integrity level to Low, and a Low-integrity launcher cannot spawn
+// explorer.exe (0xC0000142) or talk to the shell, which made every "open folder"
+// button fail with access-denied.
+if (process.env['CMC_NO_SANDBOX'] === '1' || process.argv.includes('--no-sandbox')) {
   app.commandLine.appendSwitch('no-sandbox')
   app.commandLine.appendSwitch('disable-gpu-sandbox')
 }
@@ -101,27 +102,15 @@ function createWindow(): void {
     setTimeout(() => {
       try {
         const cmd = process.env['ComSpec'] ?? 'cmd.exe'
-        const groups = spawnSync(cmd, ['/c', 'whoami', '/groups'], {
-          timeout: 8000,
-          windowsHide: true,
-          encoding: 'utf8'
-        })
-        const levels = String(groups.stdout ?? '')
+        const groups = spawnSync(cmd, ['/c', 'whoami', '/groups'], { timeout: 8000, windowsHide: true, encoding: 'utf8' })
+        const level = String(groups.stdout ?? '')
           .split(/\r?\n/)
           .filter((line) => line.includes('S-1-16-'))
-          .map((line) => line.replace(/\s+/g, ' ').trim())
-        log(
-          'system',
-          `probe whoami: status=${String(groups.status)} integrity=${levels.join(' | ') || 'unknown'}`
-        )
-
-        const explorer = spawnSync('explorer.exe', ['/e,'], { timeout: 6000, stdio: 'ignore' })
-        log(
-          'system',
-          `probe explorer spawn: status=${String(explorer.status)} signal=${String(explorer.signal)} error=${explorer.error ? String(explorer.error) : 'none'}`
-        )
+          .map((line) => (line.includes('S-1-16-4096') ? 'low' : line.includes('S-1-16-8192') ? 'medium' : line.includes('S-1-16-12288') ? 'high' : 'other'))
+          .join(',')
+        log('system', `integrity=${level || 'unknown'} no-sandbox=${String(process.argv.includes('--no-sandbox') || process.env['CMC_NO_SANDBOX'] === '1')}`)
       } catch (error) {
-        log('system', `probe threw: ${error instanceof Error ? error.message : String(error)}`)
+        log('system', `integrity probe failed: ${error instanceof Error ? error.message : String(error)}`)
       }
     }, 2500)
   })
