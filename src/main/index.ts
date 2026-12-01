@@ -99,19 +99,29 @@ function createWindow(): void {
     // fails with 0xC0000142 and we need this line in the log to tell it apart
     // from a bad path.
     setTimeout(() => {
-      for (const [label, file, args] of [
-        ['cmd', process.env['ComSpec'] ?? 'cmd.exe', ['/c', 'exit 0']],
-        ['electron', process.execPath, ['--version']]
-      ] as const) {
-        try {
-          const result = spawnSync(file, [...args], { timeout: 8000, stdio: 'ignore', windowsHide: true })
-          log(
-            'system',
-            `spawn probe ${label}: status=${String(result.status)} signal=${String(result.signal)} error=${result.error ? String(result.error) : 'none'}`
-          )
-        } catch (error) {
-          log('system', `spawn probe ${label} threw: ${error instanceof Error ? error.message : String(error)}`)
-        }
+      try {
+        const cmd = process.env['ComSpec'] ?? 'cmd.exe'
+        const groups = spawnSync(cmd, ['/c', 'whoami', '/groups'], {
+          timeout: 8000,
+          windowsHide: true,
+          encoding: 'utf8'
+        })
+        const levels = String(groups.stdout ?? '')
+          .split(/\r?\n/)
+          .filter((line) => line.includes('S-1-16-'))
+          .map((line) => line.replace(/\s+/g, ' ').trim())
+        log(
+          'system',
+          `probe whoami: status=${String(groups.status)} integrity=${levels.join(' | ') || 'unknown'}`
+        )
+
+        const explorer = spawnSync('explorer.exe', ['/e,'], { timeout: 6000, stdio: 'ignore' })
+        log(
+          'system',
+          `probe explorer spawn: status=${String(explorer.status)} signal=${String(explorer.signal)} error=${explorer.error ? String(explorer.error) : 'none'}`
+        )
+      } catch (error) {
+        log('system', `probe threw: ${error instanceof Error ? error.message : String(error)}`)
       }
     }, 2500)
   })
