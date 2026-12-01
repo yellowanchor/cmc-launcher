@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { app, BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { registerIpc, setMainWindow, stopGame } from './ipc'
@@ -93,6 +94,26 @@ function createWindow(): void {
 
   window.once('ready-to-show', () => {
     window?.show()
+    // One-shot spawn health probe. Folder buttons depend on being able to start
+    // explorer.exe; when a security product blocks child processes every spawn
+    // fails with 0xC0000142 and we need this line in the log to tell it apart
+    // from a bad path.
+    setTimeout(() => {
+      for (const [label, file, args] of [
+        ['cmd', process.env['ComSpec'] ?? 'cmd.exe', ['/c', 'exit 0']],
+        ['electron', process.execPath, ['--version']]
+      ] as const) {
+        try {
+          const result = spawnSync(file, [...args], { timeout: 8000, stdio: 'ignore', windowsHide: true })
+          log(
+            'system',
+            `spawn probe ${label}: status=${String(result.status)} signal=${String(result.signal)} error=${result.error ? String(result.error) : 'none'}`
+          )
+        } catch (error) {
+          log('system', `spawn probe ${label} threw: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }, 2500)
   })
 
   window.webContents.setWindowOpenHandler(({ url }) => {
