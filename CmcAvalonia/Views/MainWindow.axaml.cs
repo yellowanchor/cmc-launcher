@@ -169,7 +169,7 @@ public partial class MainWindow : Window
 
         Control created = page switch
         {
-            "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => LoadVersions()),
+            "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, () => { _settings = CmcSettings.Load(_paths); LoadVersions(); }),
             "download" => new Pages.ComingSoonPage("下载中心", "原版/加载器安装与资源下载正在实现中。"),
             "more" => new Pages.ComingSoonPage("更多", "帮助、关于、文件夹工具正在实现中。"),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
