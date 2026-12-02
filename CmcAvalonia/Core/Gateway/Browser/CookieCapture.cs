@@ -170,6 +170,26 @@ public static class CookieCapture
     }
 
     /// <summary>
+    /// 自测/联调用：不读真实 WebView Cookie，直接按 <c>a=b; c=d</c> 构造一个假快照。
+    /// 只在 <c>CMC_COOKIE_SELFTEST=1</c> 时由 CloudPage 调用，普通用户拿不到这个入口；
+    /// 用于验证「抓取 → 自动建存储 → 更新 Cookie」链路时不把真实凭据写进截图/日志。
+    /// </summary>
+    public static CookieSnapshot Fake(CookieDrive drive, string header)
+    {
+        var items = new List<CookieItem>();
+        foreach (var part in (header ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var index = part.IndexOf('=');
+            if (index <= 0) continue;
+            var name = part[..index].Trim();
+            var value = part[(index + 1)..].Trim();
+            if (name.Length == 0) continue;
+            items.Add(new CookieItem(name, value, "selftest.invalid", "/"));
+        }
+        return new CookieSnapshot(drive, items, Array.Empty<string>());
+    }
+
+    /// <summary>
     /// 读取并汇总 Cookie。<paramref name="currentUrl"/> 只在 <see cref="CookieDrive.UseCurrentPage"/> 时使用。
     /// </summary>
     public static async Task<CookieSnapshot> ReadAsync(CoreWebView2 core, CookieDrive drive, string? currentUrl = null)

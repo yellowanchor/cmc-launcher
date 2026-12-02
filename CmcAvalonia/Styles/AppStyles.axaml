@@ -494,4 +494,34 @@
     <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
   </Style>
+
+  <!-- ===================================================================
+       Cookie 自动挂载（2026-12-03）：已挂载网盘卡片里的红色描边按钮 + 等宽路径
+       =================================================================== -->
+  <Style Selector="Button.dangerOutline">
+    <Setter Property="Background" Value="#1A0E10" />
+    <Setter Property="BorderBrush" Value="#E5484D" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#FF8E93" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+
+  <Style Selector="Button.dangerOutline:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2A1416" />
+  </Style>
+
+  <Style Selector="Button.dangerOutline:pointerover">
+    <Setter Property="BorderBrush" Value="#F2555A" />
+    <Setter Property="Foreground" Value="#FFB4B4" />
+  </Style>
+
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
 </Styles>

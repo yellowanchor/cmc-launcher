@@ -285,6 +285,32 @@ public sealed class WebViewHost : IDisposable
     /// <summary>供 Cookie 抓取读取当前页面的 CoreWebView2（未就绪时为 null）。</summary>
     internal CoreWebView2? Core => _core;
 
+    /// <summary>
+    /// 在当前页面执行一段脚本（best-effort，返回 JS 结果的 JSON 文本）。
+    /// 用于「在添加页手动填写」：定位驱动的表单并填 Cookie，选不到就让调用方给文字提示。
+    /// 页面没就绪/脚本抛错时返回 null，并把原因写进 <see cref="LastError"/>。
+    /// </summary>
+    public async Task<string?> ExecuteScriptAsync(string script)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(script)) return null;
+        if (!_ready || _core is null)
+        {
+            LastError = "内嵌页面还没就绪，无法执行脚本";
+            return null;
+        }
+
+        try
+        {
+            return await _core.ExecuteScriptAsync(script).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            LastError = "执行页面脚本失败：" + ex.Message;
+            _log?.Invoke(LastError);
+            return null;
+        }
+    }
+
     /// <summary>导航（未就绪时只记下来，初始化完自动补上）。</summary>
     public void Navigate(string url)
     {

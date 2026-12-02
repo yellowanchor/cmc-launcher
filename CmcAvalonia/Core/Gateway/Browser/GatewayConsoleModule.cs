@@ -364,6 +364,27 @@ public sealed class GatewayConsoleModule : IDisposable
         return snapshot;
     }
 
+    /// <summary>拿管理 token（自动登录 / 管理 API 共用同一个 GatewaySession 缓存）。</summary>
+    public Task<string?> GetAdminTokenAsync(bool force = false) => _session.GetAdminTokenAsync(force);
+
+    /// <summary>在当前内嵌页面执行脚本（「在添加页手动填写」用；页面没就绪返回 null）。</summary>
+    public async Task<string?> ExecutePageScriptAsync(string script)
+    {
+        var webView = _webView;
+        if (webView is null) return null;
+        return await webView.ExecuteScriptAsync(script).ConfigureAwait(true);
+    }
+
+    /// <summary>把内嵌页面导航到指定地址（不重建 WebView）；未就绪返回 false。</summary>
+    public bool NavigateInPage(string url)
+    {
+        if (_disposed || _webView is null || string.IsNullOrWhiteSpace(url)) return false;
+        _navUri = url;
+        _webViewPrepared = true;
+        _webView.Navigate(url);
+        return true;
+    }
+
     /// <summary>抓取结束/取消后回到管理页。</summary>
     public void ReturnToAdmin()
     {

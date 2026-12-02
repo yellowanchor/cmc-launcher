@@ -102,6 +102,25 @@
           </StackPanel>
         </Border>
 
+        <!-- 已挂载网盘（OpenList 存储）：只列夸克 / 百度 / 迅雷三类驱动，支持就地更新 Cookie -->
+        <Border x:Name="MountedCard" Classes="card">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="section" Text="已挂载网盘" />
+                <TextBlock x:Name="MountedHintText" Classes="muted" TextWrapping="Wrap"
+                           Text="网关启动后自动读取；Cookie 过期时点「更新 Cookie」重新抓一次即可，不会动挂载路径。" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="MountedRefreshButton" Classes="ghost tiny" Content="刷新挂载列表"
+                      Click="OnRefreshMounted" VerticalAlignment="Top"
+                      AutomationProperties.AutomationId="st-refresh" />
+            </Grid>
+            <StackPanel x:Name="MountedList" Spacing="6" />
+            <TextBlock x:Name="MountedEmptyText" Classes="muted" IsVisible="False" TextWrapping="Wrap"
+                       Text="抓到 Cookie 后会自动出现在这里；也可以点「打开管理页」在网页里手动添加。" />
+          </StackPanel>
+        </Border>
+
         <!-- 配置卡 -->
         <Border Classes="card">
           <StackPanel Spacing="10">

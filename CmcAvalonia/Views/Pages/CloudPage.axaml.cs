@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -56,6 +58,16 @@ public partial class CloudPage : UserControl, ILauncherPage
     /// <summary>Cookie 抓取工具条是否展开（展开时切换网盘会自动导航到登录页）。</summary>
     private bool _cookieCaptureActive;
 
+    /// <summary>从「已挂载网盘 → 更新 Cookie」进入时为 true：抓完走 storage/update，只改 cookie。</summary>
+    private bool _updateMode;
+    private int? _updateStorageId;
+
+    /// <summary>OpenList 管理 API 客户端 + 自动挂载编排（整页一个，token 由控制台会话提供）。</summary>
+    private StorageMounter? _mounter;
+    private List<MountedStorage> _mountedItems = new();
+    private bool _mountedBusy;
+    private bool _mountedLoaded;
+
     /// <summary>Avalonia XAML 加载器要求根类型有公开无参构造（与其它页面一致），真实使用时走下面那个。</summary>
     public CloudPage()
     {
@@ -84,6 +96,7 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         _console = new GatewayConsoleModule(_gateway, log);
         _console.StatusChanged += status => Dispatcher.UIThread.Post(() => ConsoleStatusText.Text = status);
+        _mounter = new StorageMounter(_gateway, force => _console!.GetAdminTokenAsync(force));
     }
 
     public void OnActivated()
@@ -224,18 +237,11 @@ public partial class CloudPage : UserControl, ILauncherPage
         GwOpenButton.IsEnabled = false;
         try
         {
-            ShowConsoleView(true);
-            ConsoleUrlText.Text = url;
-            ConsoleStatusText.Text = "正在准备内嵌浏览器…";
-
-            // 每次打开都重新 Bind：控件可能因为切换页面被移出可视树（原生句柄随之重建）。
-            _console.Bind(ConsoleWebView, WebViewDataFolder());
-
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            var opened = await _console.OpenAsync(owner);
+            var opened = await EnsureConsoleAsync();
             if (opened)
             {
                 _log("已在内嵌控制台打开网关管理页：" + url + "（自动登录）");
+                _ = RefreshMountedAsync();
             }
             else
             {
@@ -256,6 +262,30 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
     }
 
+    /// <summary>
+    /// 确保内嵌控制台已打开（卡片里的「更新 Cookie」不需要用户先手动点「打开管理页」）。
+    /// 已打开时直接复用，不重建 WebView2。
+    /// </summary>
+    private async Task<bool> EnsureConsoleAsync()
+    {
+        if (_console is null || _gateway is null) return false;
+        if (_console.IsOpen) return true;
+
+        ShowConsoleView(true);
+        ConsoleUrlText.Text = _gateway.AdminUrl;
+        ConsoleStatusText.Text = "正在准备内嵌浏览器…";
+
+        // 每次打开都重新 Bind：控件可能因为切换页面被移出可视树（原生句柄随之重建）。
+        _console.Bind(ConsoleWebView, WebViewDataFolder());
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        var opened = await _console.OpenAsync(owner);
+        if (!opened)
+        {
+            ConsoleStatusText.Text = _console.Status + "（可点右上「在系统浏览器打开」兜底）";
+        }
+        return opened;
+    }
+
     /// <summary>WebView2 用户数据目录：放在数据根的 tmp 下，随启动器一起可清理。</summary>
     private string WebViewDataFolder() => Path.Combine(DataRoot(), "tmp", "webview2");
 
@@ -272,6 +302,7 @@ public partial class CloudPage : UserControl, ILauncherPage
     {
         ShowConsoleView(false);
         StatusLine.Text = "网关控制台已最小化到后台，点「打开管理页」可回到刚才的页面。";
+        _ = RefreshMountedAsync();
     }
 
     private void OnConsoleReload(object? sender, RoutedEventArgs e)
@@ -339,28 +370,65 @@ public partial class CloudPage : UserControl, ILauncherPage
         return CookieCapture.Find(id);
     }
 
-    /// <summary>点「抓取 Cookie」：先弹风险警告（默认焦点在取消），确认后才进入登录/抓取流程。</summary>
+    /// <summary>工具条里的「抓取 Cookie」：与卡片「更新 Cookie」共用同一套流程（update=false）。</summary>
     private async void OnConsoleCookie(object? sender, RoutedEventArgs e)
     {
-        if (_console is null || _cookieCaptureActive) return;
+        await BeginCookieFlowAsync(SelectedCookieDrive(), update: false);
+    }
+
+    /// <summary>
+    /// 统一的「警告 → 打开登录页 → 抓取」入口。
+    /// <paramref name="update"/> = true 时来自「已挂载网盘 → 更新 Cookie」，
+    /// 抓完只对已有存储做 storage/update（只换 addition 里的 cookie）。
+    /// </summary>
+    private async Task BeginCookieFlowAsync(CookieDrive? drive, bool update)
+    {
+        if (_console is null || drive is null || _cookieCaptureActive) return;
 
         var owner = TopLevel.GetTopLevel(this) as Window;
         if (owner is null) return;
 
-        var warning = new CookieCaptureWindow();
+        _updateMode = update;
+        var warning = CookieCaptureWindow.ForWarning(update);
         var proceed = await warning.ShowDialog<bool>(owner);
         if (!proceed)
         {
+            _updateMode = false;
+            _updateStorageId = null;
             _log("已取消 Cookie 抓取（未读取任何 Cookie）");
             ConsoleStatusText.Text = "已取消 Cookie 抓取。";
+            return;
+        }
+
+        if (!await EnsureConsoleAsync())
+        {
+            _updateMode = false;
+            _log("Cookie 抓取失败：内嵌浏览器没准备好");
             return;
         }
 
         _cookieCaptureActive = true;
         CookieBar.IsVisible = true;
         CookieGrabButton.IsEnabled = true;
-        _log("已打开 Cookie 抓取（不会自动登录，需要用户手动扫码/输入账号）");
-        await StartCookieLoginAsync(SelectedCookieDrive());
+        CookieGrabButton.Content = update ? "抓取并更新" : "抓取";
+        SelectCookieDrive(drive);
+        _log(update
+            ? "已打开 Cookie 抓取（更新 " + drive.Name + " 的已挂载存储；不会自动登录）"
+            : "已打开 Cookie 抓取（不会自动登录，需要用户手动扫码/输入账号）");
+        await StartCookieLoginAsync(drive);
+    }
+
+    /// <summary>把工具条下拉框切到指定网盘（从卡片进入时用）。</summary>
+    private void SelectCookieDrive(CookieDrive drive)
+    {
+        foreach (var item in CookieDriveBox.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is string id && string.Equals(id, drive.Id, StringComparison.Ordinal))
+            {
+                CookieDriveBox.SelectedItem = item;
+                return;
+            }
+        }
     }
 
     private async void OnCookieDriveChanged(object? sender, SelectionChangedEventArgs e)
@@ -398,22 +466,68 @@ public partial class CloudPage : UserControl, ILauncherPage
         var drive = SelectedCookieDrive();
         if (drive is null) return;
 
+        var wasUpdate = _updateMode;
+        var updateId = _updateStorageId;
+        if (wasUpdate && updateId is int id)
+        {
+            // 用户可能在工具条里换了网盘：驱动对不上就不许 update，避免把 Cookie 写进别的存储。
+            var target = _mountedItems.FirstOrDefault(x => x.Id == id);
+            if (target is null || !string.Equals(StorageMounter.DriveIdForDriver(target.Driver), drive.Id, StringComparison.Ordinal))
+            {
+                wasUpdate = false;
+                updateId = null;
+            }
+        }
+
         CookieGrabButton.IsEnabled = false;
         CookieHintText.Text = "正在读取 Cookie…";
         try
         {
             var snapshot = await _console.CaptureCookiesAsync(drive);
+            snapshot = ApplyTestCookieHook(drive, snapshot);
             CookieHintText.Text = snapshot.IsEmpty
                 ? "没有读到 Cookie，可能还没登录或登录在别的域名。"
                 : snapshot.SafeSummary;
-            ConsoleStatusText.Text = snapshot.IsEmpty
-                ? "没有读到 Cookie，可能还没登录或登录在别的域名。"
-                : snapshot.SafeSummary;
+            ConsoleStatusText.Text = CookieHintText.Text;
+
+            MountOutcome? outcome = null;
+            if (!snapshot.IsEmpty && !snapshot.Header.Contains('\n'))
+            {
+                CookieHintText.Text = "已读到 Cookie，正在自动" + (wasUpdate ? "更新存储" : "建存储") + "…";
+                ConsoleStatusText.Text = CookieHintText.Text;
+                outcome = await MountCookieAsync(drive, snapshot.Header, null, wasUpdate ? updateId : null);
+                CookieHintText.Text = outcome?.Message ?? CookieHintText.Text;
+                ConsoleStatusText.Text = CookieHintText.Text;
+                await RefreshMountedAsync();
+            }
+
+            _updateMode = false;
+            _updateStorageId = null;
+            CookieGrabButton.Content = "抓取";
 
             var owner = TopLevel.GetTopLevel(this) as Window;
-            var result = CookieCaptureWindow.ForResult(snapshot, drive.Name);
+            var result = CookieCaptureWindow.ForResult(snapshot, drive.Name, outcome, wasUpdate);
+            if (outcome is not null)
+            {
+                var cookie = snapshot.Header;
+                result.MountPathRetryRequested += async path =>
+                {
+                    var retry = await MountCookieAsync(drive, cookie, path, null);
+                    result.ApplyMountOutcome(retry ?? new MountOutcome
+                    {
+                        Attempted = true,
+                        Message = "重新挂载失败：没有拿到结果",
+                    });
+                    await RefreshMountedAsync();
+                };
+            }
+
             var back = owner is null || await result.ShowDialog<bool>(owner);
-            if (back)
+            if (result.ManualFillRequested)
+            {
+                await OpenManualFillAsync(drive, snapshot);
+            }
+            else if (back)
             {
                 EndCookieCapture(returnToAdmin: true);
             }
@@ -425,7 +539,61 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
         finally
         {
+            _updateMode = false;
+            _updateStorageId = null;
+            CookieGrabButton.Content = "抓取";
             CookieGrabButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// 联调钩子：<c>CMC_COOKIE_SELFTEST=1</c> 时允许用假 Cookie 覆盖抓取结果
+    /// （环境变量 <c>CMC_COOKIE_FAKE</c>，或文件 &lt;数据根&gt;/tmp/cookie-fake.txt），
+    /// 这样验证「建存储 / 更新 Cookie」时不需要把真实凭据写进截图和日志。
+    /// </summary>
+    private CookieSnapshot ApplyTestCookieHook(CookieDrive drive, CookieSnapshot snapshot)
+    {
+        if (Environment.GetEnvironmentVariable("CMC_COOKIE_SELFTEST") != "1") return snapshot;
+
+        var fake = Environment.GetEnvironmentVariable("CMC_COOKIE_FAKE");
+        if (string.IsNullOrWhiteSpace(fake))
+        {
+            try
+            {
+                var file = Path.Combine(DataRoot(), "tmp", "cookie-fake.txt");
+                if (File.Exists(file)) fake = File.ReadAllText(file).Trim();
+            }
+            catch (Exception ex)
+            {
+                _log("读取假 Cookie 文件失败：" + ex.Message);
+            }
+        }
+        if (string.IsNullOrWhiteSpace(fake)) return snapshot;
+
+        _log("自测模式：用假 Cookie 覆盖抓取结果（" + fake.Length + " 字符，不记录内容）");
+        return CookieCapture.Fake(drive, fake);
+    }
+
+    private async Task<MountOutcome?> MountCookieAsync(CookieDrive drive, string cookieHeader, string? mountPath, int? updateId)
+    {
+        if (_mounter is null) return null;
+        try
+        {
+            var outcome = await _mounter.MountCookieAsync(drive, cookieHeader, mountPath, updateId);
+            _log("自动挂载：" + outcome.Message +
+                 (string.IsNullOrWhiteSpace(outcome.AdditionMasked) ? "" : "；addition（打码）" + outcome.AdditionMasked));
+            if (!string.IsNullOrWhiteSpace(outcome.Raw)) _log("自动挂载响应：" + outcome.Raw);
+            return outcome;
+        }
+        catch (Exception ex)
+        {
+            _log("自动挂载异常：" + ex);
+            return new MountOutcome
+            {
+                Attempted = true,
+                Message = "自动挂载异常：" + ex.Message,
+                Raw = ex.Message,
+            };
         }
     }
 
@@ -437,8 +605,11 @@ public partial class CloudPage : UserControl, ILauncherPage
     private void EndCookieCapture(bool returnToAdmin)
     {
         _cookieCaptureActive = false;
+        _updateMode = false;
+        _updateStorageId = null;
         CookieBar.IsVisible = false;
         CookieHintText.Text = "登录完成后点『抓取』";
+        CookieGrabButton.Content = "抓取";
         CookieGrabButton.IsEnabled = true;
         if (returnToAdmin) _console?.ReturnToAdmin();
     }
@@ -628,6 +799,294 @@ public partial class CloudPage : UserControl, ILauncherPage
         GwOpenButton.IsEnabled = running;
         GwEnableButton.IsEnabled = !_gatewayBusy && !busy;
         GwLogButton.IsVisible = error || File.Exists(_gateway.LogFile);
+
+        // 网关刚跑起来时拉一次挂载列表（RenderGateway 由 StateChanged 驱动，不会重复刷）。
+        if (running && !_mountedLoaded && _mounter is not null)
+        {
+            _mountedLoaded = true;
+            _ = RefreshMountedAsync();
+        }
+        else if (!running)
+        {
+            _mountedLoaded = false;
+            _mountedItems.Clear();
+            MountedList.Children.Clear();
+            MountedEmptyText.IsVisible = true;
+            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克 / 百度 / 迅雷。";
+        }
+    }
+
+    // ---------- 已挂载网盘（OpenList storage/list） ----------
+
+    private async void OnRefreshMounted(object? sender, RoutedEventArgs e) => await RefreshMountedAsync();
+
+    /// <summary>读 storage/list，过滤出夸克 / 百度 / 迅雷三类驱动并重画列表。</summary>
+    private async Task RefreshMountedAsync()
+    {
+        if (_mounter is null || _gateway is null) return;
+        if (_gateway.State.Status != GatewayStatus.Running)
+        {
+            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克 / 百度 / 迅雷。";
+            return;
+        }
+        if (_mountedBusy) return;
+
+        _mountedBusy = true;
+        MountedRefreshButton.IsEnabled = false;
+        MountedHintText.Text = "正在读取已挂载存储…";
+        try
+        {
+            var result = await _mounter.ListMountedStoragesAsync();
+            if (!result.Ok)
+            {
+                MountedHintText.Text = "读取挂载列表失败：" + result.Error;
+                return;
+            }
+
+            _mountedItems = result.Items
+                .OrderBy(x => x.MountPath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            RenderMounted();
+            MountedHintText.Text = _mountedItems.Count == 0
+                ? "还没有挂载夸克 / 百度 / 迅雷 三类网盘。"
+                : "共 " + _mountedItems.Count + " 个挂载。Cookie 过期时点「更新 Cookie」重新抓一次，只改 cookie，不动挂载路径。";
+            _mountedLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            MountedHintText.Text = "读取挂载列表异常：" + ex.Message;
+        }
+        finally
+        {
+            _mountedBusy = false;
+            MountedRefreshButton.IsEnabled = true;
+        }
+    }
+
+    private void RenderMounted()
+    {
+        MountedList.Children.Clear();
+        MountedEmptyText.IsVisible = _mountedItems.Count == 0;
+        foreach (var item in _mountedItems) MountedList.Children.Add(BuildMountedRow(item));
+    }
+
+    /// <summary>一行：中文驱动名 / mount_path / 状态 Badge / 更新 Cookie（红色描边）。</summary>
+    private Control BuildMountedRow(MountedStorage item)
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("1.15*,1.35*,Auto,Auto"),
+            Margin = new Thickness(0, 2, 0, 2),
+        };
+
+        var name = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        name.Children.Add(new TextBlock
+        {
+            Text = item.ZhName,
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeStore.Brush("TextBrush", "#E6EDF6"),
+        });
+        name.Children.Add(new TextBlock
+        {
+            Text = item.Driver + (item.Disabled ? " · 已停用" : ""),
+            FontSize = 10.5,
+            Foreground = ThemeStore.Brush("MutedBrush", "#8A99AC"),
+        });
+        row.Children.Add(name);
+
+        var path = new TextBlock
+        {
+            Text = item.MountPath,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        path.Classes.Add("mono");
+        Grid.SetColumn(path, 1);
+        row.Children.Add(path);
+
+        var badge = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        badge.Classes.Add("badge");
+        badge.Classes.Set("ok", item.IsWork && !item.Disabled);
+        badge.Classes.Set("mutedBadge", item.Disabled);
+        badge.Classes.Set("err", !item.IsWork && !item.Disabled);
+        badge.Child = new TextBlock
+        {
+            Text = item.StateText,
+            FontSize = 11,
+            Foreground = item.Disabled
+                ? ThemeStore.Brush("MutedBrush", "#8A99AC")
+                : item.IsWork
+                    ? ThemeStore.Brush("AccentBrush", "#3DD68C")
+                    : ThemeStore.Brush("DangerBrush", "#F87171"),
+        };
+        Grid.SetColumn(badge, 2);
+        row.Children.Add(badge);
+
+        var button = new Button
+        {
+            Content = "更新 Cookie",
+            Tag = item.Id,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        button.Classes.Add("dangerOutline");
+        AutomationProperties.SetAutomationId(button, "st-update-" + item.Id);
+        button.Click += OnUpdateMounted;
+        Grid.SetColumn(button, 3);
+        row.Children.Add(button);
+
+        return row;
+    }
+
+    /// <summary>「更新 Cookie」：警告框 → 该网盘登录页 → 抓取 → storage/update（只改 cookie）→ 刷新列表。</summary>
+    private async void OnUpdateMounted(object? sender, RoutedEventArgs e)
+    {
+        if (_mounter is null || _console is null) return;
+        if (sender is not Button button || button.Tag is not int id) return;
+        if (_gateway?.State.Status != GatewayStatus.Running)
+        {
+            MountedHintText.Text = "网关没在运行，先点「一键启用」。";
+            return;
+        }
+
+        var item = _mountedItems.FirstOrDefault(x => x.Id == id);
+        if (item is null)
+        {
+            MountedHintText.Text = "该挂载已不在列表里，请点「刷新挂载列表」。";
+            return;
+        }
+
+        var driveId = StorageMounter.DriveIdForDriver(item.Driver);
+        var drive = driveId is null ? null : CookieCapture.Find(driveId);
+        if (drive is null)
+        {
+            MountedHintText.Text = "找不到 " + item.Driver + " 对应的网盘抓取配置。";
+            return;
+        }
+
+        _updateMode = true;
+        _updateStorageId = item.Id;
+        MountedHintText.Text = "正在打开 " + item.ZhName + "（" + item.MountPath + "）的更新流程…";
+        await BeginCookieFlowAsync(drive, update: true);
+    }
+
+    // ---------- 「在添加页手动填写」（best-effort 注入） ----------
+
+    /// <summary>
+    /// 结果面板的兜底：导航到 /@manage/storages，并尽量点开对应驱动、把 Cookie / 挂载路径填进表单。
+    /// 任何一步选不到元素都要用文字说明（不静默），并保证 Cookie 已在剪贴板里。
+    /// </summary>
+    private async Task OpenManualFillAsync(CookieDrive drive, CookieSnapshot snapshot)
+    {
+        EndCookieCapture(returnToAdmin: false);
+        if (_console is null || _mounter is null) return;
+
+        ShowConsoleView(true);
+        var copied = await TryCopyAsync(snapshot.Header);
+        var copiedText = copied ? "Cookie 已复制到剪贴板。" : "剪贴板不可用，请先重新打开结果窗点「复制整串 Cookie」。";
+
+        if (!await EnsureConsoleAsync())
+        {
+            ConsoleStatusText.Text = "内嵌页面没打开，无法自动填写。" + copiedText;
+            return;
+        }
+
+        var driver = await _mounter.ResolveDriverAsync(drive.Id);
+        if (string.IsNullOrWhiteSpace(driver))
+        {
+            ConsoleStatusText.Text = "网关里没找到 " + drive.Name + " 驱动，已停在本页；" + copiedText + "请到添加页手动选择驱动。";
+            return;
+        }
+
+        var url = _mounter.StorageManageUrl;
+        var mountPath = StorageMounter.NormalizeMountPath("/" + drive.Name);
+        ConsoleStatusText.Text = "正在打开添加页（" + url + "）…" + copiedText;
+
+        if (!_console.NavigateInPage(url))
+        {
+            ConsoleStatusText.Text = "内嵌页面没就绪，打不开添加页；" + copiedText;
+            return;
+        }
+        await Task.Delay(2200);
+
+        var open = await RunManualFillPhaseAsync("open", driver, drive.Name, mountPath, snapshot.Header);
+        var addClicked = Bool(open, "addClicked");
+        ConsoleStatusText.Text = addClicked ? "已点开添加界面，正在选择驱动…" : "没找到「添加」按钮，尝试直接选择驱动…";
+        await Task.Delay(addClicked ? 900 : 300);
+
+        var driverResult = await RunManualFillPhaseAsync("driver", driver, drive.Name, mountPath, snapshot.Header);
+        var driverClicked = Bool(driverResult, "driverClicked");
+        if (!driverClicked)
+        {
+            await Task.Delay(800);
+            driverResult = await RunManualFillPhaseAsync("driver", driver, drive.Name, mountPath, snapshot.Header);
+            driverClicked = Bool(driverResult, "driverClicked");
+        }
+        await Task.Delay(driverClicked ? 1200 : 400);
+
+        JsonObject? fill = null;
+        var cookieFilled = false;
+        for (var attempt = 0; attempt < 3 && !cookieFilled; attempt++)
+        {
+            fill = await RunManualFillPhaseAsync("fill", driver, drive.Name, mountPath, snapshot.Header);
+            cookieFilled = Bool(fill, "cookieFilled");
+            if (!cookieFilled) await Task.Delay(1200);
+        }
+        var mountFilled = Bool(fill, "mountFilled");
+
+        if (cookieFilled)
+        {
+            var text = "已在添加页选好「" + drive.Name + "」并填入 Cookie" + (mountFilled ? "与挂载路径 " + mountPath : "") +
+                       "，确认驱动参数后点页面里的「保存」即可。" + copiedText;
+            ConsoleStatusText.Text = text;
+            _log(text);
+        }
+        else if (driverClicked)
+        {
+            var text = "已选好「" + drive.Name + "」驱动，但没找到 Cookie 输入框（页面结构可能变了）；" +
+                       copiedText + "请手动粘贴到 Cookie 字段。";
+            ConsoleStatusText.Text = text;
+            _log(text);
+        }
+        else
+        {
+            var text = "已打开添加页，但没能自动选中「" + drive.Name + "」驱动（页面结构可能变了）；" +
+                       copiedText + "请手动选择驱动并粘贴 Cookie。";
+            ConsoleStatusText.Text = text;
+            _log(text);
+        }
+    }
+
+    private async Task<JsonObject?> RunManualFillPhaseAsync(string phase, string driver, string driveName, string mountPath, string cookie)
+    {
+        if (_console is null) return null;
+        var raw = await _console.ExecutePageScriptAsync(StorageMounter.BuildManualFillScript(phase, driver, driveName, mountPath, cookie));
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try
+        {
+            var node = JsonNode.Parse(raw);
+            if (node is JsonValue value && value.GetValueKind() == JsonValueKind.String)
+            {
+                node = JsonNode.Parse(value.GetValue<string>());
+            }
+            return node as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Bool(JsonObject? obj, string key)
+    {
+        if (obj?[key] is JsonValue value && value.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+        {
+            return value.GetValue<bool>();
+        }
+        return false;
     }
 
     // ---------- 配置 ----------
