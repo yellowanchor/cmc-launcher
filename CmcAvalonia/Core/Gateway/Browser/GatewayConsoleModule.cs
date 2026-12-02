@@ -127,7 +127,9 @@ public sealed class GatewayConsoleModule : IDisposable
         if (_open && _webView is not null) return true;
 
         _open = true;
-        _navUri = AdminUrl;
+        // 直接落到管理后台（/@manage），而不是公开首页：登录成功后少一次点击，
+        // 用户打开就能看到「存储」入口去挂载夸克/百度/迅雷。
+        _navUri = AdminUrl.TrimEnd('/') + "/@manage";
         _webViewPrepared = false;
         SetStatus("正在获取自动登录凭据…");
 
