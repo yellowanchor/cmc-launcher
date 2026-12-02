@@ -146,6 +146,27 @@ public static class JavaScanner
         foreach (var home in RegistryJavaHomes())
             AddHome(home, "注册表");
 
+        // 8) 同类目录横向补扫：很多人把多个 JDK 平铺在同一个自定义目录里
+        //    （例如 G:\java\java17、G:\java\java25、G:\java\zulu21…\zulu21…、G:\java\graalvm…\graalvm…）。
+        //    这类目录既不在 PATH 也不在 Program Files，只能靠「已找到的 JDK 反推父目录」再扫一遍。
+        //    父目录如果是系统大目录（Program Files / Windows / Users 等）就跳过，避免把整个盘翻一遍。
+        var knownHomes = results
+            .Select(candidate => JdkHomeOf(candidate.Path))
+            .Where(home => !string.IsNullOrEmpty(home))
+            .Select(home => home!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var home in knownHomes)
+        {
+            var parent = Path.GetDirectoryName(home);
+            if (!IsSafeSiblingRoot(parent, programFiles, programFilesX86, userProfile, localAppData, programData))
+                continue;
+
+            foreach (var sibling in EnumerateJavaHomes(parent!))
+                AddHome(sibling, $"同类目录 / {Path.GetFileName(parent)}");
+        }
+
         return results;
     }
 
@@ -162,6 +183,8 @@ public static class JavaScanner
             if (File.Exists(Path.Combine(first, "bin", "java.exe"))) yield return first;
             foreach (var second in SafeDirectories(first))
             {
+                // <jdk>\jre\bin\java.exe 只是同一个 JDK 的内置 JRE，重复列出来没意义
+                if (string.Equals(Path.GetFileName(second), "jre", StringComparison.OrdinalIgnoreCase)) continue;
                 if (File.Exists(Path.Combine(second, "bin", "java.exe"))) yield return second;
             }
         }
@@ -179,6 +202,62 @@ public static class JavaScanner
                 if (File.Exists(Path.Combine(second, "bin", "java.exe"))) yield return second;
             }
         }
+    }
+
+    /// <summary>
+    /// 从 java.exe 反推它所在的 JDK 家目录：只有 …\&lt;home&gt;\bin\java.exe 这种结构才算，
+    /// javapath、PATH 里散放的 java.exe 返回 null（猜出来的父目录没有意义）。
+    /// </summary>
+    private static string? JdkHomeOf(string exePath)
+    {
+        try
+        {
+            var bin = Path.GetDirectoryName(exePath);
+            if (string.IsNullOrEmpty(bin)) return null;
+            if (!string.Equals(Path.GetFileName(bin), "bin", StringComparison.OrdinalIgnoreCase)) return null;
+            return Path.GetDirectoryName(bin);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 父目录能不能当「同类目录」扫描：拒绝盘根、拒绝系统大目录，
+    /// 否则会在 C:\Program Files、C:\Users 这种有几万个条目的目录上白跑。
+    /// </summary>
+    private static bool IsSafeSiblingRoot(
+        string? parent,
+        string programFiles,
+        string programFilesX86,
+        string userProfile,
+        string localAppData,
+        string programData)
+    {
+        if (string.IsNullOrWhiteSpace(parent)) return false;
+
+        var trimmed = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (trimmed.Length <= 2) return false; // "G:" / "G:\" 这种盘根
+
+        var blocked = new[]
+        {
+            programFiles, programFilesX86, userProfile, localAppData, programData,
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        };
+
+        foreach (var dir in blocked)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            if (string.Equals(trimmed, dir.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        // C:\Users、C:\ 之类：用户名目录的父级不扫（.jdks 已单独处理）
+        if (trimmed.EndsWith(@"\Users", StringComparison.OrdinalIgnoreCase)) return false;
+
+        return true;
     }
 
     /// <summary>安全地列子目录：无权限 / 不存在都返回空集合，不抛异常。</summary>

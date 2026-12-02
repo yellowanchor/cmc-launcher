@@ -42,6 +42,8 @@ internal static class Program
             var current = string.Empty;
             try { current = CmcSettings.Load(paths).JavaPath ?? string.Empty; } catch { /* 忽略 */ }
 
+            try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { /* 重定向时可能失败 */ }
+
             foreach (var item in JavaScanner.Scan(paths, current))
             {
                 Console.WriteLine($"{item.Source}\t{item.Path}");
