@@ -647,7 +647,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         stack.Children.Add(bar);
         var root = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#0E1620")),
+            Background = ThemeStore.Brush("Ink850Brush", "#0E1620"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10),
             Child = stack,
@@ -675,7 +675,7 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private static Border RowBorder(Control child) => new()
     {
-        Background = new SolidColorBrush(Color.Parse("#0E1620")),
+        Background = ThemeStore.Brush("Ink850Brush", "#0E1620"),
         CornerRadius = new CornerRadius(8),
         Padding = new Thickness(10),
         Child = child,
@@ -700,7 +700,7 @@ public partial class CloudPage : UserControl, ILauncherPage
             CanResize = false,
             SystemDecorations = SystemDecorations.BorderOnly,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018")),
+            Background = ThemeStore.Brush("Ink900Brush", "#0B1018"),
             ShowInTaskbar = false,
         };
 

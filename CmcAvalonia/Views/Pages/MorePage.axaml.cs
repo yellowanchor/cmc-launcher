@@ -34,11 +34,11 @@ public partial class MorePage : UserControl, ILauncherPage
     private string _helpTopic = "start";
 
     // 调色板复用 AppStyles 的颜色值（代码里建控件拿不到 StaticResource，直接写色值）
-    private static readonly IBrush BodyBrush = new SolidColorBrush(Color.Parse("#C7D3E2"));
-    private static readonly IBrush MutedBrush = new SolidColorBrush(Color.Parse("#8A99AC"));
-    private static readonly IBrush AccentBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush CodeBrush = new SolidColorBrush(Color.Parse("#9FE8C0"));
-    private static readonly IBrush TitleBrush = new SolidColorBrush(Color.Parse("#E6EDF6"));
+    private static IBrush BodyBrush => ThemeStore.Brush("TextSoftBrush", "#C7D3E2");
+    private static IBrush MutedBrush => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush AccentBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush CodeBrush => ThemeStore.Brush("TerminalTextBrush", "#9FE8C0");
+    private static IBrush TitleBrush => ThemeStore.Brush("TextBrush", "#E6EDF6");
 
     /// <summary>
     /// 无参构造：Avalonia 的 XAML 编译器要求根类型有公共无参构造函数，
@@ -126,7 +126,7 @@ public partial class MorePage : UserControl, ILauncherPage
         ToolStatusText.Text = ok
             ? $"已交给资源管理器打开{label}：{dir}"
             : $"打不开{label}：{diagnostics}";
-        ToolStatusText.Foreground = ok ? MutedBrush : new SolidColorBrush(Color.Parse("#F87171"));
+        ToolStatusText.Foreground = ok ? MutedBrush : ThemeStore.Brush("DangerBrush", "#F87171");
         _log(ok ? $"打开{label}：{dir}" : $"打开{label}失败：{diagnostics}");
     }
 
@@ -167,7 +167,7 @@ public partial class MorePage : UserControl, ILauncherPage
             JavaResultTitle.Text = "扫描失败";
             JavaResultText.Text = error.Message;
             ToolStatusText.Text = "Java 扫描失败：" + error.Message;
-            ToolStatusText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+            ToolStatusText.Foreground = ThemeStore.Brush("DangerBrush", "#F87171");
             _log("重新扫描 Java 失败：" + error.Message);
         }
         finally
@@ -201,7 +201,7 @@ public partial class MorePage : UserControl, ILauncherPage
         }
         catch (Exception error)
         {
-            ToolStatusText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+            ToolStatusText.Foreground = ThemeStore.Brush("DangerBrush", "#F87171");
             ToolStatusText.Text = "保存失败：" + error.Message;
             _log("保存 showLogPanel 失败：" + error.Message);
         }
@@ -296,8 +296,8 @@ public partial class MorePage : UserControl, ILauncherPage
 
                 host.Children.Add(new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#05080C")),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#1D2937")),
+                    Background = ThemeStore.Brush("TerminalBgBrush", "#05080C"),
+                    BorderBrush = ThemeStore.Brush("Ink700Brush", "#1D2937"),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(10),
@@ -347,7 +347,7 @@ public partial class MorePage : UserControl, ILauncherPage
 
                 host.Children.Add(new Border
                 {
-                    BorderBrush = new SolidColorBrush(Color.Parse("#2A3A4C")),
+                    BorderBrush = ThemeStore.Brush("Ink700Brush", "#2A3A4C"),
                     BorderThickness = new Thickness(2, 0, 0, 0),
                     Padding = new Thickness(10, 2, 0, 2),
                     Margin = new Thickness(0, 4, 0, 6),

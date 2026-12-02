@@ -2,6 +2,83 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CmcAvalonia.App"
              RequestedThemeVariant="Dark">
+  <!--
+    主题调色板（唯一来源）。
+    11 个基础色由 Core/ThemeStore.cs 在运行时按 theme.json 改写，所有页面/样式只引用 {DynamicResource ...}；
+    这里写的十六进制只是「设计时默认值」（等价于 dark 预设），改主题时会被整体替换。
+    旧键名（XxxBrush / AccentColor）保留为别名，避免漏改的地方直接崩溃。
+  -->
+  <Application.Resources>
+    <!-- ===== 11 个主题色 ===== -->
+    <Color x:Key="Ink950">#070B10</Color>
+    <Color x:Key="Ink900">#0B1018</Color>
+    <Color x:Key="Ink850">#101722</Color>
+    <Color x:Key="Ink800">#151E2B</Color>
+    <Color x:Key="Ink700">#1D2937</Color>
+    <Color x:Key="Accent">#3DD68C</Color>
+    <Color x:Key="AccentDim">#2AAE73</Color>
+    <Color x:Key="AccentHover">#4BE39B</Color>
+    <Color x:Key="AccentOn">#061018</Color>
+    <Color x:Key="Text">#E6EDF6</Color>
+    <Color x:Key="TextSoft">#C7D3E2</Color>
+    <Color x:Key="Muted">#8A99AC</Color>
+
+    <!-- 旧别名：仍被个别旧代码/样式引用 -->
+    <Color x:Key="AccentColor">#3DD68C</Color>
+
+    <!-- ===== 主题画刷（Color 绑定上面的颜色，切换主题时由 ThemeStore 重建） ===== -->
+    <SolidColorBrush x:Key="Ink950Brush" Color="{DynamicResource Ink950}" />
+    <SolidColorBrush x:Key="Ink900Brush" Color="{DynamicResource Ink900}" />
+    <SolidColorBrush x:Key="Ink850Brush" Color="{DynamicResource Ink850}" />
+    <SolidColorBrush x:Key="Ink800Brush" Color="{DynamicResource Ink800}" />
+    <SolidColorBrush x:Key="Ink700Brush" Color="{DynamicResource Ink700}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource Accent}" />
+    <SolidColorBrush x:Key="AccentDimBrush" Color="{DynamicResource AccentDim}" />
+    <SolidColorBrush x:Key="AccentOnBrush" Color="{DynamicResource AccentOn}" />
+    <SolidColorBrush x:Key="TextBrush" Color="{DynamicResource Text}" />
+    <SolidColorBrush x:Key="TextSoftBrush" Color="{DynamicResource TextSoft}" />
+    <SolidColorBrush x:Key="MutedBrush" Color="{DynamicResource Muted}" />
+
+    <!-- ===== 由 ThemeStore 按当前预设计算的派生色 ===== -->
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#4BE39B" />
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#152B22" />
+    <SolidColorBrush x:Key="AccentSoftHoverBrush" Color="#19392B" />
+    <SolidColorBrush x:Key="AccentSoftBorderBrush" Color="#1D3A2C" />
+    <SolidColorBrush x:Key="GlassBrush" Color="#330B1018" />
+
+    <!-- ===== 与主题无关的固定语义色（状态、日志、遮罩） ===== -->
+    <Color x:Key="Danger">#F87171</Color>
+    <Color x:Key="Warning">#F6C177</Color>
+    <Color x:Key="WarningDim">#C9A46A</Color>
+    <Color x:Key="WarningSoft">#2A1D0E</Color>
+    <Color x:Key="WarningBorder">#6B4A1B</Color>
+    <Color x:Key="TerminalBg">#05080C</Color>
+    <Color x:Key="TerminalText">#9FE8C0</Color>
+    <Color x:Key="Scrim">#000000</Color>
+    <Color x:Key="PreviewBg">#04070B</Color>
+    <Color x:Key="Bright">#FFFFFF</Color>
+    <Color x:Key="OnDanger">#FFFFFF</Color>
+    <Color x:Key="CloseHover">#CCE81123</Color>
+    <!-- 账户类型标识色（正版 / 皮肤站）：浅色主题下由 ThemeStore 自动压暗 -->
+    <Color x:Key="TypeMsa">#5AA9E6</Color>
+    <Color x:Key="TypeAuthlib">#B98CFF</Color>
+
+    <SolidColorBrush x:Key="DangerBrush" Color="{DynamicResource Danger}" />
+    <SolidColorBrush x:Key="WarningBrush" Color="{DynamicResource Warning}" />
+    <SolidColorBrush x:Key="WarningDimBrush" Color="{DynamicResource WarningDim}" />
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="{DynamicResource WarningSoft}" />
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="{DynamicResource WarningBorder}" />
+    <SolidColorBrush x:Key="TerminalBgBrush" Color="{DynamicResource TerminalBg}" />
+    <SolidColorBrush x:Key="TerminalTextBrush" Color="{DynamicResource TerminalText}" />
+    <SolidColorBrush x:Key="ScrimBrush" Color="{DynamicResource Scrim}" />
+    <SolidColorBrush x:Key="PreviewBgBrush" Color="{DynamicResource PreviewBg}" />
+    <SolidColorBrush x:Key="BrightBrush" Color="{DynamicResource Bright}" />
+    <SolidColorBrush x:Key="OnDangerBrush" Color="{DynamicResource OnDanger}" />
+    <SolidColorBrush x:Key="CloseHoverBrush" Color="{DynamicResource CloseHover}" />
+    <SolidColorBrush x:Key="TypeMsaBrush" Color="{DynamicResource TypeMsa}" />
+    <SolidColorBrush x:Key="TypeAuthlibBrush" Color="{DynamicResource TypeAuthlib}" />
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://CmcAvalonia/Styles/AppStyles.axaml" />

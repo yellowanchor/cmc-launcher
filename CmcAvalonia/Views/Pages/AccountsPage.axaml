@@ -6,7 +6,7 @@
   <Grid Margin="20,18,20,16" RowDefinitions="Auto,Auto,Auto,*">
     <!-- 标题 -->
     <StackPanel Grid.Row="0" Spacing="4">
-      <TextBlock Text="账户" FontSize="22" FontWeight="Bold" Foreground="#E6EDF6" />
+      <TextBlock Text="账户" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
       <TextBlock Classes="muted" Text="离线 / 皮肤站 / 微软正版三类账户分开管理，启动游戏时使用「当前账户」。" />
     </StackPanel>
 
@@ -14,20 +14,20 @@
     <Border Grid.Row="1" Classes="card" Margin="0,14,0,0" Padding="18,16">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <!-- 64×64 皮肤头像：与概览卡 / 账户面板同一套 SkinCache（切换账号后立刻换图） -->
-        <Border x:Name="CurrentAvatar" Grid.Column="0" Width="64" Height="64" CornerRadius="12" Background="#263443"
+        <Border x:Name="CurrentAvatar" Grid.Column="0" Width="64" Height="64" CornerRadius="12" Background="{DynamicResource Ink700Brush}"
                 Margin="0,0,14,0" ClipToBounds="True">
           <Grid>
             <Image x:Name="CurrentAvatarImage" Width="64" Height="64" Stretch="Fill" IsVisible="False"
                    RenderOptions.BitmapInterpolationMode="None" />
             <TextBlock x:Name="CurrentInitial" Text="?" FontSize="22" FontWeight="Bold"
-                       Foreground="#061018" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                       Foreground="{DynamicResource AccentOnBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Grid>
         </Border>
         <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock x:Name="CurrentName" Text="未登录" FontSize="18" FontWeight="SemiBold" Foreground="#E6EDF6" />
+            <TextBlock x:Name="CurrentName" Text="未登录" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
             <Border Classes="badge" VerticalAlignment="Center">
-              <TextBlock x:Name="CurrentTypeText" Text="未选择" FontSize="11" Foreground="#8A99AC" />
+              <TextBlock x:Name="CurrentTypeText" Text="未选择" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
             </Border>
           </StackPanel>
           <TextBlock x:Name="CurrentUuid" Classes="muted" Text="请先添加离线账户，或登录皮肤站 / 微软账户。"
@@ -61,12 +61,12 @@
               </Grid>
               <TextBlock x:Name="MsaStatus" Classes="muted" TextWrapping="Wrap"
                          Text="客户端 ID 会保存到 settings.json 的 msClientId。" />
-              <Border x:Name="DeviceCodeCard" IsVisible="False" Background="#0A1512"
-                      BorderBrush="#1D3A2C" BorderThickness="1" CornerRadius="10" Padding="14">
+              <Border x:Name="DeviceCodeCard" IsVisible="False" Background="{DynamicResource AccentSoftBrush}"
+                      BorderBrush="{DynamicResource AccentSoftBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14">
                 <StackPanel Spacing="6">
                   <TextBlock Classes="muted" Text="在浏览器打开下面的网址并输入代码（本启动器不会自动打开浏览器）：" />
-                  <TextBlock x:Name="DeviceCodeUri" FontSize="13" Foreground="#9FE8C0" TextWrapping="Wrap" />
-                  <TextBlock x:Name="DeviceCodeText" FontSize="30" FontWeight="Bold" Foreground="#3DD68C"
+                  <TextBlock x:Name="DeviceCodeUri" FontSize="13" Foreground="{DynamicResource TerminalTextBrush}" TextWrapping="Wrap" />
+                  <TextBlock x:Name="DeviceCodeText" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                              FontFamily="Cascadia Mono, Consolas, monospace" />
                   <TextBlock x:Name="DeviceCodeHint" Classes="muted" Text="等待授权…" />
                 </StackPanel>
@@ -86,9 +86,9 @@
               <ItemsControl x:Name="MsaList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                    <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,0,0,1" Padding="0,10">
                       <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Border Width="38" Height="38" CornerRadius="9" Background="#111B26" Margin="0,0,12,0" ClipToBounds="True">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{DynamicResource Ink800Brush}" Margin="0,0,12,0" ClipToBounds="True">
                           <Grid>
                             <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
                                        Foreground="{Binding AvatarBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -97,9 +97,9 @@
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
-                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                              <TextBlock Text="当前" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
                             </Border>
                           </StackPanel>
                           <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
@@ -146,9 +146,9 @@
               <ItemsControl x:Name="OfflineList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                    <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,0,0,1" Padding="0,10">
                       <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Border Width="38" Height="38" CornerRadius="9" Background="#111B26" Margin="0,0,12,0" ClipToBounds="True">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{DynamicResource Ink800Brush}" Margin="0,0,12,0" ClipToBounds="True">
                           <Grid>
                             <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
                                        Foreground="{Binding AvatarBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -157,9 +157,9 @@
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
-                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                              <TextBlock Text="当前" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
                             </Border>
                           </StackPanel>
                           <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
@@ -216,9 +216,9 @@
               <ItemsControl x:Name="AuthlibList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="#131C27" BorderThickness="0,0,0,1" Padding="0,10">
+                    <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,0,0,1" Padding="0,10">
                       <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Border Width="38" Height="38" CornerRadius="9" Background="#111B26" Margin="0,0,12,0" ClipToBounds="True">
+                        <Border Width="38" Height="38" CornerRadius="9" Background="{DynamicResource Ink800Brush}" Margin="0,0,12,0" ClipToBounds="True">
                           <Grid>
                             <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="Bold"
                                        Foreground="{Binding AvatarBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -227,9 +227,9 @@
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6" />
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                             <Border Classes="badge" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
-                              <TextBlock Text="当前" FontSize="10" Foreground="#3DD68C" />
+                              <TextBlock Text="当前" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
                             </Border>
                           </StackPanel>
                           <TextBlock Text="{Binding Meta}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />

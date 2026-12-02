@@ -4,18 +4,18 @@
              x:CompileBindings="False">
   <UserControl.Styles>
     <Style Selector="Button.fmt">
-      <Setter Property="Background" Value="#0E1621" />
-      <Setter Property="BorderBrush" Value="#1D2937" />
+      <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Foreground" Value="#8A99AC" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="18,8" />
       <Setter Property="FontSize" Value="12.5" />
     </Style>
     <Style Selector="Button.fmt.active">
-      <Setter Property="Background" Value="#12241D" />
-      <Setter Property="BorderBrush" Value="#2AAE73" />
-      <Setter Property="Foreground" Value="#BFF2D8" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
   </UserControl.Styles>
@@ -40,7 +40,7 @@
             <TextBlock x:Name="FormatHintText" Classes="muted" TextWrapping="Wrap" Text="" />
 
             <Grid ColumnDefinitions="Auto,220,*" Margin="0,4,0,0">
-              <TextBlock Grid.Column="0" Text="整合包版本" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="0" Text="整合包版本" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
               <TextBox Grid.Column="1" x:Name="PackVersionBox" Classes="field" Margin="10,0,0,0"
                        Watermark="例如 1.0.0" />
               <TextBlock Grid.Column="2" x:Name="PackVersionHint" Classes="muted" Margin="10,0,0,0"
@@ -69,9 +69,9 @@
               <CheckBox x:Name="ChkIcon" Tag="Icon" Content="图标 icon.png" IsChecked="True" />
             </WrapPanel>
 
-            <Border Height="1" Background="#141C27" />
+            <Border Height="1" Background="{DynamicResource Ink850Brush}" />
 
-            <TextBlock Text="Mod 相关配置" FontSize="12.5" Foreground="#C7D3E2" />
+            <TextBlock Text="Mod 相关配置" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
             <WrapPanel Orientation="Horizontal">
               <CheckBox x:Name="ChkModData" Tag="ModData" Content="KubeJS / scripts / defaultconfigs" IsChecked="True" />
               <CheckBox x:Name="ChkConfig" Tag="Config" Content="config 配置" IsChecked="True" />
@@ -91,11 +91,11 @@
                        Text="一个都不勾 = 全选（旧版语义，新装的文件自动带上）。勾选单个后只导出勾选的条目。" />
             <Grid ColumnDefinitions="*,*">
               <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
-                <TextBlock x:Name="ResourcepackTitle" Text="资源包" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock x:Name="ResourcepackTitle" Text="资源包" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <StackPanel x:Name="ResourcepackPicksPanel" Spacing="2" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="4">
-                <TextBlock x:Name="ShaderpackTitle" Text="光影" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock x:Name="ShaderpackTitle" Text="光影" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <StackPanel x:Name="ShaderpackPicksPanel" Spacing="2" />
               </StackPanel>
             </Grid>

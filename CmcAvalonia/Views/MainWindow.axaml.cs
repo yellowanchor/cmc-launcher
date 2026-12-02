@@ -29,6 +29,9 @@ public partial class MainWindow : Window
     private readonly GameLog _gameLog;
     private bool _launching;
 
+    /// <summary>主题/背景配置（CMC/theme.json）。App 启动时已经 Load+Apply，这里取同一个实例。</summary>
+    private ThemeStore _theme = null!;
+
     /// <summary>日志区最多保留的字符数（超出后只留最后一段）。</summary>
     private const int MaxLogChars = 200_000;
 
@@ -40,6 +43,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _paths = CmcPaths.Resolve(Environment.GetCommandLineArgs());
+        _theme = ThemeStore.Current ?? ThemeStore.Load(_paths);
+        _theme.Apply();
         _settings = CmcSettings.Load(_paths);
         _accounts = AccountStore.Open(_paths, AppendLog);
         _gameLog = GameLog.For(_paths);
@@ -54,6 +59,7 @@ public partial class MainWindow : Window
         ApplyWindowMode();
         ApplyBackground();
         ApplyLogPanelVisibility();
+        _theme.Changed += OnThemeChanged;
 
         // 记住上次的窗口尺寸：只记「正常」状态下的尺寸，最大化时不动记录
         SizeChanged += OnWindowSizeChanged;
@@ -188,20 +194,21 @@ public partial class MainWindow : Window
     // ---------- 背景图（旧版 settings.backgroundImage） ----------
 
     /// <summary>
-    /// settings.backgroundImage 存的是 `CMC/background/` 下的**文件名**；
-    /// 文件不在（用户手动删了）就静默退回纯色，不弹错。
+    /// 背景图来自 <see cref="ThemeStore"/>：CMC/theme.json 的 background.path 是
+    /// `CMC/background/` 下的**文件名**；文件不在（用户手动删了）就静默退回纯色，不弹错。
+    /// blur 用 Avalonia 11 的 <see cref="BlurEffect"/> 加在 Image 上，dim 控制黑色遮罩的不透明度。
     /// </summary>
     private void ApplyBackground()
     {
-        var store = SettingsStore.Open(_paths);
-        var file = store.Text("backgroundImage");
-        var full = BackgroundImage.Resolve(_paths, file);
+        var full = BackgroundImage.Resolve(_paths, _theme.BackgroundPath ?? "");
 
         if (full is null)
         {
             BackgroundImageControl.Source = null;
+            BackgroundImageControl.Effect = null;
             BackgroundImageControl.IsVisible = false;
             BackgroundScrim.IsVisible = false;
+            BackgroundScrim.Opacity = 0;
             BackgroundRoot.Classes.Remove("bg-photo");
             return;
         }
@@ -212,17 +219,55 @@ public partial class MainWindow : Window
             BackgroundImageControl.Source = new Avalonia.Media.Imaging.Bitmap(stream);
             BackgroundImageControl.IsVisible = true;
             BackgroundScrim.IsVisible = true;
+            // 暗化遮罩：0–80%，保证亮图/浅色主题下文字仍然可读。
+            BackgroundScrim.Opacity = Math.Clamp(_theme.BackgroundDim / 100.0, 0, 0.8);
+            // 模糊：BlurEffect.Radius 单位是 px；0 时直接摘掉效果，避免多余的离屏渲染。
+            var radius = Math.Clamp(_theme.BackgroundBlur, 0, 30);
+            BackgroundImageControl.Effect = radius > 0.01 ? new BlurEffect { Radius = radius } : null;
             // 卡片改成半透明（Styles/AppStyles.axaml 里的 Panel.bg-photo Border.card），
-            // 否则不透明的 #0B1018 会把墙纸整片盖死，只剩窗口四周 16px 的一条边。
+            // 否则不透明的底色会把墙纸整片盖死，只剩窗口四周 16px 的一条边。
             BackgroundRoot.Classes.Add("bg-photo");
         }
         catch (Exception error)
         {
             AppendLog("加载背景图失败：" + error.Message);
             BackgroundImageControl.Source = null;
+            BackgroundImageControl.Effect = null;
             BackgroundImageControl.IsVisible = false;
             BackgroundScrim.IsVisible = false;
+            BackgroundScrim.Opacity = 0;
             BackgroundRoot.Classes.Remove("bg-photo");
+        }
+    }
+
+    /// <summary>取主题画刷（资源键优先，取不到再用兜底十六进制）。</summary>
+    private static IBrush ThemeBrush(string key, string fallback)
+    {
+        if (Application.Current is { } app && app.Resources.TryGetResource(key, null, out var value) && value is IBrush brush)
+            return brush;
+        return new SolidColorBrush(Color.Parse(fallback));
+    }
+
+    /// <summary>主题/背景参数变化：重画背景层；XAML 里的颜色由 DynamicResource 自动刷新，
+    /// C# 生成的控件（账户行 / 版本行 / 各页面）持有的是切换前捕获的 Brush 实例，必须重建一次。</summary>
+    private void OnThemeChanged()
+    {
+        ApplyBackground();
+        RefreshAccountDisplay();
+        RefreshVersionsKeepingSelection();
+        UpdateInstanceActions();
+
+        if (_pageCache.TryGetValue("settings", out var cached) && cached is SettingsPage settings)
+            settings.RefreshThemeSelection();
+
+        // 设置页保留实例（否则切换主题会跳回「启动」分组），其余页面按需重建。
+        foreach (var key in _pageCache.Keys.Where(k => k != "settings").ToList())
+            _pageCache.Remove(key);
+
+        if (_page is not "home" and not "settings")
+        {
+            PageHost.Content = GetPage(_page);
+            if (PageHost.Content is ILauncherPage launcherPage) launcherPage.OnActivated();
         }
     }
 
@@ -872,7 +917,7 @@ public partial class MainWindow : Window
         if (dir is null)
         {
             CrashProgressText.IsVisible = true;
-            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F6C177"));
+            CrashProgressText.Foreground = ThemeBrush("WarningBrush", "#F6C177");
             CrashProgressText.Text = "还没有 AI 报告：先点「分析这次崩溃」。";
             return;
         }
@@ -903,7 +948,7 @@ public partial class MainWindow : Window
         if (!config.Enabled)
         {
             CrashProgressText.IsVisible = true;
-            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F6C177"));
+            CrashProgressText.Foreground = ThemeBrush("WarningBrush", "#F6C177");
             CrashProgressText.Text = "AI 分析已关闭：请到「设置 → AI 崩溃分析」打开开关（并保存）。";
             AppendLog("AI 分析已关闭，本次崩溃没有发送给任何服务。");
             return;
@@ -912,7 +957,7 @@ public partial class MainWindow : Window
         _analyzing = true;
         AnalyzeCrashButton.IsEnabled = false;
         CrashProgressText.IsVisible = true;
-        CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#3DD68C"));
+        CrashProgressText.Foreground = ThemeBrush("AccentBrush", "#3DD68C");
         CrashProgressText.Text = automatic ? "正在自动分析…（采集上下文并请求模型）" : "正在分析…（采集上下文并请求模型）";
 
         try
@@ -931,14 +976,14 @@ public partial class MainWindow : Window
             }
             else
             {
-                CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+                CrashProgressText.Foreground = ThemeBrush("DangerBrush", "#F87171");
                 CrashProgressText.Text = result.Message;
                 AppendLog("AI 分析未完成：" + result.Message);
             }
         }
         catch (Exception error)
         {
-            CrashProgressText.Foreground = new SolidColorBrush(Color.Parse("#F87171"));
+            CrashProgressText.Foreground = ThemeBrush("DangerBrush", "#F87171");
             CrashProgressText.Text = "分析失败：" + error.Message;
             AppendLog("AI 分析失败：" + error.Message);
         }

@@ -22,11 +22,11 @@
         <TextBlock x:Name="FormTitle" Classes="section" Text="添加服务器" FontSize="13" />
         <Grid ColumnDefinitions="*,*" >
           <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,10,0">
-            <TextBlock Text="名称" FontSize="11.5" Foreground="#8A99AC" />
+            <TextBlock Text="名称" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
             <TextBox x:Name="ServerNameBox" Classes="field" Watermark="例如 生存服" MaxLength="64" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="地址（host 或 host:port，默认 25565）" FontSize="11.5" Foreground="#8A99AC" />
+            <TextBlock Text="地址（host 或 host:port，默认 25565）" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
             <TextBox x:Name="ServerAddressBox" Classes="field" Watermark="例如 mc.example.com:25565" MaxLength="255" />
           </StackPanel>
         </Grid>
@@ -51,7 +51,7 @@
 
         <Border x:Name="EmptyPanel" IsVisible="False" Padding="0,50,0,0">
           <StackPanel Spacing="6" HorizontalAlignment="Center">
-            <TextBlock Text="还没有服务器" FontSize="15" Foreground="#8A99AC" HorizontalAlignment="Center" />
+            <TextBlock Text="还没有服务器" FontSize="15" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
             <TextBlock Classes="muted" HorizontalAlignment="Center"
                        Text="添加后写进实例的 servers.dat，游戏里的多人列表就是它。" />
           </StackPanel>

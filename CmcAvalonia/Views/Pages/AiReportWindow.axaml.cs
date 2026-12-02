@@ -19,11 +19,11 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class AiReportWindow : Window
 {
-    private static readonly IBrush BodyBrush = new SolidColorBrush(Color.Parse("#C7D3E2"));
-    private static readonly IBrush HeadBrush = new SolidColorBrush(Color.Parse("#E6EDF6"));
-    private static readonly IBrush MutedBrush = new SolidColorBrush(Color.Parse("#8B9BB0"));
-    private static readonly IBrush OkBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#F87171"));
+    private static IBrush BodyBrush => ThemeStore.Brush("TextSoftBrush", "#C7D3E2");
+    private static IBrush HeadBrush => ThemeStore.Brush("TextBrush", "#E6EDF6");
+    private static IBrush MutedBrush => ThemeStore.Brush("MutedBrush", "#8B9BB0");
+    private static IBrush OkBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush ErrorBrush => ThemeStore.Brush("DangerBrush", "#F87171");
     private static readonly FontFamily MonoFont = new("Consolas");
 
     private CmcPaths? _paths;
@@ -76,7 +76,7 @@ public partial class AiReportWindow : Window
 
             var provider = ReadProvider();
             SourceText.Text = "来源：" + AiReportValidator.ProviderLabel(provider);
-            SourceText.Foreground = provider == AiConfig.ProviderLocalAgent ? OkBrush : new SolidColorBrush(Color.Parse("#8FD3FF"));
+            SourceText.Foreground = provider == AiConfig.ProviderLocalAgent ? OkBrush : ThemeStore.Brush("TypeMsaBrush", "#8FD3FF");
 
             var complete = AiReportValidator.HasAllSections(markdown, out var missing);
             CompleteText.Text = complete ? "六节齐全" : "缺节：" + string.Join("、", missing);
@@ -146,8 +146,8 @@ public partial class AiReportWindow : Window
             if (code.Count == 0) return;
             var block = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#0B1018")),
-                BorderBrush = new SolidColorBrush(Color.Parse("#141C27")),
+                Background = ThemeStore.Brush("Ink900Brush", "#0B1018"),
+                BorderBrush = ThemeStore.Brush("Ink850Brush", "#141C27"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 8),
@@ -157,7 +157,7 @@ public partial class AiReportWindow : Window
                     Text = string.Join("\n", code),
                     FontFamily = MonoFont,
                     FontSize = 11.5,
-                    Foreground = new SolidColorBrush(Color.Parse("#A9BBD0")),
+                    Foreground = ThemeStore.Brush("MutedBrush", "#A9BBD0"),
                     TextWrapping = TextWrapping.Wrap,
                 },
             };
@@ -233,7 +233,7 @@ public partial class AiReportWindow : Window
                     Text = trimmed,
                     FontFamily = MonoFont,
                     FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.Parse("#A9BBD0")),
+                    Foreground = ThemeStore.Brush("MutedBrush", "#A9BBD0"),
                     TextWrapping = TextWrapping.Wrap,
                 });
                 continue;
@@ -260,7 +260,7 @@ public partial class AiReportWindow : Window
                 ReportBody.Children.Add(new Border
                 {
                     Height = 1,
-                    Background = new SolidColorBrush(Color.Parse("#141C27")),
+                    Background = ThemeStore.Brush("Ink850Brush", "#141C27"),
                     Margin = new Thickness(0, 6),
                 });
                 continue;
@@ -310,7 +310,7 @@ public partial class AiReportWindow : Window
             _deleteArmed = true;
             DeleteButton.Content = "再点一次确认删除";
             StatusText.Text = "删除后无法恢复（整个报告目录）。再点一次「确认删除」执行。";
-            StatusText.Foreground = new SolidColorBrush(Color.Parse("#F6C177"));
+            StatusText.Foreground = ThemeStore.Brush("WarningBrush", "#F6C177");
             return;
         }
 

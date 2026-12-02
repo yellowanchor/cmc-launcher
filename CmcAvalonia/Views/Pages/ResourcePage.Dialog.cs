@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CmcAvalonia.Core;
 using CmcAvalonia.Core.Modpack;
 using CmcAvalonia.Views.Pages.Instance;
 
@@ -19,10 +20,10 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public sealed class ModpackImportDialog : Window
 {
-    private static readonly IBrush TextColor = new SolidColorBrush(Color.Parse("#E6EDF6"));
-    private static readonly IBrush DimColor = new SolidColorBrush(Color.Parse("#8A99AC"));
-    private static readonly IBrush FailColor = new SolidColorBrush(Color.Parse("#F87171"));
-    private static readonly IBrush AccentColor = new SolidColorBrush(Color.Parse("#3DD68C"));
+    private static IBrush TextColor => ThemeStore.Brush("TextBrush", "#E6EDF6");
+    private static IBrush DimColor => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush FailColor => ThemeStore.Brush("DangerBrush", "#F87171");
+    private static IBrush AccentColor => ThemeStore.Brush("AccentBrush", "#3DD68C");
 
     private readonly TextBox _pathBox;
     private readonly TextBox _nameBox;
@@ -41,7 +42,7 @@ public sealed class ModpackImportDialog : Window
         CanResize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#0B1219"));
+        Background = ThemeStore.Brush("Ink850Brush", "#0B1219");
 
         _pathBox = new TextBox
         {
@@ -103,7 +104,7 @@ public sealed class ModpackImportDialog : Window
             Text = isolation
                 ? "版本隔离已开启：会写到 versions/<名字>/。"
                 : "版本隔离已关闭：仍会实例化到 versions/<名字>/（旧版语义：整合包始终单独成实例）。",
-            Foreground = isolation ? DimColor : new SolidColorBrush(Color.Parse("#FBBF24")),
+            Foreground = isolation ? DimColor : ThemeStore.Brush("WarningBrush", "#FBBF24"),
             FontSize = 11,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -113,11 +114,11 @@ public sealed class ModpackImportDialog : Window
 
         var frame = new Border
         {
-            BorderBrush = new SolidColorBrush(Color.Parse("#1D2937")),
+            BorderBrush = ThemeStore.Brush("Ink700Brush", "#1D2937"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Margin = new Thickness(10),
-            Background = new SolidColorBrush(Color.Parse("#0E1620")),
+            Background = ThemeStore.Brush("Ink850Brush", "#0E1620"),
             Child = body,
         };
 

@@ -291,13 +291,13 @@ public partial class MainWindow
         {
             Text = $"还没有{AccountTypes.Label(_accountTab)}账户",
             FontSize = 12.5,
-            Foreground = HexBrush("#C7D3E2"),
+            Foreground = BrushOf("TextSoftBrush"),
         });
         stack.Children.Add(new TextBlock
         {
             Text = "去左侧「账户」页添加 / 登录后，这里会显示每个账号的皮肤头像。",
             FontSize = 11,
-            Foreground = HexBrush("#6F7F94"),
+            Foreground = BrushOf("MutedBrush"),
             TextWrapping = TextWrapping.Wrap,
         });
         return stack;
@@ -324,7 +324,7 @@ public partial class MainWindow
             Height = 32,
             CornerRadius = new CornerRadius(8),
             Margin = new Thickness(0, 0, 10, 0),
-            Background = HexBrush("#111B26"),
+            Background = BrushOf("Ink800Brush"),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             ClipToBounds = true,
         };
@@ -350,7 +350,7 @@ public partial class MainWindow
                 Text = InitialOf(entry.DisplayName),
                 FontSize = 14,
                 FontWeight = FontWeight.Bold,
-                Foreground = HexBrush(TypeColor(entry.Type)),
+                Foreground = BrushOf(TypeColor(entry.Type)),
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             };
@@ -367,7 +367,7 @@ public partial class MainWindow
             Text = entry.DisplayName,
             FontSize = 13,
             FontWeight = FontWeight.SemiBold,
-            Foreground = HexBrush("#E6EDF6"),
+            Foreground = BrushOf("TextBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
@@ -377,7 +377,7 @@ public partial class MainWindow
         {
             Text = meta,
             FontSize = 11,
-            Foreground = HexBrush("#6F7F94"),
+            Foreground = BrushOf("MutedBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         Grid.SetColumn(texts, 1);
@@ -387,13 +387,13 @@ public partial class MainWindow
         {
             var badge = new Border
             {
-                Background = HexBrush("#102019"),
-                BorderBrush = HexBrush("#1D3A2C"),
+                Background = BrushOf("AccentSoftBrush"),
+                BorderBrush = BrushOf("AccentSoftBorderBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 2),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Child = new TextBlock { Text = "当前", FontSize = 11, Foreground = HexBrush("#3DD68C") },
+                Child = new TextBlock { Text = "当前", FontSize = 11, Foreground = BrushOf("AccentBrush") },
             };
             Grid.SetColumn(badge, 2);
             layout.Children.Add(badge);
@@ -404,7 +404,7 @@ public partial class MainWindow
             {
                 Text = "切换",
                 FontSize = 11,
-                Foreground = HexBrush("#6F7F94"),
+                Foreground = BrushOf("MutedBrush"),
                 Margin = new Thickness(4, 0, 2, 0),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             };
@@ -423,10 +423,19 @@ public partial class MainWindow
 
     private static string TypeColor(string type) => AccountTypes.Normalize(type) switch
     {
-        AccountTypes.Msa => "#5AA9E6",
-        AccountTypes.Authlib => "#B98CFF",
-        _ => "#3DD68C",
+        AccountTypes.Msa => "TypeMsaBrush",
+        AccountTypes.Authlib => "TypeAuthlibBrush",
+        _ => "AccentBrush",
     };
 
-    private static IBrush HexBrush(string hex) => new SolidColorBrush(Color.Parse(hex));
+    /// <summary>
+    /// 取主题画刷：参数可以是 App.axaml 里的资源键，也可以是裸十六进制兜底。
+    /// 主题切换后资源对象会被整体替换，所以这里每次重新查，不能缓存成 static 字段。
+    /// </summary>
+    private static IBrush BrushOf(string keyOrHex)
+    {
+        if (Application.Current is { } app && app.Resources.TryGetResource(keyOrHex, null, out var value) && value is IBrush brush)
+            return brush;
+        return new SolidColorBrush(Color.Parse(keyOrHex));
+    }
 }

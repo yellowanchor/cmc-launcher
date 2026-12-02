@@ -19,9 +19,9 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class InstancePage
 {
-    private static readonly IBrush UpdateWarnBrush = new SolidColorBrush(Color.Parse("#F6C177"));
-    private static readonly IBrush UpdateOkBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush UpdateErrorBrush = new SolidColorBrush(Color.Parse("#F87171"));
+    private static IBrush UpdateWarnBrush => ThemeStore.Brush("WarningBrush", "#F6C177");
+    private static IBrush UpdateOkBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush UpdateErrorBrush => ThemeStore.Brush("DangerBrush", "#F87171");
 
     private TaskCenter? _updateTasks;
     private LauncherTask? _activeUpdateTask;

@@ -5,10 +5,10 @@
              Design.Width="560" Design.Height="330"
              Width="560" Height="330">
   <UserControl.Styles>
-    <Style Selector="TextBlock.pt"> <Setter Property="Foreground" Value="#E6EDF6" /> <Setter Property="FontSize" Value="13" /> </Style>
-    <Style Selector="TextBlock.pd"> <Setter Property="Foreground" Value="#8A99AC" /> <Setter Property="FontSize" Value="11.5" /> <Setter Property="TextWrapping" Value="Wrap" /> </Style>
+    <Style Selector="TextBlock.pt"> <Setter Property="Foreground" Value="{DynamicResource TextBrush}" /> <Setter Property="FontSize" Value="13" /> </Style>
+    <Style Selector="TextBlock.pd"> <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /> <Setter Property="FontSize" Value="11.5" /> <Setter Property="TextWrapping" Value="Wrap" /> </Style>
   </UserControl.Styles>
-  <Border Background="#0B1018" BorderBrush="#141C27" BorderThickness="1" CornerRadius="12" Padding="22">
+  <Border Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink850Brush}" BorderThickness="1" CornerRadius="12" Padding="22">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
       <TextBlock x:Name="PromptTitle" Classes="pt" FontSize="16" FontWeight="SemiBold" Text="保存文件" />
       <TextBlock x:Name="PromptDesc" Grid.Row="1" Classes="pd" Margin="0,6,0,0" Text="" />
@@ -21,7 +21,7 @@
         <TextBox x:Name="NameBox" Classes="field" />
       </StackPanel>
       <WrapPanel x:Name="QuickPanel" Grid.Row="4" Margin="0,10,0,0" />
-      <TextBlock x:Name="PromptError" Grid.Row="5" Margin="0,8,0,0" Classes="pd" Foreground="#F87171" VerticalAlignment="Top" Text="" />
+      <TextBlock x:Name="PromptError" Grid.Row="5" Margin="0,8,0,0" Classes="pd" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top" Text="" />
       <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
         <Button x:Name="CancelButton" Classes="ghost" Content="取消" Click="OnCancel" />
         <Button x:Name="ConfirmButton" Classes="primary" Content="保存" Click="OnConfirm" />

@@ -18,12 +18,12 @@ namespace CmcAvalonia.Views.Pages;
 
 public partial class AccountsPage : UserControl, ILauncherPage
 {
-    private static readonly SolidColorBrush OfflineBrush = new(Color.Parse("#8A99AC"));
-    private static readonly SolidColorBrush MsaBrush = new(Color.Parse("#3DD68C"));
-    private static readonly SolidColorBrush AuthlibBrush = new(Color.Parse("#F2A65A"));
-    private static readonly SolidColorBrush MutedBrush = new(Color.Parse("#8A99AC"));
-    private static readonly SolidColorBrush ErrorBrush = new(Color.Parse("#F87171"));
-    private static readonly SolidColorBrush OkBrush = new(Color.Parse("#9FE8C0"));
+    private static IBrush OfflineBrush => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush MsaBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush AuthlibBrush => ThemeStore.Brush("WarningBrush", "#F2A65A");
+    private static IBrush MutedBrush => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush ErrorBrush => ThemeStore.Brush("DangerBrush", "#F87171");
+    private static IBrush OkBrush => ThemeStore.Brush("TerminalTextBrush", "#9FE8C0");
 
     private readonly CmcPaths _paths;
     private readonly Action<string> _log;
@@ -149,7 +149,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
             CurrentInitial.Text = "?";
             CurrentAvatarImage.Source = null;
             CurrentAvatarImage.IsVisible = false;
-            CurrentAvatar.Background = new SolidColorBrush(Color.Parse("#263443"));
+            CurrentAvatar.Background = ThemeStore.Brush("Ink700Brush", "#263443");
             SwitchCurrentButton.IsEnabled = false;
             return;
         }
@@ -168,7 +168,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
         if (head is not null)
         {
             CurrentInitial.Text = string.Empty;
-            CurrentAvatar.Background = new SolidColorBrush(Color.Parse("#111B26"));
+            CurrentAvatar.Background = ThemeStore.Brush("Ink800Brush", "#111B26");
         }
         else
         {
@@ -561,7 +561,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
             CanResize = false,
             SystemDecorations = SystemDecorations.BorderOnly,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018")),
+            Background = ThemeStore.Brush("Ink900Brush", "#0B1018"),
             ShowInTaskbar = false,
         };
 
@@ -580,7 +580,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
                 {
                     Text = message,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.Parse("#C7D3E2")),
+                    Foreground = ThemeStore.Brush("TextSoftBrush", "#C7D3E2"),
                 },
                 new StackPanel
                 {
@@ -609,7 +609,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
             CanResize = false,
             SystemDecorations = SystemDecorations.BorderOnly,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018")),
+            Background = ThemeStore.Brush("Ink900Brush", "#0B1018"),
             ShowInTaskbar = false,
         };
 
@@ -643,7 +643,7 @@ public partial class AccountsPage : UserControl, ILauncherPage
                 {
                     Text = message,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.Parse("#C7D3E2")),
+                    Foreground = ThemeStore.Brush("TextSoftBrush", "#C7D3E2"),
                 },
                 box,
                 new StackPanel

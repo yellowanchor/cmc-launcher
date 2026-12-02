@@ -7,7 +7,7 @@
     <Border Grid.Column="0" Classes="card" Margin="0,0,12,0" VerticalAlignment="Top" Width="200">
       <StackPanel Spacing="10">
         <TextBlock Classes="section" Text="预览" FontSize="13" />
-        <Border Background="#04070B" CornerRadius="8" Padding="10" HorizontalAlignment="Center">
+        <Border Background="{DynamicResource PreviewBgBrush}" CornerRadius="8" Padding="10" HorizontalAlignment="Center">
           <Image x:Name="PreviewImage" Stretch="None" Width="96" Height="192"
                  RenderOptions.BitmapInterpolationMode="None" />
         </Border>

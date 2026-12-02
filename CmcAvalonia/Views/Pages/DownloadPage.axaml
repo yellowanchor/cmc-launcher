@@ -8,7 +8,7 @@
       <TextBlock Classes="section" FontSize="16" Text="下载" />
       <TextBlock x:Name="StatusLine" Classes="muted" TextWrapping="Wrap"
                  Text="Java：检查中… · 下载源：镜像 · 并发 4 · 限速 无" />
-      <Border Background="#0B1018" BorderBrush="#1D2937" BorderThickness="1"
+      <Border Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1"
               CornerRadius="9" Padding="3" HorizontalAlignment="Left">
         <StackPanel Orientation="Horizontal" Spacing="4">
           <Button x:Name="PageTabVanilla" Classes="tab active" Content="原版" Click="OnPageTabVanillaClicked" />
@@ -36,14 +36,14 @@
                 <Button Grid.Column="0" x:Name="QuickReleaseButton" Classes="quick" Click="OnQuickReleaseClicked">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="muted" Text="最新正式版" />
-                    <TextBlock x:Name="QuickReleaseVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
+                    <TextBlock x:Name="QuickReleaseVersion" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Text="—" />
                     <TextBlock x:Name="QuickReleaseDate" Classes="tiny" Text="" />
                   </StackPanel>
                 </Button>
                 <Button Grid.Column="1" x:Name="QuickSnapshotButton" Classes="quick" Margin="10,0,0,0" Click="OnQuickSnapshotClicked">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="muted" Text="最新预览版" />
-                    <TextBlock x:Name="QuickSnapshotVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
+                    <TextBlock x:Name="QuickSnapshotVersion" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Text="—" />
                     <TextBlock x:Name="QuickSnapshotDate" Classes="tiny" Text="" />
                   </StackPanel>
                 </Button>
@@ -67,11 +67,11 @@
                          VerticalAlignment="Top" SelectionChanged="OnVersionSelectionChanged" />
 
                 <Border Grid.Column="1" x:Name="InstallCard" Width="560" Margin="12,0,0,0"
-                        VerticalAlignment="Top" IsVisible="False" Background="#0E1620"
-                        BorderBrush="#1D2937" BorderThickness="1" CornerRadius="10" Padding="12">
+                        VerticalAlignment="Top" IsVisible="False" Background="{DynamicResource Ink850Brush}"
+                        BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1" CornerRadius="10" Padding="12">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Spacing="6">
-                      <TextBlock x:Name="PickText" FontSize="13" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
+                      <TextBlock x:Name="PickText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Text="—" />
 
                       <Grid ColumnDefinitions="*,*">
                         <StackPanel Grid.Column="0" Spacing="4">
@@ -120,7 +120,7 @@
         </Grid>
 
         <ProgressBar Grid.Row="1" x:Name="TotalBar" Minimum="0" Maximum="1" Value="0" Height="6" Margin="0,8,0,0"
-                     Background="#1D2937" Foreground="#3DD68C" />
+                     Background="{DynamicResource Ink700Brush}" Foreground="{DynamicResource AccentBrush}" />
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
           <TextBlock Grid.Column="0" x:Name="TotalText" Classes="muted" Text="暂无任务" />
           <TextBlock Grid.Column="1" x:Name="TotalSpeedText" Classes="muted" Text="" />

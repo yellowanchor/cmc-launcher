@@ -8,7 +8,7 @@
     <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="8,2,8,10">
-          <TextBlock x:Name="SideInstanceName" FontSize="12.5" FontWeight="SemiBold" Foreground="#E6EDF6"
+          <TextBlock x:Name="SideInstanceName" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
                      TextTrimming="CharacterEllipsis" Text="版本设置" />
           <TextBlock x:Name="SideInstanceMeta" Classes="muted" TextTrimming="CharacterEllipsis" Text="" />
         </StackPanel>
@@ -28,7 +28,7 @@
                     AutomationProperties.AutomationId="inav-datapacks" Click="OnNavClicked" />
             <Button x:Name="NavShortcuts" Classes="nav" Content="快捷方式" Tag="shortcuts"
                     AutomationProperties.AutomationId="inav-shortcuts" Click="OnNavClicked" />
-            <Border Height="1" Background="#141C27" Margin="8,8" />
+            <Border Height="1" Background="{DynamicResource Ink850Brush}" Margin="8,8" />
             <Button x:Name="NavExport" Classes="nav" Content="导出" Tag="export"
                     AutomationProperties.AutomationId="inav-export" Click="OnNavClicked" />
             <Button x:Name="NavScreenshots" Classes="nav" Content="截图" Tag="screenshots"
@@ -62,7 +62,7 @@
               </Grid>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="版本描述" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="版本描述" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="OverviewDescBox" Classes="field" Height="86" AcceptsReturn="True"
                          TextWrapping="Wrap" VerticalContentAlignment="Top" Watermark="这个整合包是做什么的（可留空）" />
               </StackPanel>
@@ -77,17 +77,17 @@
           <Border Classes="card">
             <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
               <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,8" />
-              <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OverviewGameDirText" FontSize="12" Foreground="#C7D3E2"
+              <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OverviewGameDirText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
               <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Java" Margin="0,0,10,8" />
-              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="OverviewJavaText" FontSize="12" Foreground="#C7D3E2"
+              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="OverviewJavaText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
               <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="内存" Margin="0,0,10,8" />
-              <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OverviewMemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OverviewMemoryText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}" Margin="0,0,0,8" />
               <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="窗口" Margin="0,0,10,8" />
-              <TextBlock Grid.Row="3" Grid.Column="1" x:Name="OverviewWindowText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
+              <TextBlock Grid.Row="3" Grid.Column="1" x:Name="OverviewWindowText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}" Margin="0,0,0,8" />
               <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted" Text="实例 ID" Margin="0,0,10,10" />
-              <TextBlock Grid.Row="4" Grid.Column="1" x:Name="OverviewIdText" FontSize="12" Foreground="#C7D3E2"
+              <TextBlock Grid.Row="4" Grid.Column="1" x:Name="OverviewIdText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
 
               <!-- 整合包级更新检查（逻辑见 InstancePage.Modpack.cs） -->
@@ -103,7 +103,7 @@
                   <Button Grid.Column="3" x:Name="ModpackDownloadButton" Classes="ghost tiny" Content="下载新版本"
                           Click="OnDownloadModpackUpdate" IsEnabled="False" IsVisible="False" Margin="6,0,0,0" />
                 </Grid>
-                <TextBlock x:Name="OverviewModpackUpdateText" FontSize="12" Foreground="#C7D3E2"
+                <TextBlock x:Name="OverviewModpackUpdateText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                            TextWrapping="Wrap" IsVisible="False" Text="" />
               </StackPanel>
             </Grid>
@@ -120,13 +120,13 @@
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" Classes="section" Text="内存" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" x:Name="MemoryValueText" Text="8192 MB" FontSize="12.5"
-                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+                           FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
               </Grid>
               <Slider x:Name="MemorySlider" Minimum="1024" Maximum="32768" TickFrequency="512"
                       IsSnapToTickEnabled="True" ValueChanged="OnMemoryChanged" />
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="跟随全局内存设置" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="跟随全局内存设置" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="MemoryHintText" Classes="muted" TextWrapping="Wrap" Text="" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="MemoryFollowSwitch" Classes="switch on" Content="开"
@@ -142,7 +142,7 @@
               <TextBox x:Name="JavaBox" Classes="field" Watermark="java.exe 的完整路径（留空 = 跟随全局）" />
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="跟随全局 Java 设置" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="跟随全局 Java 设置" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="JavaHintText" Classes="muted" TextWrapping="Wrap" Text="" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="JavaFollowSwitch" Classes="switch on" Content="开"
@@ -156,17 +156,17 @@
             <StackPanel Spacing="10">
               <TextBlock Classes="section" Text="启动参数" />
               <StackPanel Spacing="4">
-                <TextBlock Text="JVM 参数" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="JVM 参数" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="JvmBox" Classes="field" Watermark="例如 -XX:+UseG1GC -Dfile.encoding=UTF-8" />
               </StackPanel>
               <StackPanel Spacing="4">
-                <TextBlock Text="游戏参数" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="游戏参数" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="GameArgsBox" Classes="field" Height="66" AcceptsReturn="True"
                          TextWrapping="Wrap" VerticalContentAlignment="Top"
                          Watermark="传给游戏本身的参数，例如 --width 1280 --height 720" />
               </StackPanel>
               <StackPanel Spacing="4">
-                <TextBlock Text="启动前命令" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="启动前命令" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="PreLaunchBox" Classes="field"
                          Watermark="启动游戏前执行（失败会中断启动，留空 = 不执行）" />
               </StackPanel>
@@ -179,7 +179,7 @@
               <TextBlock Classes="section" Text="行为" />
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="自动进入服务器" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="自动进入服务器" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap"
                              Text="旧版在这里还能填服务器地址，新版先只保留开关。" />
                 </StackPanel>
@@ -188,7 +188,7 @@
               </Grid>
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap"
                              Text="开启后存档 / mods / 配置都放在这个版本目录里，不和其它版本混用。" />
                 </StackPanel>
@@ -204,7 +204,7 @@
               <TextBlock Classes="section" Text="游戏窗口" />
               <Grid ColumnDefinitions="*,260">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="WindowHintText" Classes="muted" TextWrapping="Wrap" Text="" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="WindowModeBox" Classes="field">
@@ -216,9 +216,9 @@
                 </ComboBox>
               </Grid>
               <Grid ColumnDefinitions="Auto,140,Auto,140,*">
-                <TextBlock Grid.Column="0" Text="宽" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="0" Text="宽" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                 <TextBox Grid.Column="1" x:Name="WindowWidthBox" Classes="field" Watermark="854" Margin="8,0,0,0" />
-                <TextBlock Grid.Column="2" Text="高" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Grid.Column="2" Text="高" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
                 <TextBox Grid.Column="3" x:Name="WindowHeightBox" Classes="field" Watermark="480" Margin="8,0,0,0" />
               </Grid>
             </StackPanel>
@@ -266,9 +266,9 @@
               <ItemsControl x:Name="ModUpdateList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,7">
+                    <Border BorderBrush="{DynamicResource Ink850Brush}" BorderThickness="0,0,0,1" Padding="14,7">
                       <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="12.5" Foreground="#E6EDF6"
+                        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="12.5" Foreground="{DynamicResource TextBrush}"
                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                           <TextBlock Text="{Binding VersionText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
@@ -293,14 +293,14 @@
               <ItemsControl x:Name="ModList">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,9">
+                    <Border BorderBrush="{DynamicResource Ink850Brush}" BorderThickness="0,0,0,1" Padding="14,9">
                       <Grid ColumnDefinitions="*,Auto,Auto">
                         <StackPanel Grid.Column="0" Spacing="2">
-                          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
                           <TextBlock Text="{Binding MetaText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="8,0,12,0">
-                          <TextBlock Text="{Binding EnabledText}" FontSize="11" Foreground="#9FE8C0" />
+                          <TextBlock Text="{Binding EnabledText}" FontSize="11" Foreground="{DynamicResource TerminalTextBrush}" />
                         </Border>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                           <Button Classes="ghost tiny" Content="{Binding ToggleLabel}" Click="OnToggleMod" />
@@ -358,14 +358,14 @@
                 <ItemsControl x:Name="PackList">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border BorderBrush="#141C27" BorderThickness="0,0,0,1" Padding="14,9">
+                      <Border BorderBrush="{DynamicResource Ink850Brush}" BorderThickness="0,0,0,1" Padding="14,9">
                         <Grid ColumnDefinitions="*,Auto,Auto">
                           <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Text="{Binding MetaText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                           <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="8,0,12,0">
-                            <TextBlock Text="{Binding BadgeText}" FontSize="11" Foreground="#9FE8C0" />
+                            <TextBlock Text="{Binding BadgeText}" FontSize="11" Foreground="{DynamicResource TerminalTextBrush}" />
                           </Border>
                           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <Button Classes="ghost tiny" Content="{Binding ToggleLabel}" Click="OnTogglePack" />

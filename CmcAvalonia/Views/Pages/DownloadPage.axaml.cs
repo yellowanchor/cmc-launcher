@@ -24,12 +24,12 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class DownloadPage : UserControl, ILauncherPage
 {
-    private static readonly IBrush RowBrush = new SolidColorBrush(Color.Parse("#0E1620"));
-    private static readonly IBrush RowBorder = new SolidColorBrush(Color.Parse("#1D2937"));
-    private static readonly IBrush TextBrush = new SolidColorBrush(Color.Parse("#E6EDF6"));
-    private static readonly IBrush DimBrush = new SolidColorBrush(Color.Parse("#8A99AC"));
-    private static readonly IBrush AccentBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush FailBrush = new SolidColorBrush(Color.Parse("#F87171"));
+    private static IBrush RowBrush => ThemeStore.Brush("Ink850Brush", "#0E1620");
+    private static IBrush RowBorder => ThemeStore.Brush("Ink700Brush", "#1D2937");
+    private static IBrush TextBrush => ThemeStore.Brush("TextBrush", "#E6EDF6");
+    private static IBrush DimBrush => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush AccentBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush FailBrush => ThemeStore.Brush("DangerBrush", "#F87171");
 
     private static readonly (string Id, string Label)[] VanillaSteps =
     {

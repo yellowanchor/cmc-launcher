@@ -19,7 +19,7 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class InstancePage
 {
-    private static readonly IBrush ModpackDimBrush = new SolidColorBrush(Color.Parse("#9AA7B8"));
+    private static IBrush ModpackDimBrush => ThemeStore.Brush("MutedBrush", "#9AA7B8");
 
     private ModpackUpdateChecker? _modpackChecker;
     private InstanceSource? _modpackSource;

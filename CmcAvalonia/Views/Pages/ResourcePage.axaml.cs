@@ -30,16 +30,16 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class ResourcePage : UserControl, ILauncherPage
 {
-    private static readonly IBrush TextColor = new SolidColorBrush(Color.Parse("#E6EDF6"));
-    private static readonly IBrush DimColor = new SolidColorBrush(Color.Parse("#8A99AC"));
-    private static readonly IBrush AccentColor = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush FailColor = new SolidColorBrush(Color.Parse("#F87171"));
-    private static readonly IBrush WarnColor = new SolidColorBrush(Color.Parse("#FBBF24"));
-    private static readonly IBrush RowBg = new SolidColorBrush(Color.Parse("#0E1620"));
-    private static readonly IBrush RowLine = new SolidColorBrush(Color.Parse("#1D2937"));
-    private static readonly IBrush SelectedBg = new SolidColorBrush(Color.Parse("#16202C"));
-    private static readonly IBrush InstalledBg = new SolidColorBrush(Color.Parse("#10261C"));
-    private static readonly IBrush InstalledLine = new SolidColorBrush(Color.Parse("#1E4A32"));
+    private static IBrush TextColor => ThemeStore.Brush("TextBrush", "#E6EDF6");
+    private static IBrush DimColor => ThemeStore.Brush("MutedBrush", "#8A99AC");
+    private static IBrush AccentColor => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush FailColor => ThemeStore.Brush("DangerBrush", "#F87171");
+    private static IBrush WarnColor => ThemeStore.Brush("WarningBrush", "#FBBF24");
+    private static IBrush RowBg => ThemeStore.Brush("Ink850Brush", "#0E1620");
+    private static IBrush RowLine => ThemeStore.Brush("Ink700Brush", "#1D2937");
+    private static IBrush SelectedBg => ThemeStore.Brush("Ink800Brush", "#16202C");
+    private static IBrush InstalledBg => ThemeStore.Brush("AccentSoftBrush", "#10261C");
+    private static IBrush InstalledLine => ThemeStore.Brush("AccentSoftBorderBrush", "#1E4A32");
 
     /// <summary>没装实例时也给几个常见的版本可选。</summary>
     private static readonly string[] CommonMcVersions =
@@ -669,7 +669,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
             Width = 44,
             Height = 44,
             CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.Parse("#0A1119")),
+            Background = ThemeStore.Brush("Ink850Brush", "#0A1119"),
             BorderBrush = RowLine,
             BorderThickness = new Thickness(1),
             ClipToBounds = true,

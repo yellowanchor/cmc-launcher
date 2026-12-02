@@ -1,30 +1,13 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Styles.Resources>
-    <Color x:Key="Ink950">#070B10</Color>
-    <Color x:Key="Ink900">#0B1018</Color>
-    <Color x:Key="Ink850">#101722</Color>
-    <Color x:Key="Ink800">#151E2B</Color>
-    <Color x:Key="Ink700">#1D2937</Color>
-    <Color x:Key="AccentColor">#3DD68C</Color>
-    <SolidColorBrush x:Key="Ink950Brush" Color="{StaticResource Ink950}" />
-    <SolidColorBrush x:Key="Ink900Brush" Color="{StaticResource Ink900}" />
-    <SolidColorBrush x:Key="Ink850Brush" Color="{StaticResource Ink850}" />
-    <SolidColorBrush x:Key="Ink800Brush" Color="{StaticResource Ink800}" />
-    <SolidColorBrush x:Key="Ink700Brush" Color="{StaticResource Ink700}" />
-    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-    <SolidColorBrush x:Key="AccentDimBrush" Color="#2AAE73" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#8A99AC" />
-  </Styles.Resources>
-
-  <Style Selector="Window">
-    <Setter Property="Background" Value="{StaticResource Ink950Brush}" />
+<Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource Ink950Brush}" />
     <Setter Property="FontFamily" Value="Inter, Microsoft YaHei UI, Segoe UI" />
   </Style>
 
   <Style Selector="Border.card">
-    <Setter Property="Background" Value="{StaticResource Ink900Brush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="Background" Value="{DynamicResource Ink900Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="16" />
@@ -33,36 +16,36 @@
   <Style Selector="TextBlock.section">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <Style Selector="TextBlock.muted">
-    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontSize" Value="12" />
   </Style>
 
   <Style Selector="Button.primary">
-    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-    <Setter Property="Foreground" Value="#052014" />
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentOnBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="18,8" />
   </Style>
 
   <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#4BE39B" />
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
   </Style>
 
   <Style Selector="Button.primary:disabled /template/ ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource Ink700Brush}" />
-    <Setter Property="TextBlock.Foreground" Value="{StaticResource MutedBrush}" />
+    <Setter Property="Background" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
 
   <Style Selector="Button.ghost">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12,6" />
   </Style>
@@ -75,31 +58,31 @@
   <Style Selector="Button.tab">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="#8A99AC" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="14,6" />
     <Setter Property="FontSize" Value="13" />
   </Style>
 
   <Style Selector="Button.tab.active">
-    <Setter Property="Background" Value="#16252B" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
-    <Setter Property="BorderBrush" Value="{StaticResource AccentDimBrush}" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 
   <Style Selector="Border.badge">
-    <Setter Property="Background" Value="#102019" />
-    <Setter Property="BorderBrush" Value="#1D3A2C" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="8,2" />
   </Style>
 
   <Style Selector="TextBox.search">
-    <Setter Property="Background" Value="#0B1018" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
-    <Setter Property="BorderBrush" Value="{StaticResource Ink700Brush}" />
+    <Setter Property="Background" Value="{DynamicResource Ink900Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="10,7" />
@@ -118,14 +101,14 @@
   </Style>
 
   <Style Selector="ListBox.versions ListBoxItem:selected /template/ ContentPresenter">
-    <Setter Property="Background" Value="#16252B" />
-    <Setter Property="BorderBrush" Value="{StaticResource AccentDimBrush}" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 
   <Style Selector="TextBox.log">
-    <Setter Property="Background" Value="#05080C" />
-    <Setter Property="Foreground" Value="#9FE8C0" />
+    <Setter Property="Background" Value="{DynamicResource TerminalBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TerminalTextBrush}" />
     <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="BorderThickness" Value="0" />
@@ -136,7 +119,7 @@
   <!-- 左侧导航按钮 -->
   <Style Selector="Button.nav">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="#8A99AC" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="12,9" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -145,71 +128,71 @@
   </Style>
 
   <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#101924" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
   </Style>
 
   <Style Selector="Button.nav.active">
-    <Setter Property="Background" Value="#16252B" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <!-- ===================== 设置页：输入框 / 下拉 / 开关 / 可选列表 ===================== -->
 
   <!-- 单行输入框 -->
   <Style Selector="TextBox.field">
-    <Setter Property="Background" Value="#0D141D" />
-    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style Selector="TextBox.field /template/ Border#PART_BorderElement">
-    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="CornerRadius" Value="8" />
   </Style>
 
   <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
-    <Setter Property="BorderBrush" Value="#2A3A4C" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
   </Style>
 
   <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
-    <Setter Property="BorderBrush" Value="#3DD68C" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <!-- 下拉框 -->
   <Style Selector="ComboBox.field">
-    <Setter Property="Background" Value="#0D141D" />
-    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style Selector="ComboBox.field /template/ Border#Background">
-    <Setter Property="Background" Value="#0D141D" />
-    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
   </Style>
 
   <Style Selector="ComboBox.field:pointerover /template/ Border#Background">
-    <Setter Property="BorderBrush" Value="#2A3A4C" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
   </Style>
 
   <Style Selector="ComboBox.field:focus /template/ Border#Background">
-    <Setter Property="BorderBrush" Value="#3DD68C" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <Style Selector="ComboBox.field /template/ TextBlock#PlaceholderTextBlock">
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <!-- 下拉项 -->
@@ -225,33 +208,33 @@
     <Setter Property="MinHeight" Value="30" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="CornerRadius" Value="15" />
-    <Setter Property="Background" Value="#16202C" />
-    <Setter Property="BorderBrush" Value="#263443" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="#8A99AC" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style Selector="Button.switch.on">
-    <Setter Property="Background" Value="#152B22" />
-    <Setter Property="BorderBrush" Value="#3DD68C" />
-    <Setter Property="Foreground" Value="#3DD68C" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <Style Selector="Button.switch:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#1B2733" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
 
   <Style Selector="Button.switch.on:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#19392B" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftHoverBrush}" />
   </Style>
 
   <!-- Java 扫描结果列表 -->
   <Style Selector="ListBox.picks">
-    <Setter Property="Background" Value="#0A1017" />
-    <Setter Property="BorderBrush" Value="#1D2937" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="4" />
@@ -264,47 +247,47 @@
   </Style>
 
   <Style Selector="ListBox.picks ListBoxItem:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#121C27" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
 
   <Style Selector="ListBox.picks ListBoxItem:selected /template/ ContentPresenter">
-    <Setter Property="Background" Value="#16252B" />
-    <Setter Property="BorderBrush" Value="#2AAE73" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
   <!-- ===== 版本设置：导出 / 截图 / 服务器 / 皮肤 ===== -->
   <Style Selector="CheckBox">
-    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="MinHeight" Value="24" />
   </Style>
 
   <Style Selector="CheckBox:disabled">
-    <Setter Property="Foreground" Value="#5A6A7E" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
 
   <Style Selector="Button.shot">
-    <Setter Property="Background" Value="#0B1018" />
-    <Setter Property="BorderBrush" Value="#141C27" />
+    <Setter Property="Background" Value="{DynamicResource Ink900Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink850Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
 
   <Style Selector="Button.shot:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#101A26" />
-    <Setter Property="BorderBrush" Value="#2AAE73" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
   </Style>
 
   <!-- ===== 下载页（P5/P6）===== -->
   <Style Selector="TextBlock.tiny">
     <Setter Property="FontSize" Value="11" />
-    <Setter Property="Foreground" Value="#6C7A8D" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
 
   <Style Selector="Button.quick">
-    <Setter Property="Background" Value="#0B1018" />
-    <Setter Property="BorderBrush" Value="#141C27" />
+    <Setter Property="Background" Value="{DynamicResource Ink900Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink850Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="Padding" Value="12,10" />
@@ -313,8 +296,8 @@
   </Style>
 
   <Style Selector="Button.quick:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#101A26" />
-    <Setter Property="BorderBrush" Value="#2AAE73" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
   </Style>
 
   <!-- ===== 无边框外壳（MainWindow 自绘顶栏 / 概览页账户切换） ===== -->
@@ -326,27 +309,27 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#1A2430" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
 
   <Style Selector="Button.caption:pointerover">
-    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#CCE81123" />
+    <Setter Property="Background" Value="{DynamicResource CloseHoverBrush}" />
   </Style>
 
   <!-- 概览页账户切换列表的一行 -->
   <Style Selector="Button.acct">
-    <Setter Property="Background" Value="#0C141E" />
-    <Setter Property="BorderBrush" Value="#18232F" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="8,5" />
@@ -355,18 +338,18 @@
   </Style>
 
   <Style Selector="Button.acct:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#111D29" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
 
   <Style Selector="Button.acct.current">
-    <Setter Property="Background" Value="#0C1F17" />
-    <Setter Property="BorderBrush" Value="#2AAE73" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
   </Style>
 
   <!-- 设了启动器背景图时，MainWindow 会给根 Panel 加 bg-photo 类：
-       卡片从 #0B1018 变成半透明，让墙纸从面板后面透出来（80% 的深色蒙版仍在最底层压着，保证文字可读）。 -->
+       卡片从 {DynamicResource Ink900Brush} 变成半透明，让墙纸从面板后面透出来（80% 的深色蒙版仍在最底层压着，保证文字可读）。 -->
   <Style Selector="Panel.bg-photo Border.card">
-    <Setter Property="Background" Value="#330B1018" />
+    <Setter Property="Background" Value="{DynamicResource GlassBrush}" />
   </Style>
 
   <!-- ===================================================================
@@ -376,7 +359,7 @@
   <Style Selector="Button.bar">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="#9FB0C4" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="Padding" Value="9,5" />
     <Setter Property="MinHeight" Value="28" />
@@ -386,17 +369,17 @@
   </Style>
 
   <Style Selector="Button.bar.primary">
-    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
   <Style Selector="Button.bar:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#16202C" />
-    <Setter Property="TextBlock.Foreground" Value="#FFFFFF" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <Style Selector="Button.bar:pressed /template/ ContentPresenter">
-    <Setter Property="Background" Value="#1B2838" />
+    <Setter Property="Background" Value="{DynamicResource Ink700Brush}" />
   </Style>
 
   <!-- 没选中实例时三个版本相关按钮置灰（不隐藏，避免顶栏宽度跳动）；
@@ -415,8 +398,8 @@
        概览卡「指标网格」：游戏目录 / Java / 内存 / 账户 各一张小卡片
        =================================================================== -->
   <Style Selector="Border.metric">
-    <Setter Property="Background" Value="#0C131C" />
-    <Setter Property="BorderBrush" Value="#16212D" />
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12" />
@@ -424,17 +407,17 @@
 
   <Style Selector="TextBlock.metric-label">
     <Setter Property="FontSize" Value="11" />
-    <Setter Property="Foreground" Value="#6F7F94" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
 
   <Style Selector="TextBlock.metric-value">
     <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
 
   <!-- 版本列表行：悬停时整行浮出一点底色（选中态由 ListBoxItem:selected 负责） -->
   <Style Selector="ListBox.versions ListBoxItem:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#0F1823" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
 </Styles>

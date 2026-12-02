@@ -33,8 +33,8 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class InstancePage : UserControl, ILauncherPage
 {
-    private static readonly IBrush OkBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#F87171"));
+    private static IBrush OkBrush => ThemeStore.Brush("AccentBrush", "#3DD68C");
+    private static IBrush ErrorBrush => ThemeStore.Brush("DangerBrush", "#F87171");
 
     private readonly List<Button> _navButtons = new();
 
@@ -1257,7 +1257,7 @@ public partial class InstancePage : UserControl, ILauncherPage
             CanResize = false,
             SystemDecorations = SystemDecorations.BorderOnly,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018")),
+            Background = ThemeStore.Brush("Ink900Brush", "#0B1018"),
             ShowInTaskbar = false
         };
 
@@ -1276,7 +1276,7 @@ public partial class InstancePage : UserControl, ILauncherPage
                 {
                     Text = message,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.Parse("#C7D3E2"))
+                    Foreground = ThemeStore.Brush("TextSoftBrush", "#C7D3E2")
                 },
                 new StackPanel
                 {

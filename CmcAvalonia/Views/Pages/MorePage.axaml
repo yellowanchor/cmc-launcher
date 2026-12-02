@@ -54,10 +54,10 @@
 
               <!-- Java 扫描结果：默认藏起来，点「重新扫描」之后显示 -->
               <Border x:Name="JavaResultCard" IsVisible="False"
-                      Background="#0D141D" BorderBrush="#1D2937" BorderThickness="1"
+                      Background="{DynamicResource Ink850Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1"
                       CornerRadius="8" Padding="10">
                 <StackPanel Spacing="4">
-                  <TextBlock x:Name="JavaResultTitle" FontSize="12" Foreground="#E6EDF6" />
+                  <TextBlock x:Name="JavaResultTitle" FontSize="12" Foreground="{DynamicResource TextBrush}" />
                   <TextBlock x:Name="JavaResultText" Classes="tiny" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
@@ -86,37 +86,37 @@
                          Text="Avalonia 重写版对照旧版的功能清单，详细对照见《交接文档-功能对照.md》§4。" />
 
               <StackPanel Spacing="3" Margin="0,4,0,0">
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P0 · 工程脚手架 / 打包" />
-                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                  <Run Text="  —  完成" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P1 · 原版下载 / 启动 / 离线账户" />
-                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                  <Run Text="  —  完成" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P2 · 加载器安装 / Java 与内存 / 版本设置" />
-                  <Run Text="  —  完成" Foreground="#3DD68C" />
+                  <Run Text="  —  完成" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P3 · 资源中心 / 整合包导入 / 导出" />
-                  <Run Text="  —  已完成，待打磨" Foreground="#3DD68C" />
+                  <Run Text="  —  已完成，待打磨" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P7 · 资源中心 / 整合包 / 导出" />
-                  <Run Text="  —  已实现" Foreground="#3DD68C" />
+                  <Run Text="  —  已实现" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P8 · 更新检查 / AI 崩溃分析" />
-                  <Run Text="  —  已实现" Foreground="#3DD68C" />
+                  <Run Text="  —  已实现" Foreground="{DynamicResource AccentBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P9 · 更多页 / 背景图 / 动画 / 帮助 / 关于" />
-                  <Run Text="  —  本次完成" Foreground="#F5C451" />
+                  <Run Text="  —  本次完成" Foreground="{DynamicResource WarningBrush}" />
                 </TextBlock>
-                <TextBlock FontSize="13" Foreground="#C7D3E2">
+                <TextBlock FontSize="13" Foreground="{DynamicResource TextSoftBrush}">
                   <Run Text="P5 · 云存档 / 正版 MSA 与皮肤站登录" />
-                  <Run Text="  —  计划中" Foreground="#8A99AC" />
+                  <Run Text="  —  计划中" Foreground="{DynamicResource MutedBrush}" />
                 </TextBlock>
               </StackPanel>
 
@@ -148,7 +148,7 @@
               </StackPanel>
 
               <!-- 右侧正文：由代码把 Markdown 渲染成控件塞进 HelpContent -->
-              <Border Grid.Column="1" Background="#0A1017" BorderBrush="#1D2937" BorderThickness="1"
+              <Border Grid.Column="1" Background="{DynamicResource Ink850Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1"
                       CornerRadius="8" Padding="16">
                 <ScrollViewer Height="470" VerticalScrollBarVisibility="Auto">
                   <StackPanel x:Name="HelpContent" Spacing="6" />
@@ -163,29 +163,29 @@
           <Border Classes="card">
             <StackPanel Spacing="12">
               <StackPanel Spacing="2">
-                <TextBlock x:Name="AboutName" FontSize="22" FontWeight="SemiBold" Foreground="#E6EDF6" />
-                <TextBlock x:Name="AboutTagline" FontSize="12" Foreground="#8A99AC" />
+                <TextBlock x:Name="AboutName" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                <TextBlock x:Name="AboutTagline" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
               </StackPanel>
 
-              <Border Background="#0D141D" BorderBrush="#1D2937" BorderThickness="1" CornerRadius="8" Padding="12">
+              <Border Background="{DynamicResource Ink850Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1" CornerRadius="8" Padding="12">
                 <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" >
-                  <TextBlock Grid.Row="0" Grid.Column="0" Text="启动器版本" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="0" Grid.Column="1" x:Name="AboutVersion" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="启动器版本" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" x:Name="AboutVersion" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" Margin="0,0,0,6" />
 
-                  <TextBlock Grid.Row="1" Grid.Column="0" Text=".NET 运行时" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AboutDotNet" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text=".NET 运行时" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AboutDotNet" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" Margin="0,0,0,6" />
 
-                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Avalonia" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="AboutAvalonia" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Avalonia" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="AboutAvalonia" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" Margin="0,0,0,6" />
 
-                  <TextBlock Grid.Row="3" Grid.Column="0" Text="系统" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AboutSystem" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="系统" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AboutSystem" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
 
-                  <TextBlock Grid.Row="4" Grid.Column="0" Text="数据目录" Foreground="#8A99AC" FontSize="12" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="4" Grid.Column="1" x:Name="AboutDataDir" Foreground="#C7D3E2" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="4" Grid.Column="0" Text="数据目录" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" x:Name="AboutDataDir" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
 
-                  <TextBlock Grid.Row="5" Grid.Column="0" Text="仓库地址" Foreground="#8A99AC" FontSize="12" />
-                  <TextBlock Grid.Row="5" Grid.Column="1" x:Name="AboutRepo" Foreground="#C7D3E2" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="5" Grid.Column="0" Text="仓库地址" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" x:Name="AboutRepo" Foreground="{DynamicResource TextSoftBrush}" FontSize="12" TextWrapping="Wrap" />
                 </Grid>
               </Border>
 

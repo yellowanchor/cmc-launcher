@@ -5,16 +5,16 @@
         Title="AI 崩溃报告"
         Width="920" Height="740" MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        Background="#070B10">
+        Background="{DynamicResource Ink950Brush}">
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <StackPanel Grid.Row="0" Spacing="4" Margin="22,18,22,10">
       <StackPanel Orientation="Horizontal" Spacing="10">
         <TextBlock x:Name="TitleText" Classes="section" FontSize="17" Text="AI 崩溃报告" />
         <Border Classes="badge" VerticalAlignment="Center">
-          <TextBlock x:Name="SourceText" FontSize="11" Foreground="#9FE8C0" Text="来源：AI" />
+          <TextBlock x:Name="SourceText" FontSize="11" Foreground="{DynamicResource TerminalTextBrush}" Text="来源：AI" />
         </Border>
         <Border Classes="badge" VerticalAlignment="Center">
-          <TextBlock x:Name="CompleteText" FontSize="11" Foreground="#9FE8C0" Text="六节齐全" />
+          <TextBlock x:Name="CompleteText" FontSize="11" Foreground="{DynamicResource TerminalTextBrush}" Text="六节齐全" />
         </Border>
       </StackPanel>
       <TextBlock x:Name="PathText" Classes="muted" TextTrimming="CharacterEllipsis" Text="" />
@@ -22,8 +22,8 @@
 
     <!-- 缺节提示：醒目橙色条 -->
     <Border Grid.Row="1" x:Name="MissingBanner" IsVisible="False" Margin="22,0,22,10" Padding="12,8"
-            CornerRadius="8" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
-      <TextBlock x:Name="MissingText" FontSize="12" Foreground="#F6C177" TextWrapping="Wrap" Text="" />
+            CornerRadius="8" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1">
+      <TextBlock x:Name="MissingText" FontSize="12" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="" />
     </Border>
 
     <ScrollViewer Grid.Row="2" Margin="22,0,22,0" VerticalScrollBarVisibility="Auto">

@@ -15,10 +15,10 @@
        · 可见外观全部由 WindowFrame（圆角 14 + 1px 深色描边）负责，最大化时圆角归零（见 MainWindow.Chrome.cs 的 ApplyShellShape）；
        · WindowFrame.Clip 在代码里按圆角几何裁剪，避免直角内容盖住圆角。 -->
   <Panel x:Name="WindowShell" Background="Transparent">
-    <Border x:Name="WindowFrame" CornerRadius="14" Background="#070B10">
+    <Border x:Name="WindowFrame" CornerRadius="14" Background="{DynamicResource Ink950Brush}">
       <Panel x:Name="BackgroundRoot">
         <Image x:Name="BackgroundImageControl" Stretch="UniformToFill" IsVisible="False" />
-        <Border x:Name="BackgroundScrim" Background="#CC070B10" IsVisible="False" />
+        <Border x:Name="BackgroundScrim" Background="{DynamicResource ScrimBrush}" IsVisible="False" />
 
         <Grid RowDefinitions="Auto,*,Auto">
         <!-- 自绘顶栏（高度 44）：左边品牌，右边是一整组操作 ——
@@ -26,12 +26,12 @@
              五颗按钮同高、同边距、同字号，两个分组用 1px 竖线隔开（见 AppStyles 的 Button.bar）。
              空白处按住左键可拖动窗口，双击最大化/还原（OnTitleBarPressed）。 -->
         <Border Grid.Row="0" x:Name="TitleBar" Height="44" Padding="16,0"
-                Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,0,0,1"
+                Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,0,0,1"
                 PointerPressed="OnTitleBarPressed">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-              <TextBlock Text="CMC" FontSize="18" FontWeight="Bold" Foreground="#3DD68C" />
-              <TextBlock Text="Avalonia 预览版" FontSize="11" Foreground="#6F7F94" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+              <TextBlock Text="CMC" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+              <TextBlock Text="Avalonia 预览版" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <!-- 全局操作：随时可用 -->
@@ -42,7 +42,7 @@
                         ToolTip.Tip="打开 .minecraft 目录" AutomationProperties.Name="打开游戏目录" />
               </StackPanel>
 
-              <Border Width="1" Height="18" Background="#263545" VerticalAlignment="Center" />
+              <Border Width="1" Height="18" Background="{DynamicResource Ink700Brush}" VerticalAlignment="Center" />
 
               <!-- 当前版本相关：没选中实例时置灰（不隐藏，顶栏宽度不跳） -->
               <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -54,7 +54,7 @@
                         IsEnabled="False" ToolTip.Tip="打开该版本的 mods 目录" AutomationProperties.Name="打开 mods" />
               </StackPanel>
 
-              <Border Width="1" Height="18" Background="#263545" VerticalAlignment="Center" />
+              <Border Width="1" Height="18" Background="{DynamicResource Ink700Brush}" VerticalAlignment="Center" />
 
               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                 <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
@@ -99,17 +99,17 @@
                   <DataTemplate>
                     <!-- 两行式：版本名（稍大） + MC 版本 · 加载器（小字）；选中行左侧亮条 + 右侧圆点 -->
                     <Grid ColumnDefinitions="12,*">
-                      <Border Grid.Column="0" Width="3" Height="26" CornerRadius="2" Background="#3DD68C"
+                      <Border Grid.Column="0" Width="3" Height="26" CornerRadius="2" Background="{DynamicResource AccentBrush}"
                               HorizontalAlignment="Left" VerticalAlignment="Center"
                               IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
                       <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6"
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
                                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                          <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#8A99AC" TextTrimming="CharacterEllipsis"
+                          <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding Meta}" />
                         </StackPanel>
-                        <Border Grid.Column="1" Width="7" Height="7" CornerRadius="4" Background="#3DD68C"
+                        <Border Grid.Column="1" Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}"
                                 VerticalAlignment="Center" Margin="8,0,2,0"
                                 IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
                       </Grid>
@@ -159,13 +159,13 @@
                       <!-- 账户卡：左侧 30×30 皮肤头像（与账户面板 / 账户页同一套 SkinCache），右侧名称 · 类型 -->
                       <Border Grid.Row="1" Grid.Column="1" Classes="metric" Margin="6,0,0,0">
                         <Grid ColumnDefinitions="Auto,*">
-                          <Border Width="30" Height="30" CornerRadius="8" Background="#111B26" ClipToBounds="True"
+                          <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ink800Brush}" ClipToBounds="True"
                                   Margin="0,0,10,0" VerticalAlignment="Center">
                             <Grid>
                               <Image x:Name="AccountHeadImage" Width="30" Height="30" Stretch="Fill" IsVisible="False"
                                      RenderOptions.BitmapInterpolationMode="None" />
                               <TextBlock x:Name="AccountHeadInitial" Text="?" FontSize="13" FontWeight="Bold"
-                                         Foreground="#6F7F94" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                         Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                           </Border>
                           <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
@@ -184,13 +184,13 @@
                     <!-- 账户切换：列出 accounts.json 里「正版 / 离线 / 皮肤站」三类账户，
                          每行是 32×32 皮肤头像 + 名字 + 类型，点一行即切换当前账户（Row3 吃掉概览卡剩余高度）。 -->
                     <Border Grid.Row="3" x:Name="AccountPanel" Margin="0,16,0,0" MinHeight="190"
-                            Background="#080E16" BorderBrush="#16212D" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                            Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
                       <Grid RowDefinitions="Auto,Auto,*">
                         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
-                          <TextBlock Text="账户切换" FontSize="12.5" FontWeight="SemiBold" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                          <TextBlock Text="账户切换" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Text="点账号即可切换，头像取自皮肤图 (8,8,8,8)" FontSize="11"
-                                     Foreground="#6F7F94" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="2" x:Name="AccountPanelCount" FontSize="11" Foreground="#6F7F94" VerticalAlignment="Center" />
+                                     Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" x:Name="AccountPanelCount" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
 
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,8,0,6">
@@ -215,15 +215,15 @@
 
             <!-- 崩溃横幅：崩溃判定成立后出现，分析中显示进度 -->
             <Border x:Name="CrashBanner" Grid.Row="2" IsVisible="False" Margin="0,12,0,0" Padding="12,10"
-                    CornerRadius="10" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
+                    CornerRadius="10" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="检测到异常退出" FontSize="13" FontWeight="SemiBold" Foreground="#F6C177" />
-                    <TextBlock x:Name="CrashTypeText" FontSize="11.5" Foreground="#C9A46A" VerticalAlignment="Center" Text="" />
+                    <TextBlock Text="检测到异常退出" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" />
+                    <TextBlock x:Name="CrashTypeText" FontSize="11.5" Foreground="{DynamicResource WarningDimBrush}" VerticalAlignment="Center" Text="" />
                   </StackPanel>
                   <TextBlock x:Name="CrashDetailText" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Text="" />
-                  <TextBlock x:Name="CrashProgressText" Classes="muted" FontSize="11.5" IsVisible="False" Foreground="#3DD68C" Text="" />
+                  <TextBlock x:Name="CrashProgressText" Classes="muted" FontSize="11.5" IsVisible="False" Foreground="{DynamicResource AccentBrush}" Text="" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
                   <Button x:Name="AnalyzeCrashButton" Classes="primary" Content="分析这次崩溃" Click="OnAnalyzeCrash" />
@@ -251,7 +251,7 @@
           </Grid>
         </Grid>
 
-        <Border Grid.Row="2" Padding="20,8" Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Padding="20,8" Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,1,0,0">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock x:Name="RootText" Classes="muted" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" Text="C# · .NET 8 · Avalonia 11" />
@@ -262,7 +262,7 @@
     </Border>
 
     <!-- 圆角描边单独一层：WindowFrame 自己被裁成圆角，描边画在它外面才能保持 1px 清晰 -->
-    <Border x:Name="WindowOutline" CornerRadius="14" BorderThickness="1" BorderBrush="#25313F"
+    <Border x:Name="WindowOutline" CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource Ink700Brush}"
             Background="Transparent" IsHitTestVisible="False" />
 
     <!-- 缩放热区：8 条 6px 透明边/12px 角，PointerPressed 里调 BeginResizeDrag 找回 SystemDecorations=None 丢掉的缩放 -->

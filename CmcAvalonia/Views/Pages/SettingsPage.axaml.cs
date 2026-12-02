@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CmcAvalonia.Core;
 
 namespace CmcAvalonia.Views.Pages;
@@ -19,12 +21,12 @@ namespace CmcAvalonia.Views.Pages;
 /// </summary>
 public partial class SettingsPage : UserControl, ILauncherPage
 {
-    // 与 AppStyles 里一致的主色，用于状态文字
-    private static readonly IBrush OkBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
-    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#F87171"));
+    // 状态文字颜色：每次取当前主题资源，切浅色主题后立刻跟着变
+    private static IBrush OkBrush => ThemeBrush("AccentBrush", "#3DD68C");
+    private static IBrush ErrorBrush => ThemeBrush("DangerBrush", "#F87171");
 
     // 左侧分组标签，顺序必须与 _navButtons/_cards 一致
-    private static readonly string[] NavTags = { "start", "java", "window", "download", "community", "network", "ai" };
+    private static readonly string[] NavTags = { "start", "java", "window", "download", "community", "network", "ai", "theme" };
 
     private readonly CmcPaths _paths;
     private readonly CmcSettings _settings;
@@ -35,6 +37,18 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private readonly List<Button> _navButtons = new();
     private readonly List<Border> _cards = new();
     private readonly List<string> _warnings = new();
+    private readonly List<Button> _presetButtons = new();
+
+    private ThemeStore _themeStore = null!;
+
+    /// <summary>模糊/暗化滑杆的防抖定时器：拖动时每帧都会触发，落盘只跟最后 400ms。</summary>
+    private DispatcherTimer? _themeSaveTimer;
+
+    /// <summary>程序化回填滑杆值时抑制 ValueChanged 的写盘。</summary>
+    private bool _syncingTheme;
+
+    /// <summary>主题控件完成初值填充后才允许滑杆事件落盘。</summary>
+    private bool _themeReady;
 
     private bool _curseKeyRevealed;
 
@@ -51,6 +65,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
         _log = _ => { };
         _onSaved = () => { };
         _store = SettingsStore.Open(_paths);
+        _themeStore = ThemeStore.Current ?? ThemeStore.Load(_paths);
 
         InitializePage();
     }
@@ -65,6 +80,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
         _log = log;
         _onSaved = onSaved;
         _store = SettingsStore.Open(paths);
+        _themeStore = ThemeStore.Current ?? ThemeStore.Load(paths);
 
         InitializePage();
     }
@@ -72,13 +88,14 @@ public partial class SettingsPage : UserControl, ILauncherPage
     /// <summary>两个构造函数共用的初始化：绑定左栏分组、显示第一组、读入当前配置。</summary>
     private void InitializePage()
     {
-        _navButtons.AddRange(new[] { NavStart, NavJava, NavWindow, NavDownload, NavCommunity, NavNetwork, NavAi });
-        _cards.AddRange(new[] { CardStart, CardJava, CardWindow, CardDownload, CardCommunity, CardNetwork, CardAi });
+        _navButtons.AddRange(new[] { NavStart, NavJava, NavWindow, NavDownload, NavCommunity, NavNetwork, NavAi, NavTheme });
+        _cards.AddRange(new[] { CardStart, CardJava, CardWindow, CardDownload, CardCommunity, CardNetwork, CardAi, CardTheme });
 
         ConfigPathText.Text = "配置文件：" + _store.FilePath;
         ShowSection("start");
         LoadValues();
         LoadAiValues();
+        LoadThemeValues();
     }
 
     public void OnActivated()
@@ -94,6 +111,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private void OnNavDownloadClicked(object? sender, RoutedEventArgs e) => ShowSection("download");
     private void OnNavCommunityClicked(object? sender, RoutedEventArgs e) => ShowSection("community");
     private void OnNavNetworkClicked(object? sender, RoutedEventArgs e) => ShowSection("network");
+    private void OnNavThemeClicked(object? sender, RoutedEventArgs e) => ShowSection("theme");
 
     private void ShowSection(string tag)
     {
@@ -164,10 +182,6 @@ public partial class SettingsPage : UserControl, ILauncherPage
         AnimSpeedSlider.Value = _store.SectionNumber("interface", "animSpeed", 1.0, 0.5, 2.0);
         UpdateAnimText();
 
-        // 背景图：settings 里存文件名，文件实际在 CMC/background/
-        var backgroundName = _store.Text("backgroundImage", "");
-        UpdateBackgroundName(backgroundName);
-
         // 启动器窗口模式：新键优先，没有就回到旧版同名键
         var launcherMode = _store.Text("launcherWindowMode", "");
         if (string.IsNullOrWhiteSpace(launcherMode)) launcherMode = _store.Text("windowMode", "default");
@@ -184,6 +198,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
     {
         LoadValues();
         LoadAiValues();
+        LoadThemeValues();
         SetStatus("已重新载入 CMC/settings.json。", true);
         _log("设置已重新载入");
     }
@@ -329,11 +344,12 @@ public partial class SettingsPage : UserControl, ILauncherPage
 
         try
         {
-            _store.Save(root => root["backgroundImage"] = fileName);
+            // theme.json 是唯一来源；顺手删掉旧版写在 settings.json 里的键，避免两份配置打架。
+            _themeStore.SetBackground(fileName, BlurSlider.Value, DimSlider.Value);
+            RemoveLegacyBackgroundKey();
             UpdateBackgroundName(fileName);
             SetStatus("背景图已更新：" + fileName, true);
             _log("[设置] 背景图：" + fileName);
-            _onSaved();               // 主窗口立刻换背景
         }
         catch (Exception ex)
         {
@@ -343,20 +359,169 @@ public partial class SettingsPage : UserControl, ILauncherPage
 
     private void OnClearBackground(object? sender, RoutedEventArgs e)
     {
-        var current = _store.Text("backgroundImage", "");
         try
         {
-            BackgroundImage.Delete(_paths, current);
-            _store.Save(root => root["backgroundImage"] = (JsonNode?)null);
+            BackgroundImage.Delete(_paths, _themeStore.BackgroundPath ?? "");
+            _themeStore.ClearBackground();
+            _syncingTheme = true;
+            try
+            {
+                BlurSlider.Value = 0;
+                DimSlider.Value = 0;
+            }
+            finally
+            {
+                _syncingTheme = false;
+            }
+            UpdateBlurText();
+            UpdateDimText();
             UpdateBackgroundName(string.Empty);
+            RemoveLegacyBackgroundKey();
             SetStatus("已清除背景图，恢复纯色背景。", true);
             _log("[设置] 已清除背景图");
-            _onSaved();
         }
         catch (Exception ex)
         {
             SetStatus("清除背景图失败：" + ex.Message, false);
         }
+    }
+
+    private void RemoveLegacyBackgroundKey()
+    {
+        try
+        {
+            _store.Save(root => root.Remove("backgroundImage"));
+        }
+        catch (Exception ex)
+        {
+            _log("[设置] 清理旧背景图键失败：" + ex.Message);
+        }
+    }
+
+    // ===================== 主题与背景 =====================
+
+    private void LoadThemeValues()
+    {
+        _syncingTheme = true;
+        try
+        {
+            BuildPresetCards();
+            BlurSlider.Value = _themeStore.BackgroundBlur;
+            DimSlider.Value = _themeStore.BackgroundDim;
+            UpdateBlurText();
+            UpdateDimText();
+            UpdateBackgroundName(_themeStore.BackgroundPath ?? "");
+            RefreshThemeSelection();
+        }
+        finally
+        {
+            _syncingTheme = false;
+            _themeReady = true;
+        }
+    }
+
+    /// <summary>生成 6 张预设色卡（颜色来自 Core/Themes.cs，XAML 里不留预设色值）。</summary>
+    private void BuildPresetCards()
+    {
+        PresetPanel.Children.Clear();
+        _presetButtons.Clear();
+
+        foreach (var preset in ThemePresets.All)
+        {
+            var swatches = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 3,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            };
+            foreach (var hex in preset.Swatches)
+            {
+                swatches.Children.Add(new Border
+                {
+                    Width = 16,
+                    Height = 16,
+                    CornerRadius = new CornerRadius(4),
+                    Background = new SolidColorBrush(Color.Parse(hex)),
+                });
+            }
+
+            var content = new StackPanel { Spacing = 6, Width = 76 };
+            content.Children.Add(swatches);
+            content.Children.Add(new TextBlock
+            {
+                Text = preset.Name,
+                FontSize = 11.5,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            });
+
+            var button = new Button { Tag = preset.Id, Content = content };
+            button.Classes.Add("preset");
+            button.Click += OnPresetClicked;
+            ToolTip.SetTip(button, preset.Description);
+            _presetButtons.Add(button);
+            PresetPanel.Children.Add(button);
+        }
+    }
+
+    /// <summary>按当前预设刷新色卡选中描边；主题切换后由 MainWindow 调用。</summary>
+    public void RefreshThemeSelection()
+    {
+        foreach (var button in _presetButtons)
+        {
+            bool selected = button.Tag is string id &&
+                            string.Equals(id, _themeStore.Preset.Id, StringComparison.Ordinal);
+            button.Classes.Set("selected", selected);
+        }
+    }
+
+    private void OnPresetClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        _themeStore.SetPreset(id);
+        RefreshThemeSelection();
+        SetStatus($"已切换主题：{ThemePreset.Find(id)?.Name ?? id}（即时生效）", true);
+    }
+
+    private void UpdateBlurText()
+    {
+        BlurValueText.Text = ((int)Math.Round(BlurSlider.Value)).ToString(CultureInfo.InvariantCulture) + " px";
+    }
+
+    private void UpdateDimText()
+    {
+        DimValueText.Text = ((int)Math.Round(DimSlider.Value)).ToString(CultureInfo.InvariantCulture) + " %";
+    }
+
+    private void OnBackgroundBlurChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateBlurText();
+        if (!_themeReady || _syncingTheme) return;
+        ScheduleThemeSave();
+    }
+
+    private void OnBackgroundDimChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateDimText();
+        if (!_themeReady || _syncingTheme) return;
+        ScheduleThemeSave();
+    }
+
+    /// <summary>拖动滑杆时即时预览（Changed 会重画背景），400ms 后再落盘。</summary>
+    private void ScheduleThemeSave()
+    {
+        if (_themeSaveTimer is null)
+        {
+            _themeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _themeSaveTimer.Tick += (_, _) =>
+            {
+                _themeSaveTimer?.Stop();
+                if (!_themeReady) return;
+                _themeStore.SetBackground(_themeStore.BackgroundPath, BlurSlider.Value, DimSlider.Value);
+            };
+        }
+
+        _themeSaveTimer.Stop();
+        _themeSaveTimer.Start();
     }
 
     private static bool IsSwitchOn(Button button) => button.Classes.Contains("on");
@@ -548,7 +713,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
                 root["launcherWindowMode"] = SelectedTag(LauncherWindowModeBox) ?? "default";
             });
 
-            string message = "设置已保存到 CMC/settings.json。";
+            string message = "设置已保存到 CMC/settings.json（主题与背景已即时写入 theme.json）。";
             if (_warnings.Count > 0) message += "（" + string.Join("；", _warnings) + "）";
             SetStatus(message, true);
             _log("设置已保存");
@@ -590,6 +755,14 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private void SetStatus(string text, bool ok)
     {
         StatusText.Text = text;
-        StatusText.Foreground = ok ? OkBrush : ErrorBrush;
+        StatusText.Foreground = ThemeBrush(ok ? "AccentBrush" : "DangerBrush", ok ? "#3DD68C" : "#F87171");
+    }
+
+    /// <summary>取主题画刷（资源键优先，取不到再用兜底十六进制）；主题切换后每次重新查。</summary>
+    private static IBrush ThemeBrush(string key, string fallback)
+    {
+        if (Application.Current is { } app && app.Resources.TryGetResource(key, null, out var value) && value is IBrush brush)
+            return brush;
+        return new SolidColorBrush(Color.Parse(fallback));
     }
 }

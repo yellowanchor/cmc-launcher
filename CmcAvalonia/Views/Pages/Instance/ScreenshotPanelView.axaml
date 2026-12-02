@@ -28,12 +28,12 @@
               <Button Classes="shot" Margin="0,0,12,12" Padding="8" HorizontalContentAlignment="Stretch"
                       Click="OnShotClicked" Tag="{Binding}">
                 <StackPanel Spacing="6" Width="188">
-                  <Border Background="#04070B" CornerRadius="6" ClipToBounds="True" Height="106">
+                  <Border Background="{DynamicResource PreviewBgBrush}" CornerRadius="6" ClipToBounds="True" Height="106">
                     <Image Source="{Binding Thumb}" Stretch="Uniform" />
                   </Border>
-                  <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="#C7D3E2"
+                  <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource TextSoftBrush}"
                              TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding Meta}" FontSize="10.5" Foreground="#6F8098"
+                  <TextBlock Text="{Binding Meta}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"
                              TextTrimming="CharacterEllipsis" />
                 </StackPanel>
               </Button>
@@ -43,7 +43,7 @@
 
         <Border x:Name="EmptyPanel" IsVisible="False" Padding="0,60,0,0">
           <StackPanel Spacing="6" HorizontalAlignment="Center">
-            <TextBlock Text="还没有截图" FontSize="15" Foreground="#8A99AC" HorizontalAlignment="Center" />
+            <TextBlock Text="还没有截图" FontSize="15" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
             <TextBlock x:Name="EmptyHintText" Classes="muted" HorizontalAlignment="Center"
                        Text="在游戏里按 F2 截的图会自动出现在这里。" />
           </StackPanel>

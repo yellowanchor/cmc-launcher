@@ -4,14 +4,34 @@
              x:CompileBindings="False">
   <UserControl.Resources>
     <!-- 只在本页覆盖滑杆配色，避免动到全局主题 -->
-    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#3DD68C" />
-    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#4BE39B" />
-    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#2AAE73" />
-    <SolidColorBrush x:Key="SliderTrackFill" Color="#1D2937" />
-    <SolidColorBrush x:Key="SliderThumbBackground" Color="#E6EDF6" />
-    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#3DD68C" />
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="{DynamicResource Accent}" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="{DynamicResource AccentHover}" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="{DynamicResource AccentDim}" />
+    <SolidColorBrush x:Key="SliderTrackFill" Color="{DynamicResource Ink700}" />
+    <SolidColorBrush x:Key="SliderThumbBackground" Color="{DynamicResource Text}" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{DynamicResource Bright}" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="{DynamicResource Accent}" />
   </UserControl.Resources>
+
+  <UserControl.Styles>
+    <!-- 主题预设色卡：选中态用强调色描边；背景/文字都走 DynamicResource，换肤后自动跟着变 -->
+    <Style Selector="Button.preset">
+      <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="8,7" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.preset.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    </Style>
+    <Style Selector="Button.preset TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
+    </Style>
+  </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- 标题 -->
@@ -31,6 +51,7 @@
           <Button x:Name="NavCommunity" Classes="nav" Content="社区资源" Click="OnNavCommunityClicked" />
           <Button x:Name="NavNetwork" Classes="nav" Content="网络与界面" Click="OnNavNetworkClicked" />
           <Button x:Name="NavAi" Classes="nav" Content="AI 崩溃分析" Click="OnNavAiClicked" />
+          <Button x:Name="NavTheme" Classes="nav" Content="主题与背景" Click="OnNavThemeClicked" />
         </StackPanel>
       </Border>
 
@@ -46,20 +67,20 @@
                          Text="内存、垃圾回收、版本隔离与启动器行为，都是全局默认值。" />
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-                <TextBlock Grid.Column="0" Text="内存" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="0" Text="内存" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" x:Name="MemoryValueText" Text="8192 MB" FontSize="12.5"
-                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+                           FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
               </Grid>
               <Slider x:Name="MemorySlider" Minimum="1024" Maximum="32768" TickFrequency="512"
                       IsSnapToTickEnabled="True" ValueChanged="OnMemoryChanged" />
               <TextBlock Classes="muted" Margin="0,2,0,16" TextWrapping="Wrap"
                          Text="范围 1024–32768 MB，步长 512。单个版本可在「版本设置」里单独覆盖；拖动滑杆会把内存模式切到「自定义」。" />
 
-              <Border Height="1" Background="#141C27" Margin="0,0,0,14" />
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" Margin="0,0,0,14" />
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,14">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="垃圾回收（GC）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="垃圾回收（GC）" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="GcHintText" Classes="muted" TextWrapping="Wrap" Text="调优 G1GC：总是 G1GC，附带 PCL 调优参数（默认）。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="GcBox" Classes="field" SelectionChanged="OnGcChanged">
@@ -73,7 +94,7 @@
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="版本隔离" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="新安装的版本单独使用自己的 mods / config / 存档。" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="IsolationSwitch" Classes="switch on" Content="开"
@@ -82,7 +103,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,14">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="启动器可见性" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="启动器可见性" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="VisibilityHintText" Classes="muted" TextWrapping="Wrap" Text="游戏启动后仍保持不变。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="VisibilityBox" Classes="field" SelectionChanged="OnVisibilityChanged">
@@ -96,7 +117,7 @@
 
               <Grid ColumnDefinitions="*,280">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="进程优先级" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="进程优先级" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="游戏进程的 Windows 优先级类别。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="PriorityBox" Classes="field">
@@ -127,7 +148,7 @@
               <ListBox x:Name="JavaList" Classes="picks" Height="180" IsVisible="False" SelectionChanged="OnJavaPicked">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <TextBlock Text="{Binding Display}" FontSize="12" Foreground="#C7D3E2"
+                    <TextBlock Text="{Binding Display}" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                                TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
                   </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -144,7 +165,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,16">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="窗口模式" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="WindowHintText" Classes="muted" TextWrapping="Wrap" Text="默认：854 × 480。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="WindowModeBox" Classes="field" SelectionChanged="OnWindowModeChanged">
@@ -158,12 +179,12 @@
 
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="自定义尺寸" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="自定义尺寸" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="宽 × 高（像素），范围 100–99999。" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <TextBox x:Name="WindowWidthBox" Classes="field" Width="110" TextAlignment="Right" />
-                  <TextBlock Text="×" Foreground="#8A99AC" VerticalAlignment="Center" />
+                  <TextBlock Text="×" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                   <TextBox x:Name="WindowHeightBox" Classes="field" Width="110" TextAlignment="Right" />
                 </StackPanel>
               </Grid>
@@ -179,7 +200,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="文件下载源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="文件下载源" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="官方源加载缓慢时会自动换镜像。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="DownloadSourceBox" Classes="field">
@@ -190,7 +211,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="版本列表源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="版本列表源" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="读取 Minecraft 版本清单用的源。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="VersionSourceBox" Classes="field">
@@ -201,7 +222,7 @@
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="下载并发数" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="下载并发数" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="同时下载的文件数，1–32。" />
                 </StackPanel>
                 <TextBox Grid.Column="1" x:Name="ConcurrencyBox" Classes="field" Width="120" TextAlignment="Right" />
@@ -209,16 +230,16 @@
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="单文件超时（毫秒）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="单文件超时（毫秒）" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="1000–600000 毫秒。" />
                 </StackPanel>
                 <TextBox Grid.Column="1" x:Name="TimeoutBox" Classes="field" Width="120" TextAlignment="Right" />
               </Grid>
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
-                <TextBlock Grid.Column="0" Text="速度限制" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="0" Text="速度限制" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" x:Name="SpeedLimitText" Text="不限制" FontSize="12.5"
-                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+                           FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
               </Grid>
               <Slider x:Name="SpeedLimitSlider" Minimum="0" Maximum="20480" TickFrequency="512"
                       IsSnapToTickEnabled="True" ValueChanged="OnSpeedLimitChanged" />
@@ -227,7 +248,7 @@
 
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="校验 SSL 证书" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="校验 SSL 证书" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="关闭后允许自签名证书（公司代理 / 抓包环境），有被中间人攻击的风险。" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="SslSwitch" Classes="switch on" Content="开"
@@ -245,7 +266,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="文件名格式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="文件名格式" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="保存到 mods 目录时的文件名模板。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="FileNameFormatBox" Classes="field">
@@ -259,7 +280,7 @@
 
               <Grid ColumnDefinitions="*,280" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="Mod 列表样式" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="Mod 列表样式" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="Mod 管理里标题优先显示什么。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="ModStyleBox" Classes="field">
@@ -270,7 +291,7 @@
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="CurseForge Key" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="CurseForge Key" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="在 console.curseforge.com 创建，只存本机。" />
                 </StackPanel>
                 <Grid Grid.Column="1" Width="380" ColumnDefinitions="*,Auto">
@@ -292,19 +313,19 @@
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="失败重试次数" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="失败重试次数" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="单个文件失败后重试的次数，0–5。" />
                 </StackPanel>
                 <TextBox Grid.Column="1" x:Name="RetriesBox" Classes="field" Width="120" TextAlignment="Right" />
               </Grid>
 
-              <TextBlock Text="代理地址" FontSize="12.5" Foreground="#C7D3E2" />
+              <TextBlock Text="代理地址" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
               <TextBlock Classes="muted" TextWrapping="Wrap" Margin="0,2,0,6" Text="留空跟随系统；例如 http://127.0.0.1:7890" />
               <TextBox x:Name="ProxyBox" Classes="field" Margin="0,0,0,16" Watermark="http://127.0.0.1:7890" />
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="界面动画" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="界面动画" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="关闭后页面切换、卡片悬停不再有过渡。" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="AnimSwitch" Classes="switch on" Content="开"
@@ -312,36 +333,19 @@
               </Grid>
 
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
-                <TextBlock Grid.Column="0" Text="动画速度" FontSize="12.5" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="0" Text="动画速度" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" x:Name="AnimSpeedText" Text="1.0×" FontSize="12.5"
-                           FontWeight="SemiBold" Foreground="#3DD68C" VerticalAlignment="Center" />
+                           FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
               </Grid>
               <Slider x:Name="AnimSpeedSlider" Minimum="0.5" Maximum="2" TickFrequency="0.1"
                       IsSnapToTickEnabled="True" ValueChanged="OnAnimSpeedChanged" />
               <TextBlock Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"
                          Text="0.5×（更慢）到 2.0×（更快）。" />
 
-              <!-- 启动器背景：图片复制进 CMC/background/，settings 只存文件名 -->
-              <Border BorderBrush="#1D2937" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="启动器背景" FontSize="12.5" Foreground="#C7D3E2" />
-                  <TextBlock Classes="muted" TextWrapping="Wrap"
-                             Text="挑一张图片当启动器背景。图片会复制到 CMC/background/ 里，原图挪走或删掉都不影响；启动器会盖一层 80% 的深色蒙版保证文字清晰。" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="ghost" Content="选择图片…" Click="OnPickBackground" />
-                    <Button Classes="ghost" Content="清除" Click="OnClearBackground" />
-                    <TextBlock x:Name="BackgroundNameText" Classes="muted" VerticalAlignment="Center"
-                               Text="未设置" TextTrimming="CharacterEllipsis" MaxWidth="320" />
-                  </StackPanel>
-                  <TextBlock Classes="tiny" TextWrapping="Wrap"
-                             Text="系统文件对话框在受限环境里不可用，这里改成「粘贴图片路径」的输入框；也可以直接把完整路径粘进去。" />
-                </StackPanel>
-              </Border>
-
               <!-- 启动器自己的窗口（和上面「游戏窗口」不是一回事） -->
-              <Border BorderBrush="#1D2937" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
+              <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="启动器窗口" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="启动器窗口" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap"
                              Text="「记住上次尺寸」会在关闭启动器时把当前大小写进设置，下次启动保持；默认仍是 1180×800。" />
                   <ComboBox x:Name="LauncherWindowModeBox" Classes="field" Width="240" HorizontalAlignment="Left">
@@ -364,7 +368,7 @@
 
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="启用 AI 崩溃分析" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="启用 AI 崩溃分析" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="AiEnableHintText" Classes="muted" TextWrapping="Wrap" Text="关闭时：不收集上下文、不发送请求，也拒绝保存密钥。" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="AiSwitch" Classes="switch" Content="关" AutomationProperties.AutomationId="ai-switch"
@@ -373,18 +377,18 @@
 
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="崩溃后自动分析" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="崩溃后自动分析" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock x:Name="AiAutoHintText" Classes="muted" TextWrapping="Wrap" Text="只在总开关打开时生效；两次自动分析之间至少间隔下面的冷却秒数。" />
                 </StackPanel>
                 <Button Grid.Column="1" x:Name="AiAutoSwitch" Classes="switch" Content="关" AutomationProperties.AutomationId="ai-auto"
                         VerticalAlignment="Center" Click="OnAiToggleAuto" />
               </Grid>
 
-              <Border Height="1" Background="#141C27" />
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" />
 
               <Grid ColumnDefinitions="*,260">
                 <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                  <TextBlock Text="分析来源" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="分析来源" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBlock Classes="muted" TextWrapping="Wrap" Text="OpenAI 兼容接口（DeepSeek / 通义 / 本地 vLLM 等），或在本机跑命令行 agent。" />
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="AiProviderBox" Classes="field" AutomationProperties.AutomationId="ai-provider" SelectionChanged="OnAiProviderChanged">
@@ -394,7 +398,7 @@
               </Grid>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="服务地址" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="服务地址" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="AiBaseUrlBox" Classes="field" AutomationProperties.AutomationId="ai-baseurl" Watermark="https://api.openai.com/v1" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="要写到 /v1 这一层，程序会自己拼 /chat/completions；已填 /chat/completions 也能识别。" />
@@ -402,11 +406,11 @@
 
               <Grid ColumnDefinitions="*,*">
                 <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Text="模型" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="模型" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBox x:Name="AiModelBox" Classes="field" AutomationProperties.AutomationId="ai-model" Watermark="gpt-4o-mini" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="4" Margin="16,0,0,0">
-                  <TextBlock Text="API 密钥" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="API 密钥" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBox Grid.Column="0" x:Name="AiKeyBox" Classes="field" AutomationProperties.AutomationId="ai-key" PasswordChar="●"
                              Watermark="粘贴密钥后点「保存密钥」" />
@@ -418,36 +422,36 @@
               <TextBlock x:Name="AiKeyStatusText" Classes="muted" TextWrapping="Wrap" Text="" />
 
               <StackPanel x:Name="AiAgentPanel" Spacing="4" IsVisible="False">
-                <TextBlock Text="本地 agent 命令模板" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="本地 agent 命令模板" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <TextBox x:Name="AiAgentCommandBox" Classes="field"
                          Watermark="例如 codex exec --skip-git-repo-check -  （可用占位符见下方说明）" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="支持占位符：{promptFile} 提示词文件、{context} context.json、{report} 报告目录、{prompt} 提示词正文。不写占位符时，提示词文件路径会自动追加到命令末尾；命令的 stdout 就是报告正文。" />
               </StackPanel>
 
-              <Border Height="1" Background="#141C27" />
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" />
 
               <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                  <TextBlock Text="自动分析冷却（秒）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="自动分析冷却（秒）" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBox x:Name="AiCooldownBox" Classes="field" AutomationProperties.AutomationId="ai-cooldown" Watermark="120" />
                 </StackPanel>
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4" Margin="16,0,0,0">
-                  <TextBlock Text="温度（0–2）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="温度（0–2）" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBox x:Name="AiTempBox" Classes="field" Watermark="0.2" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" Margin="0,10,0,0">
-                  <TextBlock Text="最大输出 tokens" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="最大输出 tokens" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBox x:Name="AiMaxTokensBox" Classes="field" Watermark="1800" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4" Margin="16,10,0,0">
-                  <TextBlock Text="上下文日志行数（每份）" FontSize="12.5" Foreground="#C7D3E2" />
+                  <TextBlock Text="上下文日志行数（每份）" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <TextBox x:Name="AiLogLinesBox" Classes="field" Watermark="400" />
                 </StackPanel>
               </Grid>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="报告目录" FontSize="12.5" Foreground="#C7D3E2" />
+                <TextBlock Text="报告目录" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Grid.Column="0" x:Name="AiReportDirText" Classes="muted" TextWrapping="Wrap"
                              VerticalAlignment="Center" Text="CMC/ai/reports" />
@@ -461,6 +465,57 @@
                 <Button x:Name="AiSaveButton" Classes="primary" Content="保存 AI 设置" Click="OnAiSave" />
                 <Button x:Name="AiTestButton" Classes="ghost" Content="测试连接" AutomationProperties.AutomationId="ai-test" Click="OnAiTest" />
                 <TextBlock x:Name="AiStatusText" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- ========== 主题与背景 ========== -->
+          <Border x:Name="CardTheme" Classes="card" IsVisible="False">
+            <StackPanel Spacing="14">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="主题与背景" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="主题改动即时生效并直接写入 CMC/theme.json，不需要点「保存设置」；底部保存按钮只负责其它分组。" />
+              </StackPanel>
+
+              <StackPanel Spacing="8">
+                <TextBlock Text="预设主题" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                <StackPanel x:Name="PresetPanel" Orientation="Horizontal" Spacing="8" />
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="每个色卡显示「底色 / 面板色 / 强调色」。点一下立刻换肤，选中项用强调色描边。" />
+              </StackPanel>
+
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" />
+
+              <StackPanel Spacing="8">
+                <TextBlock Text="背景图" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost" Content="选择图片…" Click="OnPickBackground" />
+                  <Button Classes="ghost" Content="清除背景" Click="OnClearBackground" />
+                  <TextBlock x:Name="BackgroundNameText" Classes="muted" VerticalAlignment="Center"
+                             Text="未设置" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                </StackPanel>
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="图片会复制到 CMC\background\，原图挪走或删掉都不影响。受限环境里系统文件对话框不可用，会弹出「粘贴路径」输入框；也可以手动把图片放进 CMC\background\。" />
+
+                <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                  <TextBlock Grid.Column="0" Text="模糊度" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" x:Name="BlurValueText" Text="0 px" FontSize="12.5"
+                             FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Slider x:Name="BlurSlider" Minimum="0" Maximum="30" TickFrequency="1"
+                        IsSnapToTickEnabled="True" ValueChanged="OnBackgroundBlurChanged" />
+                <TextBlock Classes="tiny" TextWrapping="Wrap" Text="0（清晰）到 30 px；只作用于背景图，不影响卡片和文字。" />
+
+                <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                  <TextBlock Grid.Column="0" Text="暗化" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" x:Name="DimValueText" Text="40 %" FontSize="12.5"
+                             FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Slider x:Name="DimSlider" Minimum="0" Maximum="80" TickFrequency="1"
+                        IsSnapToTickEnabled="True" ValueChanged="OnBackgroundDimChanged" />
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="背景图上黑色遮罩的不透明度，0–80%。亮图或浅色主题下调高，保证文字始终可读。" />
               </StackPanel>
             </StackPanel>
           </Border>

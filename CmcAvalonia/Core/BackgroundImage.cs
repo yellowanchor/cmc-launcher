@@ -107,15 +107,15 @@ public static class BackgroundImage
 
         var error = new TextBlock
         {
-            Foreground = new SolidColorBrush(Color.Parse("#F87171")),
+            Foreground = ThemeStore.Brush("DangerBrush", "#F87171"),
             FontSize = 12,
             IsVisible = false,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 8)
         };
 
-        var ok = new Button { Content = "使用这张图片", Classes = { "primary" } };
-        var cancel = new Button { Content = "取消", Classes = { "ghost" } };
+        var ok = new Button { Content = "使用这张图片", Classes = { "primary" }, IsDefault = true };
+        var cancel = new Button { Content = "取消", Classes = { "ghost" }, IsCancel = true };
 
         var win = new Window
         {
@@ -124,7 +124,7 @@ public static class BackgroundImage
             Height = 268,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018"))
+            Background = ThemeStore.Brush("Ink900Brush", "#0B1018")
         };
 
         void Finish(string? value)
@@ -154,7 +154,7 @@ public static class BackgroundImage
             Text = description,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#8A93A3")),
+            Foreground = ThemeStore.Brush("MutedBrush", "#8A93A3"),
             Margin = new Thickness(0, 0, 0, 12)
         });
         panel.Children.Add(box);

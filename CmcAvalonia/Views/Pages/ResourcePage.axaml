@@ -38,7 +38,7 @@
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="HitList" Spacing="2" Margin="8" />
           </ScrollViewer>
-          <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="#1D2937" Padding="10,8">
+          <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Ink700Brush}" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Button x:Name="PrevButton" Classes="tiny" Content="上一页" Click="OnPrevClicked" />
               <TextBlock x:Name="PageText" Grid.Column="1" Classes="muted" HorizontalAlignment="Center"
@@ -54,7 +54,7 @@
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid ColumnDefinitions="Auto,*">
             <Border x:Name="DetailIconHost" Width="52" Height="52" CornerRadius="10"
-                    Background="#0A1119" BorderBrush="#1D2937" BorderThickness="1"
+                    Background="{DynamicResource Ink850Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1"
                     ClipToBounds="True" VerticalAlignment="Top" />
             <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="3">
               <TextBlock x:Name="DetailTitle" Classes="section" Text="未选择条目" TextWrapping="Wrap" />
