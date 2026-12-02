@@ -459,6 +459,18 @@ public sealed class GatewayConsoleModule : IDisposable
         SetStatus("已返回管理页");
     }
 
+    /// <summary>
+    /// 「返回后台」后再进来：先把旧控制器彻底释放，再按当前宿主句柄重建一次。
+    /// 宿主子窗口在隐藏期间可能已被 Avalonia 销毁重建，直接复用旧控制器会得到空白页。
+    /// </summary>
+    public async Task<bool> ReopenAsync(Window? ownerHost = null)
+    {
+        if (_disposed) return false;
+        _log?.Invoke("网关控制台：从后台恢复，重建控制器");
+        Close();
+        return await OpenAsync(ownerHost).ConfigureAwait(true);
+    }
+
     /// <summary>关闭控制台并释放 WebView2（宿主保留，可再次 <see cref="OpenAsync"/>）。</summary>
     public void Close()
     {

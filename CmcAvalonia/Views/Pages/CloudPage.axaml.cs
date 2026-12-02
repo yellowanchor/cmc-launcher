@@ -270,7 +270,20 @@ public partial class CloudPage : UserControl, ILauncherPage
     private async Task<bool> EnsureConsoleAsync()
     {
         if (_console is null || _gateway is null) return false;
-        if (_console.IsOpen) return true;
+
+        // 「← 返回」只是把视图切回卡片列表，控制台仍处于打开态（WebView2 继续跑）。
+        // 这里必须先切回控制台视图，再强制重建一次控制器：宿主子窗口在此期间可能已被
+        // Avalonia 销毁重建，复用旧控制器就会得到空白页（表现为「返回后再打开进不去」）。
+        if (_console.IsOpen)
+        {
+            ShowConsoleView(true);
+            ConsoleUrlText.Text = _gateway.AdminUrl;
+            ConsoleStatusText.Text = "正在恢复内嵌浏览器…";
+            var ownerBack = TopLevel.GetTopLevel(this) as Window;
+            var restored = await _console.ReopenAsync(ownerBack);
+            if (!restored) ConsoleStatusText.Text = _console.Status + "（可点右上「在系统浏览器打开」兜底）";
+            return restored;
+        }
 
         ShowConsoleView(true);
         ConsoleUrlText.Text = _gateway.AdminUrl;
