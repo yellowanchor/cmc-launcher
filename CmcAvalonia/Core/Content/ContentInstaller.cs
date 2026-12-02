@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Nodes;
@@ -170,8 +170,15 @@ public sealed class ContentInstaller
                 }),
                 ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            // 取消后不留半截临时文件；下次重装从零开始（资源文件通常只有几 MB）
+            TryDeletePart(dest);
+            throw;
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
+            TryDeletePart(dest);
             throw new IOException(ContentText.ErrorReason(error), error);
         }
 
@@ -285,6 +292,20 @@ public sealed class ContentInstaller
         }
 
         return name;
+    }
+
+    /// <summary>下载失败/取消时清掉 <c>*.part</c>，避免实例目录里堆半截文件。</summary>
+    private static void TryDeletePart(string dest)
+    {
+        try
+        {
+            var part = dest + ".part";
+            if (File.Exists(part)) File.Delete(part);
+        }
+        catch (Exception)
+        {
+            // 文件被占用时只能留着，下次下载会续传覆盖
+        }
     }
 
     /// <summary>同名文件已存在且不是本次下载的（没有台账记录）时加后缀，避免覆盖用户手动放的 Mod。</summary>

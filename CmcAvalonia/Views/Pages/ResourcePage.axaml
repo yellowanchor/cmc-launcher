@@ -24,7 +24,12 @@
         <Button x:Name="SearchButton" Content="搜索" Classes="primary" Margin="0,0,8,6"
                 Click="OnSearchClicked" />
       </WrapPanel>
-      <TextBlock x:Name="NoticeText" Classes="tiny" TextWrapping="Wrap" IsVisible="False" />
+      <WrapPanel Orientation="Horizontal">
+        <TextBlock x:Name="NoticeText" Classes="tiny" TextWrapping="Wrap" IsVisible="False"
+                   VerticalAlignment="Center" MaxWidth="760" Margin="0,0,8,0" />
+        <Button x:Name="CurseKeyButton" Classes="tiny" Content="去设置填 Key" IsVisible="False"
+                VerticalAlignment="Center" Click="OnCurseKeyClicked" />
+      </WrapPanel>
     </StackPanel>
 
     <Grid Grid.Row="2" x:Name="BodyGrid" ColumnDefinitions="*,380">
@@ -36,7 +41,7 @@
           <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="#1D2937" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Button x:Name="PrevButton" Classes="tiny" Content="上一页" Click="OnPrevClicked" />
-              <TextBlock x:Name="PageText" Classes="muted" HorizontalAlignment="Center"
+              <TextBlock x:Name="PageText" Grid.Column="1" Classes="muted" HorizontalAlignment="Center"
                          VerticalAlignment="Center" />
               <Button x:Name="NextButton" Grid.Column="2" Classes="tiny" Content="下一页"
                       Click="OnNextClicked" />
@@ -60,7 +65,11 @@
 
           <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="6">
             <TextBlock Classes="muted" Text="安装到" />
-            <ComboBox x:Name="TargetBox" Classes="field" HorizontalAlignment="Stretch" />
+            <Grid ColumnDefinitions="*,Auto">
+              <ComboBox x:Name="TargetBox" Classes="field" HorizontalAlignment="Stretch" />
+              <Button x:Name="QuickInstallButton" Grid.Column="1" Classes="primary" Content="安装最新"
+                      Margin="8,0,0,0" IsEnabled="False" Click="OnQuickInstallClicked" />
+            </Grid>
             <TextBlock x:Name="DetailStatus" Classes="tiny" TextWrapping="Wrap" />
           </StackPanel>
 

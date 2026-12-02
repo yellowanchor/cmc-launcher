@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,6 +12,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Content;
 using CmcAvalonia.Core.Install;
@@ -37,6 +38,8 @@ public partial class ResourcePage : UserControl, ILauncherPage
     private static readonly IBrush RowBg = new SolidColorBrush(Color.Parse("#0E1620"));
     private static readonly IBrush RowLine = new SolidColorBrush(Color.Parse("#1D2937"));
     private static readonly IBrush SelectedBg = new SolidColorBrush(Color.Parse("#16202C"));
+    private static readonly IBrush InstalledBg = new SolidColorBrush(Color.Parse("#10261C"));
+    private static readonly IBrush InstalledLine = new SolidColorBrush(Color.Parse("#1E4A32"));
 
     /// <summary>没装实例时也给几个常见的版本可选。</summary>
     private static readonly string[] CommonMcVersions =
@@ -49,7 +52,10 @@ public partial class ResourcePage : UserControl, ILauncherPage
     private readonly Action? _onChanged;
 
     private readonly Dictionary<string, Bitmap?> _icons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<Bitmap?>> _iconLoads = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Border> _hitRows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _installedMemo = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, VersionRowUi> _versionRows = new(StringComparer.Ordinal);
     private readonly List<ContentVersion> _versions = new();
 
     private SettingsStore? _store;
@@ -64,14 +70,26 @@ public partial class ResourcePage : UserControl, ILauncherPage
     private ContentKind _kind = ContentKind.Mod;
     private ContentHit? _selectedHit;
     private ContentSearchResult? _result;
+    private InstalledIndex _installed = InstalledIndex.Empty;
     private List<InstanceInfo> _instances = new();
 
     private bool _ready;
     private bool _activated;
     private bool _searching;
     private bool _narrow;
+    private int _optionDepth;
 
     private int _detailSeq;
+    private int _searchSeq;
+    private int? _pendingOffset;
+    private string? _installingVersionId;
+
+    /// <summary>版本表格里一行对应的按钮与行内进度文字，用来更新安装进度。</summary>
+    private sealed class VersionRowUi
+    {
+        public required Button Button { get; init; }
+        public required TextBlock Status { get; init; }
+    }
 
     /// <summary>XAML 设计器用，不连数据。</summary>
     public ResourcePage()
@@ -89,8 +107,28 @@ public partial class ResourcePage : UserControl, ILauncherPage
         InitializeComponent();
 
         SearchBox.KeyDown += OnSearchKeyDown;
+        // 切筛选立刻重搜（下拉重建时用 _loadingOptions 挡掉程序化选中）
+        VersionBox.SelectionChanged += (_, _) => OnFilterChanged();
+        LoaderBox.SelectionChanged += (_, _) => OnFilterChanged();
+        SortBox.SelectionChanged += (_, _) => OnFilterChanged();
+        SourceBox.SelectionChanged += (_, _) => OnFilterChanged();
+        TargetBox.SelectionChanged += (_, _) => OnTargetChanged();
         SizeChanged += (_, args) => ApplyLayout(args.NewSize.Width);
         ApplyLayout(double.NaN);
+    }
+
+    private void OnFilterChanged()
+    {
+        if (!_ready || _optionDepth > 0) return;
+        _ = SearchAsync(0);
+    }
+
+    private void OnTargetChanged()
+    {
+        if (!_ready || _optionDepth > 0) return;
+        ReloadInstalledIndex();
+        if (_result is not null && !_searching) RenderHits(_result);
+        UpdateQuickInstallButton();
     }
 
     // ===================== 生命周期 =====================
@@ -99,7 +137,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
     {
         EnsureReady();
 
-        var key = _store!.Text("curseForgeKey");
+        var key = ReadCurseKey();
         if (!string.Equals(key, _curseKey, StringComparison.Ordinal))
         {
             _curseKey = key;
@@ -139,7 +177,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
         _tasks = new TaskCenter(Math.Max(1, downloadSettings.Concurrency), _log);
         _tasks.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshTasks);
         _modrinth = new ModrinthClient();
-        _curseKey = _store.Text("curseForgeKey");
+        _curseKey = ReadCurseKey();
         _curse = new CurseForgeClient(_curseKey);
         _installer = new ContentInstaller(_paths, _store, _downloader, _log);
         _importer = new ModpackImporter(_paths, _store, _downloader, _curse, _log);
@@ -150,6 +188,17 @@ public partial class ResourcePage : UserControl, ILauncherPage
         RefreshTasks();
 
         _ready = true;
+    }
+
+    /// <summary>
+    /// CurseForge 的 API Key：设置页写的是 <c>curseForgeKey</c>；旧版/手写配置里可能是
+    /// <c>cfApiKey</c>，两个都认，前者优先。
+    /// </summary>
+    private string ReadCurseKey()
+    {
+        if (_store is null) return string.Empty;
+        var key = _store.Text("curseForgeKey").Trim();
+        return key.Length > 0 ? key : _store.Text("cfApiKey").Trim();
     }
 
     // ===================== 静态选项 =====================
@@ -182,29 +231,40 @@ public partial class ResourcePage : UserControl, ILauncherPage
         DetailStatus.Text = string.Empty;
     }
 
-    /// <summary>加载器下拉随分类变化：投影包是 iris/optifine，资源包/数据包没有加载器。</summary>
+    /// <summary>加载器下拉随分类变化：光影是 iris/optifine；资源包/数据包没有加载器概念，整条下拉隐藏。</summary>
     private void RebuildLoaderBox(string? keep)
     {
         var options = ContentCatalog.LoadersFor(_kind);
         var current = keep ?? string.Empty;
         var valid = options.Any(item => string.Equals(item.Id, current, StringComparison.OrdinalIgnoreCase));
-        LoaderBox.Items.Clear();
-        foreach (var (id, label) in options)
-        {
-            LoaderBox.Items.Add(new ComboBoxItem { Content = label, Tag = id });
-        }
 
-        var index = 0;
-        if (valid && current.Length > 0)
+        _optionDepth += 1;
+        try
         {
-            for (var i = 0; i < options.Count; i += 1)
+            LoaderBox.Items.Clear();
+            foreach (var (id, label) in options)
             {
-                if (string.Equals(options[i].Id, current, StringComparison.OrdinalIgnoreCase)) index = i;
+                LoaderBox.Items.Add(new ComboBoxItem { Content = label, Tag = id });
             }
-        }
 
-        LoaderBox.SelectedIndex = index;
-        LoaderBox.IsEnabled = options.Count > 1;
+            var index = 0;
+            if (valid && current.Length > 0)
+            {
+                for (var i = 0; i < options.Count; i += 1)
+                {
+                    if (string.Equals(options[i].Id, current, StringComparison.OrdinalIgnoreCase)) index = i;
+                }
+            }
+
+            LoaderBox.SelectedIndex = index;
+            LoaderBox.IsEnabled = options.Count > 1;
+            // 资源包 / 数据包只有「全部加载器」一项：整条藏起来，别让用户以为筛选没生效
+            LoaderBox.IsVisible = options.Count > 1;
+        }
+        finally
+        {
+            _optionDepth = Math.Max(0, _optionDepth - 1);
+        }
     }
 
     private void MarkKindButtons()
@@ -219,24 +279,32 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
     private void BuildFixedOptions()
     {
-        RebuildLoaderBox(SelectedTag(LoaderBox));
-
-        SortBox.Items.Clear();
-        foreach (var (sort, label) in ContentCatalog.Sorts)
+        _optionDepth += 1;
+        try
         {
-            SortBox.Items.Add(new ComboBoxItem { Content = label, Tag = sort.ToString() });
+            RebuildLoaderBox(SelectedTag(LoaderBox));
+
+            SortBox.Items.Clear();
+            foreach (var (sort, label) in ContentCatalog.Sorts)
+            {
+                SortBox.Items.Add(new ComboBoxItem { Content = label, Tag = sort.ToString() });
+            }
+
+            SortBox.SelectedIndex = 0;
+
+            var source = SelectedTag(SourceBox);
+            SourceBox.Items.Clear();
+            SourceBox.Items.Add(new ComboBoxItem { Content = "全部来源", Tag = "all" });
+            SourceBox.Items.Add(new ComboBoxItem { Content = "Modrinth", Tag = "modrinth" });
+            SourceBox.Items.Add(new ComboBoxItem { Content = "CurseForge", Tag = "curseforge" });
+            SourceBox.SelectedIndex = source switch { "modrinth" => 1, "curseforge" => 2, _ => 0 };
+            UpdateSourceAvailability();
+            BuildVersionOptions(SelectedTag(VersionBox));
         }
-
-        SortBox.SelectedIndex = 0;
-
-        var source = SelectedTag(SourceBox);
-        SourceBox.Items.Clear();
-        SourceBox.Items.Add(new ComboBoxItem { Content = "全部来源", Tag = "all" });
-        SourceBox.Items.Add(new ComboBoxItem { Content = "Modrinth", Tag = "modrinth" });
-        SourceBox.Items.Add(new ComboBoxItem { Content = "CurseForge", Tag = "curseforge" });
-        SourceBox.SelectedIndex = source switch { "modrinth" => 1, "curseforge" => 2, _ => 0 };
-        UpdateSourceAvailability();
-        BuildVersionOptions(SelectedTag(VersionBox));
+        finally
+        {
+            _optionDepth = Math.Max(0, _optionDepth - 1);
+        }
     }
 
     private void UpdateSourceAvailability()
@@ -249,7 +317,9 @@ public partial class ResourcePage : UserControl, ILauncherPage
             switch (item.Tag as string)
             {
                 case "curseforge":
-                    item.IsEnabled = available;
+                    // 缺 Key 时也允许选中：选中后才在结果区给出「去设置填 Key」的引导，
+                    // 直接禁用下拉项会让用户不知道发生了什么。
+                    item.IsEnabled = true;
                     item.Content = available ? "CurseForge" : "CurseForge（需 Key）";
                     ToolTip.SetTip(item, available ? null : reason);
                     break;
@@ -263,12 +333,16 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
         if (!available && SelectedTag(SourceBox) == "curseforge")
         {
-            SourceBox.SelectedIndex = 0;
+            ShowCurseKeyNotice();
         }
-
-        if (!available) NoticeText.Text = "CurseForge 未启用：" + reason;
-        else if (NoticeText.Text.StartsWith("CurseForge 未启用", StringComparison.Ordinal)) NoticeText.Text = string.Empty;
-        NoticeText.IsVisible = NoticeText.Text.Length > 0;
+        else if (NoticeText.Text?.StartsWith("CurseForge 未启用", StringComparison.Ordinal) == true)
+        {
+            SetNotice(string.Empty, isError: false);
+        }
+        else
+        {
+            CurseKeyButton.IsVisible = false;
+        }
     }
 
     private void BuildVersionOptions(string preferred)
@@ -323,19 +397,28 @@ public partial class ResourcePage : UserControl, ILauncherPage
         }
 
         var previous = SelectedTag(TargetBox);
-        TargetBox.Items.Clear();
-        TargetBox.Items.Add(new ComboBoxItem { Content = "（未选择实例）", Tag = string.Empty });
-        foreach (var instance in _instances)
+        _optionDepth += 1;
+        try
         {
-            var suffix = instance.McVersion.Length > 0
-                ? "（" + instance.McVersion + (string.IsNullOrWhiteSpace(instance.Loader) ? string.Empty : " · " + instance.Loader) + "）"
-                : string.Empty;
-            TargetBox.Items.Add(new ComboBoxItem { Content = instance.Name + suffix, Tag = instance.Id });
+            TargetBox.Items.Clear();
+            TargetBox.Items.Add(new ComboBoxItem { Content = "（未选择实例）", Tag = string.Empty });
+            foreach (var instance in _instances)
+            {
+                var suffix = instance.McVersion.Length > 0
+                    ? "（" + instance.McVersion + (string.IsNullOrWhiteSpace(instance.Loader) ? string.Empty : " · " + instance.Loader) + "）"
+                    : string.Empty;
+                TargetBox.Items.Add(new ComboBoxItem { Content = instance.Name + suffix, Tag = instance.Id });
+            }
+
+            if (previous.Length > 0) SelectTag(TargetBox, previous);
+            else TargetBox.SelectedIndex = _instances.Count > 0 ? 1 : 0;
+        }
+        finally
+        {
+            _optionDepth = Math.Max(0, _optionDepth - 1);
         }
 
-        if (previous.Length > 0) SelectTag(TargetBox, previous);
-        else TargetBox.SelectedIndex = _instances.Count > 0 ? 1 : 0;
-
+        ReloadInstalledIndex();
         BuildVersionOptions(SelectedTag(VersionBox));
     }
 
@@ -357,11 +440,36 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
     private async Task SearchAsync(int offset)
     {
-        if (!_ready || _searching) return;
+        if (!_ready) return;
+
+        // 正在搜索时再切筛选：记下最后一次请求，等本轮结束立刻重跑
+        if (_searching)
+        {
+            _pendingOffset = offset;
+            return;
+        }
 
         _searching = true;
+        var sequence = ++_searchSeq;
         SearchButton.IsEnabled = false;
         SearchButton.Content = "搜索中…";
+        PrevButton.IsEnabled = false;
+        NextButton.IsEnabled = false;
+        PageText.Text = "搜索中…";
+        if (NoticeText.Text?.StartsWith("搜索失败", StringComparison.Ordinal) == true) SetNotice(string.Empty, isError: false);
+
+        // 翻页 / 换筛选先清空旧结果，避免旧页条目和新请求串在一起
+        HitList.Children.Clear();
+        _hitRows.Clear();
+        _selectedHit = null;
+        HitList.Children.Add(new TextBlock
+        {
+            Text = "搜索中…",
+            Foreground = DimColor,
+            FontSize = 12,
+            Margin = new Thickness(8),
+        });
+
         try
         {
             var query = CurrentQuery(offset);
@@ -370,9 +478,26 @@ public partial class ResourcePage : UserControl, ILauncherPage
             var sources = new List<IContentSource>();
             if (selected is "all" or "" or "modrinth") sources.Add(_modrinth!);
             if (selected is "all" or "curseforge" && _curse is { Available: true }) sources.Add(_curse);
-            if (sources.Count == 0) sources.Add(_modrinth!);
+            if (sources.Count == 0)
+            {
+                // 明确选了 CurseForge 但没有 Key：给提示 + 去设置按钮，不偷偷退回 Modrinth
+                ShowCurseKeyNotice();
+                PageText.Text = "没有结果";
+                HitList.Children.Clear();
+                HitList.Children.Add(new TextBlock
+                {
+                    Text = "先填 CurseForge API Key 才能搜索 CurseForge。",
+                    Foreground = DimColor,
+                    FontSize = 12,
+                    Margin = new Thickness(8),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                return;
+            }
 
             var parts = await Task.WhenAll(sources.Select(source => TrySearchAsync(source, query)));
+            if (sequence != _searchSeq) return;
+
             var notices = new List<string>();
             foreach (var part in parts)
             {
@@ -401,14 +526,35 @@ public partial class ResourcePage : UserControl, ILauncherPage
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            SetNotice("搜索失败：" + ContentText.ErrorReason(error), isError: true);
+            if (sequence != _searchSeq) return;
+            var reason = ContentText.ErrorReason(error);
+            SetNotice("搜索失败：" + reason + "（点「搜索」重试）", isError: true);
+            PageText.Text = "搜索失败";
+            HitList.Children.Clear();
+            HitList.Children.Add(new TextBlock
+            {
+                Text = "搜索失败：" + reason,
+                Foreground = FailColor,
+                FontSize = 12,
+                Margin = new Thickness(8),
+                TextWrapping = TextWrapping.Wrap,
+            });
             _log("资源中心：搜索失败——" + error.Message);
         }
         finally
         {
-            _searching = false;
-            SearchButton.IsEnabled = true;
-            SearchButton.Content = "搜索";
+            if (sequence == _searchSeq)
+            {
+                _searching = false;
+                SearchButton.IsEnabled = true;
+                SearchButton.Content = "搜索";
+            }
+
+            if (_pendingOffset is { } next)
+            {
+                _pendingOffset = null;
+                _ = SearchAsync(next);
+            }
         }
     }
 
@@ -473,11 +619,14 @@ public partial class ResourcePage : UserControl, ILauncherPage
         PrevButton.IsEnabled = result.Offset > 0;
         NextButton.IsEnabled = result.Offset + result.Hits.Count < total;
 
+        UpdateQuickInstallButton();
         if (!string.IsNullOrWhiteSpace(result.Notice)) SetNotice(result.Notice!, isError: false);
     }
 
     private void RenderHits(ContentSearchResult result)
     {
+        ReloadInstalledIndex();
+
         HitList.Children.Clear();
         _hitRows.Clear();
 
@@ -485,7 +634,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
         {
             HitList.Children.Add(new TextBlock
             {
-                Text = _result?.Total > 0 ? "这一页没有结果了，试试上一页。" : "没有找到结果，换个关键词或把版本/加载器改成「全部」。",
+                Text = "没有找到结果，试试换个关键词或放宽版本筛选。",
                 Foreground = DimColor,
                 FontSize = 12,
                 Margin = new Thickness(8),
@@ -557,18 +706,18 @@ public partial class ResourcePage : UserControl, ILauncherPage
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
 
-        var badge = new Border
+        var badges = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+        badges.Children.Add(Badge(hit.SourceLabel, DimColor, RowBg, RowLine));
+
+        if (IsInstalled(hit))
         {
-            Background = RowBg,
-            BorderBrush = RowLine,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 2),
-            VerticalAlignment = VerticalAlignment.Top,
-            Child = new TextBlock { Text = hit.SourceLabel, Foreground = DimColor, FontSize = 10 },
-        };
-        Grid.SetColumn(badge, 2);
-        grid.Children.Add(badge);
+            var installedBadge = Badge("已安装", AccentColor, InstalledBg, InstalledLine);
+            ToolTip.SetTip(installedBadge, "在选中实例的目标目录里找到了同名文件（或安装台账里有记录）");
+            badges.Children.Add(installedBadge);
+        }
+
+        Grid.SetColumn(badges, 2);
+        grid.Children.Add(badges);
 
         row.Child = grid;
         row.PointerPressed += (_, args) =>
@@ -591,7 +740,9 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
         _versions.Clear();
         VersionList.Children.Clear();
+        _versionRows.Clear();
         VersionList.Children.Add(new TextBlock { Text = "正在读取版本列表…", Foreground = DimColor, FontSize = 11 });
+        UpdateQuickInstallButton();
 
         var sequence = ++_detailSeq;
         _ = LoadDetailAsync(hit, sequence);
@@ -638,6 +789,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
     private void RenderVersions()
     {
         VersionList.Children.Clear();
+        _versionRows.Clear();
         if (_versions.Count == 0) return;
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,84,72,68") };
@@ -651,6 +803,8 @@ public partial class ResourcePage : UserControl, ILauncherPage
         {
             VersionList.Children.Add(BuildVersionRow(version));
         }
+
+        UpdateQuickInstallButton();
     }
 
     private Control BuildVersionRow(ContentVersion version)
@@ -667,12 +821,28 @@ public partial class ResourcePage : UserControl, ILauncherPage
         Grid.SetColumn(button, 4);
         grid.Children.Add(button);
 
+        var status = new TextBlock
+        {
+            Text = string.Empty,
+            Foreground = AccentColor,
+            FontSize = 10,
+            IsVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            TextWrapping = TextWrapping.Wrap,
+        };
+
+        var panel = new StackPanel { Spacing = 2 };
+        panel.Children.Add(grid);
+        panel.Children.Add(status);
+
+        _versionRows[version.VersionId] = new VersionRowUi { Button = button, Status = status };
+
         return new Border
         {
             BorderBrush = RowLine,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(0, 6),
-            Child = grid,
+            Child = panel,
         };
     }
 
@@ -689,6 +859,12 @@ public partial class ResourcePage : UserControl, ILauncherPage
     {
         var hit = _selectedHit;
         if (hit is null) return;
+
+        if (_installingVersionId is not null)
+        {
+            DetailStatus.Text = "还有一个安装任务在进行，等它完成再试。";
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(version.DownloadUrl))
         {
@@ -713,30 +889,107 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
         ContentInstallResult? installed = null;
         var title = $"安装 {Short(hit.Title, 24)} {Short(version.VersionNumber, 16)}";
+        _installingVersionId = version.VersionId;
+        var row = _versionRows.TryGetValue(version.VersionId, out var ui) ? ui : null;
+        if (row is not null)
+        {
+            row.Button.IsEnabled = false;
+            row.Button.Content = "0%";
+            row.Status.IsVisible = true;
+            row.Status.Text = "准备下载…";
+        }
+
+        DetailStatus.Text = $"正在安装到 {instance.Name}…";
+        UpdateQuickInstallButton();
+
         var task = _tasks!.Enqueue(title, "content", new[] { ("download", "下载并写入实例") }, async (task1, token) =>
         {
-            installed = await _installer!.InstallAsync(instance, hit, version, progress => _tasks!.Report(task1, progress), token);
+            installed = await _installer!.InstallAsync(instance, hit, version, progress =>
+            {
+                _tasks!.Report(task1, progress);
+                Dispatcher.UIThread.Post(() => ShowInstallProgress(version, progress));
+            }, token);
         });
 
-        await task.Completion;
-
-        switch (task.Status)
+        try
         {
-            case TaskStatus.Done when installed is { Skipped: true }:
-                DetailStatus.Text = "已安装过（" + installed.RelativePath + "），跳过。";
-                _log("资源中心：已安装过，跳过——" + installed.RelativePath);
-                break;
-            case TaskStatus.Done:
-                DetailStatus.Text = $"已安装到 {instance.Name}：{installed?.RelativePath}";
-                _log($"资源安装完成：{hit.Title} → {instance.Id}/{installed?.RelativePath}（重新打开实例页即可看到）");
-                break;
-            case TaskStatus.Failed:
-                DetailStatus.Text = "安装失败：" + (task.Error ?? "未知原因");
-                break;
-            case TaskStatus.Canceled:
-                DetailStatus.Text = "安装已取消。";
-                break;
+            await task.Completion;
+
+            switch (task.Status)
+            {
+                case TaskStatus.Done when installed is { Skipped: true }:
+                    DetailStatus.Text = "已安装过（" + installed.RelativePath + "），跳过。";
+                    _log("资源中心：已安装过，跳过——" + installed.RelativePath);
+                    SetVersionRowState(version, "已安装", installed: true);
+                    break;
+                case TaskStatus.Done:
+                    DetailStatus.Text = $"已安装到 {instance.Name}：{installed?.RelativePath}";
+                    // 日志按「已安装 <项目名> → <实例名>」写，方便用户在日志面板里回溯
+                    _log($"已安装 {hit.Title} → {instance.Name}");
+                    if (installed is not null && installed.RelativePath.Length > 0)
+                    {
+                        _log($"资源中心：写入 {instance.Name}/{installed.RelativePath}（重新打开实例页即可看到）");
+                    }
+
+                    SetVersionRowState(version, "已完成", installed: true);
+                    _installedMemo.Remove(HitKey(hit));
+                    ReloadInstalledIndex();
+                    if (_result is not null && !_searching) RenderHits(_result);
+                    break;
+                case TaskStatus.Failed:
+                    DetailStatus.Text = "安装失败：" + (task.Error ?? "未知原因");
+                    _log($"安装失败：{hit.Title} → {instance.Name}：{task.Error ?? "未知原因"}");
+                    SetVersionRowState(version, "失败", installed: false);
+                    break;
+                case TaskStatus.Canceled:
+                    DetailStatus.Text = "安装已取消。";
+                    _log($"安装已取消：{hit.Title} → {instance.Name}");
+                    SetVersionRowState(version, "已取消", installed: false);
+                    break;
+            }
         }
+        finally
+        {
+            _installingVersionId = null;
+            if (row is not null)
+            {
+                row.Button.IsEnabled = true;
+                row.Button.Content = _kind == ContentKind.Modpack ? "导入" : "安装";
+            }
+
+            UpdateQuickInstallButton();
+        }
+    }
+
+    /// <summary>安装进度：版本行按钮显示百分比，行尾显示文件名，详情卡同步一行。</summary>
+    private void ShowInstallProgress(ContentVersion version, InstallProgress progress)
+    {
+        if (_installingVersionId != version.VersionId) return;
+
+        var percent = progress.BytesTotal > 0
+            ? (int)Math.Clamp(progress.BytesDone * 100.0 / progress.BytesTotal, 0, 100)
+            : -1;
+        var text = percent >= 0 ? percent + "%" : "下载中…";
+
+        if (_versionRows.TryGetValue(version.VersionId, out var ui))
+        {
+            ui.Button.Content = percent >= 0 ? percent + "%" : "…";
+            ui.Status.IsVisible = true;
+            ui.Status.Text = string.IsNullOrWhiteSpace(progress.Current) ? text : text + " · " + progress.Current;
+        }
+
+        var instance = CurrentInstance();
+        DetailStatus.Text = $"正在安装 {Short(_selectedHit?.Title, 28)} → {(instance?.Name ?? "实例")} · {text}";
+        // 主按钮本身就是「行内进度」最显眼的一处：安装中直接显示百分比。
+        QuickInstallButton.Content = percent >= 0 ? "安装中 " + percent + "%" : "安装中…";
+    }
+
+    private void SetVersionRowState(ContentVersion version, string text, bool installed)
+    {
+        if (!_versionRows.TryGetValue(version.VersionId, out var ui)) return;
+        ui.Status.IsVisible = true;
+        ui.Status.Text = text;
+        ui.Status.Foreground = installed ? AccentColor : DimColor;
     }
 
     /// <summary>在线整合包：先下到缓存，再走导入对话框（可改实例名）。</summary>
@@ -1034,6 +1287,113 @@ public partial class ResourcePage : UserControl, ILauncherPage
 
     // ===================== 小工具 =====================
 
+    /// <summary>重新扫描选中实例的目标目录（mods/ 等），并清掉「已安装」判定缓存。</summary>
+    private void ReloadInstalledIndex()
+    {
+        _installed = InstalledIndex.Load(_paths, CurrentInstance(), _kind);
+        _installedMemo.Clear();
+    }
+
+    private bool IsInstalled(ContentHit hit)
+    {
+        var key = HitKey(hit);
+        if (_installedMemo.TryGetValue(key, out var cached)) return cached;
+
+        bool matched;
+        try
+        {
+            matched = _installed.Matches(hit);
+        }
+        catch (Exception)
+        {
+            matched = false;
+        }
+
+        _installedMemo[key] = matched;
+        return matched;
+    }
+
+    private void UpdateQuickInstallButton()
+    {
+        var hasInstance = CurrentInstance() is not null;
+        var hasVersion = _versions.Any(version => !string.IsNullOrWhiteSpace(version.DownloadUrl));
+        QuickInstallButton.IsEnabled = hasInstance && hasVersion && _installingVersionId is null;
+
+        if (_selectedHit is null)
+        {
+            QuickInstallButton.Content = "安装最新";
+            return;
+        }
+
+        QuickInstallButton.Content = IsInstalled(_selectedHit) ? "重新安装" : "安装最新";
+    }
+
+    private void OnQuickInstallClicked(object? sender, RoutedEventArgs e)
+    {
+        var version = _versions.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.DownloadUrl)) ?? _versions.FirstOrDefault();
+        if (version is null)
+        {
+            DetailStatus.Text = "这个项目没有可安装的版本。";
+            return;
+        }
+
+        _ = StartVersionAsync(version);
+    }
+
+    /// <summary>CurseForge 缺 Key 的引导：优先按内容找主窗口左导航「设置」按钮并触发它的 Click。</summary>
+    private async void OnCurseKeyClicked(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            var nav = window.GetVisualDescendants()
+                .OfType<Button>()
+                .FirstOrDefault(button => string.Equals(button.Content as string, "设置", StringComparison.Ordinal));
+            if (nav is not null)
+            {
+                nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                _log("资源中心：已跳到「设置」页——在「社区资源」里填写 CurseForge API Key。");
+                return;
+            }
+        }
+
+        // 兜底：把路径提示复制到剪贴板，再在页面上说明一次
+        const string hint = "CMC 启动器 → 设置 → 社区资源 → CurseForge API Key";
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                await clipboard.SetTextAsync(hint);
+                SetNotice("已复制设置路径到剪贴板：" + hint, isError: false);
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // 剪贴板被占用时继续走日志提示
+        }
+
+        _log("资源中心：请到「设置 → 社区资源」填写 CurseForge API Key（" + hint + "）。");
+        SetNotice("请到「设置 → 社区资源」填写 CurseForge API Key。", isError: true, showCurseKey: true);
+    }
+
+    private void ShowCurseKeyNotice()
+    {
+        var reason = _curse?.UnavailableReason ?? "需要 API Key（设置 → 社区资源）";
+        SetNotice("CurseForge 未启用：" + reason, isError: true, showCurseKey: true);
+    }
+
+    private static Border Badge(string text, IBrush foreground, IBrush background, IBrush border) => new()
+    {
+        Background = background,
+        BorderBrush = border,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(6, 2),
+        HorizontalAlignment = HorizontalAlignment.Right,
+        Child = new TextBlock { Text = text, Foreground = foreground, FontSize = 10 },
+    };
+
     private IContentSource SourceFor(ContentSource source) =>
         source == ContentSource.CurseForge && _curse is { Available: true } ? _curse : _modrinth!;
 
@@ -1077,11 +1437,12 @@ public partial class ResourcePage : UserControl, ILauncherPage
         }
     }
 
-    private void SetNotice(string text, bool isError)
+    private void SetNotice(string text, bool isError, bool showCurseKey = false)
     {
         NoticeText.Text = text;
         NoticeText.Foreground = isError ? FailColor : DimColor;
         NoticeText.IsVisible = text.Length > 0;
+        CurseKeyButton.IsVisible = showCurseKey && text.Length > 0;
     }
 
     private static string Short(string? text, int max)
@@ -1106,9 +1467,12 @@ public partial class ResourcePage : UserControl, ILauncherPage
         FontSize = size,
     };
 
-    /// <summary>图标：先显示首字母占位，网络图异步补上（失败就保持占位）。</summary>
+    private static readonly System.Net.Http.HttpClient IconHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    /// <summary>图标：先显示首字母占位，网络图异步补上（失败就保持占位，同一 URL 只下载一次）。</summary>
     private void ShowIcon(Border host, string url, string initial)
     {
+        host.Tag = url;
         host.Child = new TextBlock
         {
             Text = initial,
@@ -1126,26 +1490,58 @@ public partial class ResourcePage : UserControl, ILauncherPage
             return;
         }
 
-        _ = Task.Run(async () =>
+        if (!_iconLoads.TryGetValue(url, out var pending))
         {
-            Bitmap? bitmap = null;
-            try
-            {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-                var bytes = await http.GetByteArrayAsync(url);
-                using var stream = new MemoryStream(bytes);
-                bitmap = new Bitmap(stream);
-            }
-            catch (Exception)
-            {
-                bitmap = null;
-            }
+            pending = Task.Run(() => DownloadIconAsync(url));
+            _iconLoads[url] = pending;
 
-            Dispatcher.UIThread.Post(() =>
+            // 整个应用只写一次缓存；下载失败的 null 也记住，避免每次滚动/翻页重试
+            _ = pending.ContinueWith(task =>
             {
-                _icons[url] = bitmap;
-                if (bitmap is not null) host.Child = CreateImage(bitmap);
-            });
+                var bitmap = task.IsCompletedSuccessfully ? task.Result : null;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _icons[url] = bitmap;
+                    _iconLoads.Remove(url);
+                });
+            }, TaskScheduler.Default);
+        }
+
+        _ = ApplyIconAsync(host, url, pending);
+    }
+
+    private static async Task<Bitmap?> DownloadIconAsync(string url)
+    {
+        try
+        {
+            var bytes = await IconHttp.GetByteArrayAsync(url);
+            using var stream = new MemoryStream(bytes);
+            return new Bitmap(stream);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>等待共享的下载任务，回来时确认这个占位块还属于同一个 URL（详情卡会被复用）。</summary>
+    private static async Task ApplyIconAsync(Border host, string url, Task<Bitmap?> pending)
+    {
+        Bitmap? bitmap;
+        try
+        {
+            bitmap = await pending;
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        if (bitmap is null) return;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (string.Equals(host.Tag as string, url, StringComparison.Ordinal)) host.Child = CreateImage(bitmap);
         });
     }
 
