@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
+using CmcAvalonia.Core.Cloud;
 using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Launcher;
 
@@ -50,6 +52,26 @@ internal static class Program
                 Console.WriteLine($"{item.Source}\t{item.Path}");
             }
 
+            return;
+        }
+
+        // 调试用：`CmcAvalonia.exe --cloud-selftest <url> <user> <password> [remoteDir]`
+        // 在 zz- 测试实例上真跑一遍「打包 → 上传 → 下载 → 还原 → 清理」，见 Core/Cloud/CloudSelfTest.cs。
+        if (Array.Exists(args, a => string.Equals(a, "--cloud-selftest", StringComparison.OrdinalIgnoreCase)))
+        {
+            var tail = new List<string>();
+            var index = Array.FindIndex(args, a => string.Equals(a, "--cloud-selftest", StringComparison.OrdinalIgnoreCase));
+            for (var i = index + 1; i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal); i += 1) tail.Add(args[i]);
+
+            var url = tail.Count > 0 ? tail[0] : "http://127.0.0.1:18081/dav";
+            var user = tail.Count > 1 ? tail[1] : "test";
+            var password = tail.Count > 2 ? tail[2] : "test123";
+            var remoteDir = CloudSettings.NormalizeRemoteDir(tail.Count > 3 ? tail[3] : "mcsave");
+
+            Environment.ExitCode = Core.Cloud.CloudSelfTest
+                .RunAsync(paths, url, user, password, remoteDir)
+                .GetAwaiter()
+                .GetResult();
             return;
         }
 

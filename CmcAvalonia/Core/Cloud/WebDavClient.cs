@@ -218,6 +218,13 @@ public sealed class WebDavClient : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// 规格 §4 里的命名：逐级 MKCOL 创建集合（= <see cref="EnsureDirectoryAsync"/>，405/409 视为成功）。
+    /// 单独留一个语义化的入口，上传包里读代码时不用猜「EnsureDirectory 到底建不建父级」。
+    /// </summary>
+    public Task<bool> EnsureCollectionAsync(string path, CancellationToken ct = default) =>
+        EnsureDirectoryAsync(path, ct);
+
     /// <summary>PUT 上传；父目录不存在会自动逐级创建。</summary>
     public async Task UploadAsync(string localFile, string remotePath, IProgress<double>? progress = null, CancellationToken ct = default)
     {

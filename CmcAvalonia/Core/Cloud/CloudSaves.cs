@@ -43,6 +43,27 @@ public sealed class RemoteBackup
     public DateTimeOffset? Modified { get; init; }
 }
 
+/// <summary>
+/// 远端 <c>&lt;remoteDir&gt;/&lt;instanceId&gt;/*.zip</c> 里的一个整合包备份（规格 §1 的新布局）。
+/// 和 <see cref="RemoteBackup"/> 的区别：多了「属于哪个整合包」，文件名也不再假设等于世界名。
+/// </summary>
+public sealed class RemotePackage
+{
+    public string InstanceId { get; init; } = "";
+
+    /// <summary>包名（文件名去掉 .zip）。</summary>
+    public string Name { get; init; } = "";
+
+    public string FileName { get; init; } = "";
+
+    /// <summary>相对服务器根的路径，例如 <c>mcsave/我的整合包/20261203-015500.zip</c>。</summary>
+    public string RemotePath { get; init; } = "";
+
+    public long Size { get; init; }
+
+    public DateTimeOffset? Modified { get; init; }
+}
+
 /// <summary>解压结果；<see cref="MovedAside"/> 非空说明本地旧档已被改名留档。</summary>
 public sealed class ExtractResult
 {
@@ -293,6 +314,172 @@ public static class CloudSaves
             .ThenBy(backup => backup.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
+
+    // ---------- 按整合包分目录（规格 §1–§3） ----------
+
+    /// <summary>远端某个整合包目录：<c>&lt;remoteDir&gt;/&lt;instanceId&gt;</c>。</summary>
+    public static string InstanceDir(string remoteDir, string instanceId) => Combine(remoteDir, instanceId);
+
+    /// <summary>确保 <c>&lt;remoteDir&gt;</c> 存在（规格 §1：启用/测试连接时探测一次，没有就建）。</summary>
+    public static Task<bool> EnsureRootAsync(WebDavClient client, string remoteDir, CancellationToken ct = default) =>
+        client.EnsureCollectionAsync(remoteDir, ct);
+
+    /// <summary>
+    /// 列远端所有整合包备份：先列 <c>&lt;remoteDir&gt;</c> 下的子目录（= 整合包 id），再逐个列 zip。
+    /// 根目录不存在（首次使用 404）时返回空列表，不报错。
+    /// </summary>
+    public static async Task<List<RemotePackage>> ListRemotePackagesAsync(WebDavClient client, string remoteDir, CancellationToken ct = default)
+    {
+        WebDavEntry[] children;
+        try
+        {
+            children = await client.ListAsync(remoteDir, ct).ConfigureAwait(false);
+        }
+        catch (WebDavException ex) when (ex.StatusCode == 404)
+        {
+            return new List<RemotePackage>();
+        }
+
+        var result = new List<RemotePackage>();
+        foreach (var child in children)
+        {
+            if (!child.IsDirectory) continue;
+            var instanceId = child.Name;
+            if (instanceId.Length == 0) continue;
+
+            WebDavEntry[] files;
+            try
+            {
+                files = await client.ListAsync(InstanceDir(remoteDir, instanceId), ct).ConfigureAwait(false);
+            }
+            catch (WebDavException ex) when (ex.StatusCode == 404)
+            {
+                continue;
+            }
+
+            foreach (var entry in files)
+            {
+                if (entry.IsDirectory) continue;
+                if (!entry.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                var name = entry.Name[..^".zip".Length];
+                if (name.Length == 0) continue;
+                result.Add(new RemotePackage
+                {
+                    InstanceId = instanceId,
+                    Name = name,
+                    FileName = entry.Name,
+                    RemotePath = Combine(InstanceDir(remoteDir, instanceId), entry.Name),
+                    Size = entry.Size,
+                    Modified = entry.Modified,
+                });
+            }
+        }
+
+        return result
+            .OrderBy(package => package.InstanceId, StringComparer.CurrentCultureIgnoreCase)
+            .ThenByDescending(package => package.Modified ?? DateTimeOffset.MinValue)
+            .ThenBy(package => package.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>查远端是否已有同名包（上传前确认覆盖用）；没有返回 null。</summary>
+    public static async Task<RemotePackage?> FindRemotePackageAsync(WebDavClient client, string remoteDir, string instanceId, string fileName, CancellationToken ct = default)
+    {
+        try
+        {
+            var entries = await client.ListAsync(InstanceDir(remoteDir, instanceId), ct).ConfigureAwait(false);
+            foreach (var entry in entries)
+            {
+                if (entry.IsDirectory) continue;
+                if (!string.Equals(entry.Name, fileName, StringComparison.OrdinalIgnoreCase)) continue;
+                return new RemotePackage
+                {
+                    InstanceId = instanceId,
+                    Name = entry.Name[..^".zip".Length],
+                    FileName = entry.Name,
+                    RemotePath = Combine(InstanceDir(remoteDir, instanceId), entry.Name),
+                    Size = entry.Size,
+                    Modified = entry.Modified,
+                };
+            }
+        }
+        catch (WebDavException ex) when (ex.StatusCode == 404)
+        {
+            // 目录还没建 = 肯定没有同名包
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 按勾选打包并上传到 <c>&lt;remoteDir&gt;/&lt;instanceId&gt;/&lt;包名&gt;.zip</c>。
+    /// 父目录（含首次使用时的 mcsave）由 <see cref="WebDavClient.EnsureCollectionAsync"/> 逐级创建。
+    /// </summary>
+    public static async Task<RemotePackage> UploadPackageAsync(
+        WebDavClient client,
+        CmcPaths paths,
+        string remoteDir,
+        UploadSelection selection,
+        Action<string>? log = null,
+        IProgress<double>? progress = null,
+        Action<long>? onPacked = null,
+        CancellationToken ct = default)
+    {
+        var tempDir = TempDir(paths);
+        Directory.CreateDirectory(tempDir);
+        var zipPath = Path.Combine(tempDir, "pkg-" + Guid.NewGuid().ToString("N")[..8] + ".zip");
+        var fileName = PackageBuilder.DefaultZipName(selection.PackageName);
+        var packageName = fileName[..^".zip".Length];
+        try
+        {
+            var plan = PackageBuilder.Collect(paths, selection, log);
+            PackageBuilder.Build(plan, zipPath, log, null, packageName);
+            var size = new FileInfo(zipPath).Length;
+            onPacked?.Invoke(size);
+
+            var targetDir = InstanceDir(remoteDir, selection.Instance.Id);
+            await client.EnsureCollectionAsync(targetDir, ct).ConfigureAwait(false);
+            var remotePath = Combine(targetDir, fileName);
+            await client.UploadAsync(zipPath, remotePath, progress, ct).ConfigureAwait(false);
+
+            return new RemotePackage
+            {
+                InstanceId = selection.Instance.Id,
+                Name = packageName,
+                FileName = fileName,
+                RemotePath = remotePath,
+                Size = size,
+                Modified = DateTimeOffset.Now,
+            };
+        }
+        finally
+        {
+            TryDelete(zipPath);
+        }
+    }
+
+    /// <summary>下载备份 zip 到 CMC/tmp/cloud，返回本地路径（调用方用完要 <see cref="RemoveTemp"/>）。</summary>
+    public static async Task<string> DownloadPackageAsync(
+        WebDavClient client,
+        CmcPaths paths,
+        RemotePackage package,
+        Action<string>? log = null,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
+    {
+        var tempDir = TempDir(paths);
+        Directory.CreateDirectory(tempDir);
+        var zipPath = Path.Combine(tempDir, "dl-" + Guid.NewGuid().ToString("N")[..8] + "-" + package.FileName);
+        log?.Invoke($"下载中：{package.InstanceId}/{package.FileName}");
+        await client.DownloadAsync(package.RemotePath, zipPath, progress, ct).ConfigureAwait(false);
+        log?.Invoke($"下载完成：{package.FileName}（{Humanize.Bytes(new FileInfo(zipPath).Length)}）");
+        return zipPath;
+    }
+
+    public static void RemoveTemp(string file) => TryDelete(file);
+
+    /// <summary>删除远端某个整合包备份。</summary>
+    public static Task DeletePackageAsync(WebDavClient client, RemotePackage package, CancellationToken ct = default) =>
+        client.DeleteAsync(package.RemotePath, ct);
 
     /// <summary>打包 + 上传一个本地世界，返回远端条目；临时 zip 无论成败都删。</summary>
     /// <param name="onPacked">zip 写好后回调一次（字节数），调用方用它把上传百分比换算成字节。</param>

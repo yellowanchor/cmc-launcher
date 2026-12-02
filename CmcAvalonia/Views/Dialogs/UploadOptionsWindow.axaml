@@ -1,0 +1,170 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Dialogs.UploadOptionsWindow"
+        x:CompileBindings="False"
+        Title="上传云存档"
+        Width="660" Height="700"
+        CanResize="False"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <!--
+    云存档「勾选上传」对话框（规格 §2.1）。
+    外观沿用 LoadingSplashWindow：透明窗口 + 一个圆角 Border 画全部皮肤；
+    内容按 整合包 / 包名 / 勾选项 / 世界多选 / 估算 + 按钮 从上到下排。
+  -->
+  <Border Background="{DynamicResource Ink900Brush}"
+          BorderBrush="{DynamicResource Ink700Brush}"
+          BorderThickness="1"
+          CornerRadius="14"
+          Padding="20"
+          PointerPressed="OnFramePointerPressed">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <!-- 标题 -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock Text="上传云存档" FontSize="17" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextBrush}" />
+          <TextBlock x:Name="SubtitleText" Classes="muted" TextWrapping="Wrap"
+                     Text="把当前整合包的存档、设置、任务打成一个 zip 上传。远端按整合包分目录保存。" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="ghost tiny" Content="✕" Click="OnCancel"
+                VerticalAlignment="Top" AutomationProperties.AutomationId="upload-close" />
+      </Grid>
+
+      <!-- 整合包 + 包名 -->
+      <StackPanel Grid.Row="1" Spacing="8" Margin="0,14,0,0">
+        <Grid ColumnDefinitions="*,*">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="muted" Text="整合包（上传哪个版本）" />
+            <ComboBox x:Name="InstanceBox" Classes="field" HorizontalAlignment="Stretch"
+                      SelectionChanged="OnInstanceChanged"
+                      AutomationProperties.AutomationId="upload-instance" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4" Margin="10,0,0,0">
+            <TextBlock Classes="muted" Text="包名（不需要 .zip）" />
+            <TextBox x:Name="PackageNameBox" Classes="field"
+                     TextChanged="OnPackageNameChanged"
+                     AutomationProperties.AutomationId="upload-name" />
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="RemotePathText" Classes="tiny" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- 内容勾选 + 世界多选 -->
+      <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="2" Margin="0,0,16,0">
+          <TextBlock Classes="section" Text="要上传的内容" Margin="0,0,0,4" />
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="SavesCheck" Content="存档" IsChecked="True"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-saves" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="saves/&lt;世界名&gt;/，可在下面选具体世界" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="SavesSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="SettingsCheck" Content="设置" IsChecked="True"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-settings" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="instance.json + 全局 settings.json" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="SettingsSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="OptionsCheck" Content="游戏设置" IsChecked="True"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-options" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="options.txt / servers.dat / config（任务目录除外）" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="OptionsSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="TasksCheck" Content="任务" IsChecked="True"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-tasks" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="config/ftbquests、config/betterquesting、kubejs" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="TasksSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="MapsCheck" Content="地图" IsChecked="False"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-maps" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="XaeroWorldMap / journeymap / xaero" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="MapsSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="ScreenshotsCheck" Content="截图" IsChecked="False"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-screenshots" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="screenshots/" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="ScreenshotsSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,5">
+            <StackPanel Spacing="1">
+              <CheckBox x:Name="ModsCheck" Content="Mods" IsChecked="False"
+                        Checked="OnContentChanged" Unchecked="OnContentChanged"
+                        AutomationProperties.AutomationId="upload-mods" />
+              <TextBlock Classes="tiny" Margin="28,0,0,0" Text="mods/（体积大，默认不勾）" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" x:Name="ModsSize" Classes="tiny" VerticalAlignment="Center" />
+          </Grid>
+
+          <!-- 勾了「存档」才展开 -->
+          <Border x:Name="WorldsBox" Background="{DynamicResource Ink850Brush}" CornerRadius="8"
+                  Padding="10" Margin="0,8,0,0" IsVisible="True">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="WorldsTitle" Classes="tiny" Text="选择要上传的世界（默认全选）"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="ghost tiny" Content="全选" Click="OnWorldsAll"
+                          AutomationProperties.AutomationId="upload-worlds-all" />
+                  <Button Classes="ghost tiny" Content="全不选" Click="OnWorldsNone"
+                          AutomationProperties.AutomationId="upload-worlds-none" />
+                </StackPanel>
+              </Grid>
+              <StackPanel x:Name="WorldList" Spacing="3" />
+              <TextBlock x:Name="WorldsEmptyText" Classes="tiny" IsVisible="False"
+                         Text="这个整合包没有本地存档（saves 目录为空）。" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 估算 + 按钮 -->
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock x:Name="EstimateText" Text="估算中…" FontSize="13"
+                     Foreground="{DynamicResource TextSoftBrush}" />
+          <TextBlock x:Name="WarningText" Classes="tiny" Foreground="{DynamicResource WarningBrush}"
+                     IsVisible="False" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ghost" Content="取消" Click="OnCancel"
+                  AutomationProperties.AutomationId="upload-cancel" />
+          <Button x:Name="StartButton" Classes="primary" Content="开始上传" Click="OnStart"
+                  IsDefault="True" AutomationProperties.AutomationId="upload-start" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

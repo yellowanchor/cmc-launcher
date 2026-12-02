@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Dialogs.RestoreOptionsWindow"
+        x:CompileBindings="False"
+        Title="还原云存档"
+        Width="620" Height="660"
+        CanResize="False"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <!-- 规格 §3：下载后读 manifest，让用户再勾一次要还原哪些内容（缺省的键置灰）。 -->
+  <Border Background="{DynamicResource Ink900Brush}"
+          BorderBrush="{DynamicResource Ink700Brush}"
+          BorderThickness="1"
+          CornerRadius="14"
+          Padding="20"
+          PointerPressed="OnFramePointerPressed">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock Text="还原云存档" FontSize="17" FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextBrush}" />
+          <TextBlock x:Name="SubtitleText" Classes="muted" TextWrapping="Wrap"
+                     Text="这个备份里有这些内容：勾选要还原的部分，取消勾选的不会动本地文件。" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="ghost tiny" Content="✕" Click="OnCancel"
+                VerticalAlignment="Top" AutomationProperties.AutomationId="restore-close" />
+      </Grid>
+
+      <StackPanel Grid.Row="1" Spacing="8" Margin="0,14,0,0">
+        <Border Background="{DynamicResource Ink850Brush}" CornerRadius="8" Padding="10">
+          <StackPanel Spacing="2">
+            <TextBlock x:Name="PackageText" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock x:Name="PackageDetailText" Classes="tiny" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Grid ColumnDefinitions="Auto,*">
+          <TextBlock Classes="muted" Text="还原到整合包" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" x:Name="InstanceBox" Classes="field" Margin="10,0,0,0"
+                    HorizontalAlignment="Stretch" SelectionChanged="OnInstanceChanged"
+                    AutomationProperties.AutomationId="restore-instance" />
+        </Grid>
+        <TextBlock x:Name="MismatchText" Classes="tiny" Foreground="{DynamicResource WarningBrush}"
+                   TextWrapping="Wrap" IsVisible="False" />
+      </StackPanel>
+
+      <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="2" Margin="0,0,16,0">
+          <TextBlock Classes="section" Text="要还原的内容" Margin="0,0,0,4" />
+          <StackPanel x:Name="EntryList" Spacing="4" />
+          <Border x:Name="WorldsBox" Background="{DynamicResource Ink850Brush}" CornerRadius="8"
+                  Padding="10" Margin="0,8,0,0" IsVisible="False">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="WorldsTitle" Classes="tiny" Text="选择要还原的世界"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="ghost tiny" Content="全选" Click="OnWorldsAll" />
+                  <Button Classes="ghost tiny" Content="全不选" Click="OnWorldsNone" />
+                </StackPanel>
+              </Grid>
+              <StackPanel x:Name="WorldList" Spacing="3" />
+            </StackPanel>
+          </Border>
+          <TextBlock Classes="tiny" TextWrapping="Wrap" Margin="0,10,0,0"
+                     Text="覆盖规则：存档目录冲突会先把本地存档改名成 &lt;世界&gt;.bak-yyyyMMdd-HHmmss；其它文件覆盖前会备份到 CMC/tmp/cloud/backup-&lt;时间&gt;/。" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+        <TextBlock x:Name="HintText" Classes="tiny" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="ghost" Content="取消" Click="OnCancel"
+                  AutomationProperties.AutomationId="restore-cancel" />
+          <Button x:Name="RestoreButton" Classes="primary" Content="开始还原" Click="OnRestore"
+                  IsDefault="True" AutomationProperties.AutomationId="restore-start" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

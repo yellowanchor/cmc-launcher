@@ -21,12 +21,16 @@ public sealed class CloudConfig
     /// <summary>远端目录（相对服务器地址），默认 <c>mcsave</c>。</summary>
     public string RemoteDir { get; set; } = CloudSettings.DefaultRemoteDir;
 
+    /// <summary>上次上传用的整合包 id（规格 §4：cloud.json 记住上次选择）。</summary>
+    public string LastInstanceId { get; set; } = "";
+
     public CloudConfig Clone() => new()
     {
         Enabled = Enabled,
         Url = Url,
         User = User,
         RemoteDir = RemoteDir,
+        LastInstanceId = LastInstanceId,
     };
 }
 
@@ -48,6 +52,7 @@ public static class CloudSettings
     private const string KeyUrl = "url";
     private const string KeyUser = "user";
     private const string KeyRemoteDir = "remoteDir";
+    private const string KeyLastInstanceId = "lastInstanceId";
 
     public static string ConfigFile(CmcPaths paths) => Path.Combine(paths.DataDir, "cloud.json");
 
@@ -74,6 +79,7 @@ public static class CloudSettings
             config.User = ReadString(root, KeyUser);
             var remoteDir = ReadString(root, KeyRemoteDir);
             config.RemoteDir = NormalizeRemoteDir(remoteDir);
+            config.LastInstanceId = ReadString(root, KeyLastInstanceId);
         }
         catch (Exception)
         {
@@ -105,6 +111,7 @@ public static class CloudSettings
         root[KeyUrl] = (config.Url ?? "").Trim();
         root[KeyUser] = (config.User ?? "").Trim();
         root[KeyRemoteDir] = NormalizeRemoteDir(config.RemoteDir);
+        root[KeyLastInstanceId] = (config.LastInstanceId ?? "").Trim();
 
         var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         WriteAtomic(file, json);

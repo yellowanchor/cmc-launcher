@@ -873,7 +873,7 @@ public partial class MainWindow : Window
             "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, OnSettingsSaved),
             "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions()),
             "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
-            "cloud" => new Pages.CloudPage(_paths, AppendLog),
+            "cloud" => new Pages.CloudPage(_paths, AppendLog, () => _selected),
             "more" => new Pages.MorePage(_paths, AppendLog, ApplyLogPanelVisibility),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
         };

@@ -50,6 +50,16 @@ public partial class CloudPage : UserControl, ILauncherPage
     private bool _loaded;
     private bool _remoteBusy;
 
+    /// <summary>「当前选中实例」的来源（由 MainWindow 注入）；为空时退回 cloud.json 的 lastInstanceId / 第一个实例。</summary>
+    private readonly Func<InstanceInfo?>? _instanceProvider;
+
+    /// <summary>远端列表缓存：分组渲染、内容摘要回填、删除都要用，不能每次从控件里反推。</summary>
+    private List<RemotePackage> _remotePackages = new();
+
+    /// <summary>zip 内 manifest 的内容摘要（key = 远端路径）。只对 ≤4MB 的包自动读，避免把大存档全下载一遍。</summary>
+    private readonly Dictionary<string, string> _contentCache = new(StringComparer.OrdinalIgnoreCase);
+    private bool _contentBusy;
+
     /// <summary>内置网盘网关（OpenList）；页面生命周期内只建一个，退出时由 MainWindow 统一停进程。</summary>
     private GatewayService? _gateway;
     private bool _gatewayBusy;
@@ -82,10 +92,11 @@ public partial class CloudPage : UserControl, ILauncherPage
         RenderTasks();
     }
 
-    public CloudPage(CmcPaths paths, Action<string> log) : this()
+    public CloudPage(CmcPaths paths, Action<string> log, Func<InstanceInfo?>? instanceProvider = null) : this()
     {
         _paths = paths;
         _log = log;
+        _instanceProvider = instanceProvider;
         _tasks = new TaskCenter(2, log);
         _tasks.Changed += (_, _) => Dispatcher.UIThread.Post(RenderTasks);
 
@@ -1316,19 +1327,88 @@ public partial class CloudPage : UserControl, ILauncherPage
         return typed.Length > 0 ? typed : _savedPassword ?? string.Empty;
     }
 
+    // ---------- 当前整合包 ----------
+
+    /// <summary>
+    /// 当前选中实例：优先用 MainWindow 注入的来源；否则用 cloud.json 记住的 lastInstanceId；最后退第一个实例。
+    /// 页面创建时实例可能还没选，所以每次用都现取，不在字段里缓存。
+    /// </summary>
+    private InstanceInfo? CurrentInstance()
+    {
+        var instance = _instanceProvider?.Invoke();
+        if (instance is not null) return instance;
+
+        var instances = Instances();
+        if (instances.Count == 0) return null;
+        if (_config.LastInstanceId.Length > 0)
+        {
+            var remembered = instances.FirstOrDefault(item =>
+                string.Equals(item.Id, _config.LastInstanceId, StringComparison.OrdinalIgnoreCase));
+            if (remembered is not null) return remembered;
+        }
+        return instances[0];
+    }
+
+    private IReadOnlyList<InstanceInfo> Instances()
+    {
+        try
+        {
+            return VersionScanner.Scan(_paths);
+        }
+        catch (Exception ex)
+        {
+            _log("扫描整合包失败：" + ex.Message);
+            return Array.Empty<InstanceInfo>();
+        }
+    }
+
+    /// <summary>记住上次上传用的整合包（规格 §4：cloud.json.lastInstanceId）。</summary>
+    private void RememberInstance(string id)
+    {
+        if (string.Equals(_config.LastInstanceId, id, StringComparison.Ordinal)) return;
+        _config.LastInstanceId = id;
+        try
+        {
+            CloudSettings.Save(_paths, _config);
+        }
+        catch (Exception ex)
+        {
+            _log("记住上次整合包失败：" + ex.Message);
+        }
+    }
+
     // ---------- 本地存档 ----------
 
     private void RefreshLocal()
     {
-        var worlds = CloudSaves.ListLocalWorlds(_paths);
+        var instance = CurrentInstance();
+        var gameDir = instance?.GameDir(_paths) ?? _paths.GameDir;
+        LocalTargetText.Text = instance is null
+            ? "还没选版本：上传时会让你选整合包；本地列表暂时读全局 .minecraft/saves。"
+            : $"当前整合包：{instance.Name}（{instance.Id}）· 存档目录 {Path.Combine(gameDir, "saves")}";
+
+        List<LocalWorld> worlds;
+        try
+        {
+            worlds = CloudSaves.ListLocalWorlds(gameDir);
+        }
+        catch (Exception ex)
+        {
+            LocalHintText.Text = "读取本地存档失败：" + ex.Message;
+            return;
+        }
+
         LocalList.Children.Clear();
         LocalEmptyText.IsVisible = worlds.Count == 0;
+        LocalEmptyText.Text = instance is null
+            ? "没找到存档：先选一个版本，或游戏还没创建过世界。"
+            : $"「{instance.Name}」下没找到存档（{Path.Combine(gameDir, "saves")} 为空）。";
         foreach (var world in worlds) LocalList.Children.Add(BuildLocalRow(world));
 
         var total = worlds.Sum(world => world.Size);
         LocalHintText.Text = worlds.Count == 0
             ? "没有找到本地存档（只认含 level.dat 的目录）。"
-            : $"{worlds.Count} 个世界，共 {Humanize.Bytes(total)}；上传会把整个世界目录打成 zip。";
+            : $"{worlds.Count} 个世界，共 {Humanize.Bytes(total)}；点右上「上传存档」可以选存档/设置/任务等一起打包。";
     }
 
     private Control BuildLocalRow(LocalWorld world)
@@ -1373,7 +1453,7 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         var upload = new Button
         {
-            Content = "上传到云端",
+            Content = "快速上传（仅此世界）",
             Classes = { "ghost", "tiny" },
             VerticalAlignment = VerticalAlignment.Center,
             Tag = world,
@@ -1388,7 +1468,185 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private void OnRefreshLocal(object? sender, RoutedEventArgs e) => RefreshLocal();
 
-    // ---------- 远端备份 ----------
+    // ---------- 上传（勾选页）----------
+
+    /// <summary>规格 §2：主上传入口。先弹勾选页，确认覆盖后再进任务中心。</summary>
+    private async void OnUploadPackage(object? sender, RoutedEventArgs e)
+    {
+        if (!CheckReadyForTransfer()) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            Warn("窗口还没准备好，稍后再试。");
+            return;
+        }
+
+        var instances = Instances();
+        if (instances.Count == 0)
+        {
+            Warn("还没有任何整合包：先去「下载」页安装一个版本。");
+            return;
+        }
+
+        var remoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text);
+        var dialog = new UploadOptionsWindow(_paths, instances, CurrentInstance()?.Id, remoteDir);
+        if (!await dialog.ShowDialog<bool>(owner) || dialog.Selection is null) return;
+
+        var selection = dialog.Selection;
+        RememberInstance(selection.Instance.Id);
+        await StartUploadAsync(selection, remoteDir);
+    }
+
+    private async Task StartUploadAsync(UploadSelection selection, string remoteDir)
+    {
+        var fileName = PackageBuilder.DefaultZipName(selection.PackageName);
+        var url = (UrlBox.Text ?? string.Empty).Trim();
+        var user = (UserBox.Text ?? string.Empty).Trim();
+        var password = EffectivePassword();
+
+        // 同名覆盖要先问一声（规格 §2.3）：远端查一次，查不到（目录还没建）就当不存在。
+        try
+        {
+            using var probe = new WebDavClient(url, user, password);
+            var existing = await CloudSaves.FindRemotePackageAsync(probe, remoteDir, selection.Instance.Id, fileName);
+            if (existing is not null)
+            {
+                var confirmed = await ConfirmAsync("覆盖云端同名备份？",
+                    $"远端已经有 {selection.Instance.Id}/{fileName}（{(existing.Size > 0 ? Humanize.Bytes(existing.Size) : "大小未知")}）。\n\n" +
+                    "继续会上传同名文件并覆盖它，本地存档不受影响。");
+                if (!confirmed) return;
+            }
+        }
+        catch (Exception ex)
+        {
+            // 探测失败不该阻止上传：真正的上传会给出更准确的错误。
+            _log("检查远端同名备份失败（继续上传）：" + ex.Message);
+        }
+
+        var packed = 0L;
+        WebDavClient client;
+        try
+        {
+            client = new WebDavClient(url, user, password);
+        }
+        catch (Exception ex)
+        {
+            Warn("上传失败：" + ex.Message);
+            return;
+        }
+
+        _log($"上传中 {selection.Instance.Id}/{fileName}（勾选：{DescribeSelection(selection)}）");
+        StatusLine.Text = $"上传中：{selection.Instance.Id}/{fileName}";
+
+        var task = _tasks.Enqueue($"上传 {fileName}", "cloud-upload",
+            new[] { ("zip", "打包"), ("upload", "上传") },
+            async (launcherTask, ct) =>
+            {
+                try
+                {
+                    _tasks.Report(launcherTask, new InstallProgress { Phase = "zip", Current = fileName });
+                    await CloudSaves.UploadPackageAsync(
+                        client, _paths, remoteDir, selection, _log,
+                        new Progress<double>(fraction => _tasks.Report(launcherTask, new InstallProgress
+                        {
+                            Phase = "upload",
+                            Current = fileName,
+                            BytesTotal = packed,
+                            BytesDone = (long)(packed * fraction),
+                        })),
+                        size => packed = size,
+                        ct);
+                    _tasks.Report(launcherTask, new InstallProgress
+                    {
+                        Phase = "upload",
+                        Current = fileName,
+                        BytesTotal = packed,
+                        BytesDone = packed,
+                    });
+                }
+                finally
+                {
+                    client.Dispose();
+                }
+            });
+
+        _ = FinishUploadAsync(task, fileName, selection.Instance);
+    }
+
+    private static string DescribeSelection(UploadSelection selection)
+    {
+        var parts = new List<string>();
+        foreach (var (key, label, _) in CloudKeys.All)
+        {
+            if (selection.IsIncluded(key)) parts.Add(label);
+        }
+        return parts.Count == 0 ? "无" : string.Join("、", parts);
+    }
+
+    private async Task FinishUploadAsync(LauncherTask task, string fileName, InstanceInfo instance)
+    {
+        try { await task.Completion; } catch (Exception) { }
+        if (task.Status == Core.Tasks.TaskStatus.Done)
+        {
+            _log($"已完成 {instance.Id}/{fileName}");
+            StatusLine.Text = $"上传完成：{instance.Id}/{fileName}（{Humanize.Bytes(task.BytesTotal)}）";
+            RefreshLocal();
+            await RefreshRemoteAsync();
+            // 上传完成后把「云端备份」滚进视野：否则新备份在可视区下方，用户会以为没传上去。
+            RemoteCard.BringIntoView();
+        }
+        else
+        {
+            StatusLine.Text = $"上传失败：{task.Error ?? "未知原因"}";
+        }
+    }
+
+    /// <summary>世界级快捷上传：只打包这一个世界（`saves` 单世界包），不动设置/任务。</summary>
+    private async void OnUploadClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: LocalWorld world }) return;
+        if (!CheckReadyForTransfer()) return;
+
+        var instance = CurrentInstance();
+        if (instance is null)
+        {
+            Warn("还没选整合包：先在上传勾选页里选一个目标整合包。");
+            return;
+        }
+
+        var selection = new UploadSelection
+        {
+            Instance = instance,
+            PackageName = UploadSelection.DefaultPackageName(),
+            Saves = true,
+            Settings = false,
+            Options = false,
+            Tasks = false,
+            Maps = false,
+            Screenshots = false,
+            Mods = false,
+        };
+        selection.Worlds.Add(world.Name);
+        RememberInstance(instance.Id);
+        await StartUploadAsync(selection, CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text));
+    }
+
+    /// <summary>上传/下载前统一的「配置是否可用」检查，失败时给一句人话。</summary>
+    private bool CheckReadyForTransfer()
+    {
+        if (!_enabled)
+        {
+            Warn("云存档未启用：先打开「启用云存档」并点「保存配置」。");
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(UrlBox.Text))
+        {
+            Warn("先填写 WebDAV 服务器地址并保存配置。");
+            return false;
+        }
+        return true;
+    }
+
+    // ---------- 远端备份（按整合包分组）----------
 
     private async Task RefreshRemoteAsync()
     {
@@ -1409,11 +1667,19 @@ public partial class CloudPage : UserControl, ILauncherPage
             using var client = new WebDavClient(url, (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
             var remoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text);
             RemoteHintText.Text = $"读取 {remoteDir}/ …";
-            var backups = await CloudSaves.ListRemoteBackups(client, remoteDir);
-            RenderRemote(backups, remoteDir);
-            RemoteHintText.Text = backups.Count == 0
-                ? $"远端目录 {remoteDir}/ 里还没有备份（上传后会出现在这里）。"
-                : $"远端目录 {remoteDir}/：{backups.Count} 个备份，共 {Humanize.Bytes(backups.Sum(backup => Math.Max(0, backup.Size)))}。";
+            var packages = await CloudSaves.ListRemotePackagesAsync(client, remoteDir);
+            _remotePackages = packages;
+            RenderRemote(packages, remoteDir);
+
+            var groups = packages.Select(package => package.InstanceId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            RemoteHintText.Text = packages.Count == 0
+                ? $"远端目录 {remoteDir}/ 里还没有备份（首次上传会自动创建整合包子目录）。"
+                : $"远端目录 {remoteDir}/：{groups} 个整合包、{packages.Count} 个备份，共 {Humanize.Bytes(packages.Sum(package => Math.Max(0, package.Size)))}。";
+
+            // 小包自动读一次 manifest，列表里就能显示「含哪些内容」；大包不下载，按钮里再读。
+            _ = LoadContentSummariesAsync();
         }
         catch (Exception ex)
         {
@@ -1429,29 +1695,147 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
     }
 
-    private void RenderRemote(List<RemoteBackup> backups, string remoteDir)
+    /// <summary>
+    /// 为 ≤4MB 的备份读 manifest（下载到 tmp 再读，读完删）。大存档不自动读：
+    /// 「含哪些内容」在点「下载并恢复」时一定会显示，没必要为了列表把几百 MB 拖下来。
+    /// </summary>
+    private async Task LoadContentSummariesAsync()
     {
-        RemoteList.Children.Clear();
-        RemoteEmptyText.IsVisible = backups.Count == 0;
-        foreach (var backup in backups) RemoteList.Children.Add(BuildRemoteRow(backup));
+        if (_contentBusy || _remotePackages.Count == 0) return;
+        var url = (UrlBox.Text ?? string.Empty).Trim();
+        if (url.Length == 0) return;
+
+        var targets = _remotePackages
+            .Where(package => package.Size >= 0 && package.Size <= 4L * 1024 * 1024 && !_contentCache.ContainsKey(package.RemotePath))
+            .ToList();
+        if (targets.Count == 0) return;
+
+        _contentBusy = true;
+        try
+        {
+            using var client = new WebDavClient(url, (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            foreach (var package in targets)
+            {
+                string? zipPath = null;
+                try
+                {
+                    zipPath = await CloudSaves.DownloadPackageAsync(client, _paths, package);
+                    var manifest = PackageReader.ReadManifest(zipPath);
+                    _contentCache[package.RemotePath] = manifest is null
+                        ? "内容未知（不是新版云存档包）"
+                        : manifest.Summary;
+                }
+                catch (Exception ex)
+                {
+                    _contentCache[package.RemotePath] = "内容读取失败";
+                    _log($"读取 {package.FileName} 的内容清单失败：{ex.Message}");
+                }
+                finally
+                {
+                    if (zipPath is not null) CloudSaves.RemoveTemp(zipPath);
+                }
+            }
+        }
+        finally
+        {
+            _contentBusy = false;
+        }
+
+        if (!_remoteBusy) RenderRemote(_remotePackages, _remoteDirShown);
     }
 
-    private Control BuildRemoteRow(RemoteBackup backup)
+    private string _remoteDirShown = CloudSettings.DefaultRemoteDir;
+
+    private void RenderRemote(List<RemotePackage> packages, string remoteDir)
+    {
+        _remoteDirShown = remoteDir;
+        RemoteList.Children.Clear();
+        RemoteEmptyText.IsVisible = packages.Count == 0;
+
+        // 列表里已经没有的包（删掉/改名）别在缓存里留旧摘要。
+        var alive = packages.Select(package => package.RemotePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var stale in _contentCache.Keys.Where(key => !alive.Contains(key)).ToList()) _contentCache.Remove(stale);
+
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var instance in Instances()) names[instance.Id] = instance.Name;
+
+        var groups = packages
+            .GroupBy(package => package.InstanceId, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => names.TryGetValue(group.Key, out var name) ? name : group.Key, StringComparer.CurrentCultureIgnoreCase);
+
+        foreach (var group in groups)
+        {
+            var list = group.ToList();
+            var label = names.TryGetValue(group.Key, out var name) ? name : group.Key;
+            RemoteList.Children.Add(BuildGroupHeader(group.Key, label, list));
+            foreach (var package in list) RemoteList.Children.Add(BuildRemoteRow(package));
+        }
+    }
+
+    private Control BuildGroupHeader(string instanceId, string instanceName, List<RemotePackage> packages)
+    {
+        var stack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"整合包：{instanceName}",
+            FontSize = 12.5,
+            FontWeight = FontWeight.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"{instanceId} · {packages.Count} 个备份 · {Humanize.Bytes(packages.Sum(package => Math.Max(0, package.Size)))}",
+            FontSize = 11,
+            Opacity = 0.6,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        grid.Children.Add(stack);
+        var badge = new Border
+        {
+            Background = ThemeStore.Brush("Ink700Brush", "#1D2937"),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = "整合包", FontSize = 10 },
+        };
+        Grid.SetColumn(badge, 1);
+        grid.Children.Add(badge);
+
+        return new Border
+        {
+            Background = ThemeStore.Brush("Ink800Brush", "#151E2B"),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 6),
+            Margin = new Thickness(0, 6, 0, 0),
+            Child = grid,
+        };
+    }
+
+    private Control BuildRemoteRow(RemotePackage package)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,90,150,Auto") };
 
-        var name = new TextBlock
+        var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        info.Children.Add(new TextBlock
         {
-            Text = backup.FileName,
+            Text = package.Name,
             FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        grid.Children.Add(name);
+        });
+        info.Children.Add(new TextBlock
+        {
+            Text = "内容：" + (_contentCache.TryGetValue(package.RemotePath, out var summary) ? summary : "读取中…"),
+            FontSize = 11,
+            Opacity = 0.6,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        grid.Children.Add(info);
 
         var size = new TextBlock
         {
-            Text = backup.Size >= 0 ? Humanize.Bytes(backup.Size) : "未知",
+            Text = package.Size >= 0 ? Humanize.Bytes(package.Size) : "未知",
             FontSize = 12,
             Opacity = 0.8,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1461,7 +1845,7 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         var time = new TextBlock
         {
-            Text = backup.Modified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "未知",
+            Text = package.Modified?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "未知",
             FontSize = 12,
             Opacity = 0.7,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1470,13 +1854,13 @@ public partial class CloudPage : UserControl, ILauncherPage
         grid.Children.Add(time);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        var download = new Button { Content = "下载并恢复", Classes = { "ghost", "tiny" }, Tag = backup };
-        AutomationProperties.SetAutomationId(download, "cloud-download-" + backup.Name);
+        var download = new Button { Content = "下载并恢复", Classes = { "ghost", "tiny" }, Tag = package };
+        AutomationProperties.SetAutomationId(download, "cloud-download-" + package.Name);
         download.Click += OnDownloadClicked;
         actions.Children.Add(download);
 
-        var delete = new Button { Content = "删除", Classes = { "ghost", "tiny" }, Tag = backup };
-        AutomationProperties.SetAutomationId(delete, "cloud-del-" + backup.Name);
+        var delete = new Button { Content = "删除", Classes = { "ghost", "tiny" }, Tag = package };
+        AutomationProperties.SetAutomationId(delete, "cloud-del-" + package.Name);
         delete.Click += OnDeleteClicked;
         actions.Children.Add(delete);
 
@@ -1488,105 +1872,28 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private void OnRefreshRemote(object? sender, RoutedEventArgs e) => _ = RefreshRemoteAsync();
 
-    // ---------- 上传 / 下载 / 删除 ----------
+    // ---------- 下载 / 还原 / 删除 ----------
 
-    private void OnUploadClicked(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: LocalWorld world }) return;
-        if (!_enabled)
-        {
-            Warn("云存档未启用：先打开「启用云存档」并点「保存配置」。");
-            return;
-        }
+    private string _lastRestoreSummary = string.Empty;
 
-        WebDavClient client;
-        try
-        {
-            client = new WebDavClient((UrlBox.Text ?? string.Empty).Trim(),
-                (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
-        }
-        catch (Exception ex)
-        {
-            Warn("上传失败：" + ex.Message);
-            return;
-        }
-
-        var fileName = world.Name + ".zip";
-        // 界面控件的值必须在 UI 线程取好再进后台任务，否则后台线程读 TextBox.Text 会抛
-        // "Call from invalid thread"（第一版就是这么挂的）。
-        var remoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text);
-        var packed = 0L;
-        _log($"上传中 {fileName}");
-        StatusLine.Text = $"上传中：{fileName}";
-
-        var task = _tasks.Enqueue($"上传 {fileName}", "cloud-upload",
-            new[] { ("zip", "打包存档"), ("upload", "上传") },
-            async (launcherTask, ct) =>
-            {
-                try
-                {
-                    _tasks.Report(launcherTask, new InstallProgress { Phase = "zip", Current = world.Name });
-                    var backup = await CloudSaves.UploadWorldAsync(
-                        client, _paths, world, remoteDir, _log,
-                        new Progress<double>(fraction => _tasks.Report(launcherTask, new InstallProgress
-                        {
-                            Phase = "upload",
-                            Current = fileName,
-                            BytesTotal = packed,
-                            BytesDone = (long)(packed * fraction),
-                        })),
-                        size => packed = size,
-                        ct);
-                    _tasks.Report(launcherTask, new InstallProgress
-                    {
-                        Phase = "upload",
-                        Current = fileName,
-                        BytesTotal = backup.Size,
-                        BytesDone = backup.Size,
-                    });
-                }
-                finally
-                {
-                    client.Dispose();
-                }
-            });
-
-        _ = FinishUploadAsync(task, fileName);
-    }
-
-    private async Task FinishUploadAsync(LauncherTask task, string fileName)
-    {
-        try { await task.Completion; } catch (Exception) { }
-        if (task.Status == Core.Tasks.TaskStatus.Done)
-        {
-            _log($"已完成 {fileName}");
-            StatusLine.Text = $"上传完成：{fileName}（{Humanize.Bytes(task.BytesTotal)}）";
-            RefreshLocal();
-            await RefreshRemoteAsync();
-            // 上传完成后把「云端备份」滚进视野：否则新备份在可视区下方，用户会以为没传上去。
-            RemoteCard.BringIntoView();
-        }
-        else
-        {
-            StatusLine.Text = $"上传失败：{task.Error ?? "未知原因"}";
-        }
-    }
-
+    /// <summary>
+    /// 规格 §3：先下载到 tmp，读 manifest，弹「还原哪些内容」，再解压。
+    /// 下载和还原各是一个任务，中间夹着对话框——不能塞进同一个任务里（会卡住进度条等人）。
+    /// </summary>
     private async void OnDownloadClicked(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: RemoteBackup backup }) return;
+        if (sender is not Button { Tag: RemotePackage package }) return;
+        if (!CheckReadyForTransfer()) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
 
-        var confirmed = await ConfirmAsync(
-            "下载并恢复「" + backup.Name + "」",
-            "会把云端备份下载到 .minecraft/saves/" + backup.Name + "。\n\n" +
-            "如果本地已经有同名存档，会先把它改名成 " + backup.Name + ".bak-<时间戳> 留档，不会覆盖丢档。");
-        if (!confirmed) return;
+        var url = (UrlBox.Text ?? string.Empty).Trim();
+        var user = (UserBox.Text ?? string.Empty).Trim();
+        var password = EffectivePassword();
 
-        WebDavClient client;
+        WebDavClient downloadClient;
         try
         {
-            client = new WebDavClient((UrlBox.Text ?? string.Empty).Trim(),
-                (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            downloadClient = new WebDavClient(url, user, password);
         }
         catch (Exception ex)
         {
@@ -1594,11 +1901,9 @@ public partial class CloudPage : UserControl, ILauncherPage
             return;
         }
 
-        _log($"下载中 {backup.FileName}");
-        StatusLine.Text = $"下载中：{backup.FileName}";
-
-        var task = _tasks.Enqueue($"恢复 {backup.Name}", "cloud-download",
-            new[] { ("download", "下载备份"), ("extract", "解压恢复") },
+        string? zipPath = null;
+        var downloadTask = _tasks.Enqueue($"下载 {package.FileName}", "cloud-download",
+            new[] { ("download", "下载备份") },
             async (launcherTask, ct) =>
             {
                 try
@@ -1606,44 +1911,82 @@ public partial class CloudPage : UserControl, ILauncherPage
                     _tasks.Report(launcherTask, new InstallProgress
                     {
                         Phase = "download",
-                        Current = backup.FileName,
-                        BytesTotal = Math.Max(0, backup.Size),
+                        Current = package.FileName,
+                        BytesTotal = Math.Max(0, package.Size),
                     });
-                    var result = await CloudSaves.RestoreBackupAsync(
-                        client, _paths, backup, _log,
+                    zipPath = await CloudSaves.DownloadPackageAsync(
+                        downloadClient, _paths, package, _log,
                         new Progress<double>(fraction => _tasks.Report(launcherTask, new InstallProgress
                         {
                             Phase = "download",
-                            Current = backup.FileName,
-                            BytesTotal = Math.Max(0, backup.Size),
-                            BytesDone = (long)(Math.Max(0, backup.Size) * fraction),
+                            Current = package.FileName,
+                            BytesTotal = Math.Max(0, package.Size),
+                            BytesDone = (long)(Math.Max(0, package.Size) * fraction),
                         })),
                         ct);
-                    _tasks.Report(launcherTask, new InstallProgress { Phase = "extract", Current = backup.Name });
-                    if (result.MovedAside is not null)
-                    {
-                        _log($"已完成 恢复 {backup.Name}（原存档已备份为 {Path.GetFileName(result.MovedAside)}）");
-                    }
-                    else
-                    {
-                        _log($"已完成 恢复 {backup.Name}");
-                    }
                 }
                 finally
                 {
-                    client.Dispose();
+                    downloadClient.Dispose();
                 }
             });
 
-        _ = FinishDownloadAsync(task, backup);
+        try { await downloadTask.Completion; } catch (Exception) { }
+        if (downloadTask.Status != Core.Tasks.TaskStatus.Done || zipPath is null)
+        {
+            StatusLine.Text = $"下载失败：{downloadTask.Error ?? "未知原因"}";
+            return;
+        }
+
+        var manifest = PackageReader.ReadManifest(zipPath);
+        if (manifest is null)
+        {
+            CloudSaves.RemoveTemp(zipPath);
+            Warn("这个 zip 里没有 manifest.json，不是新版整合包云存档（旧版单世界包无法按勾选还原）。");
+            return;
+        }
+
+        var dialog = new RestoreOptionsWindow(manifest, package.Name, new FileInfo(zipPath).Length, Instances(), CurrentInstance()?.Id);
+        if (!await dialog.ShowDialog<bool>(owner) || dialog.Choice is null)
+        {
+            CloudSaves.RemoveTemp(zipPath);
+            return;
+        }
+
+        var choice = dialog.Choice;
+        var localZip = zipPath;
+        var keyText = string.Join("、", choice.Keys.Select(CloudKeys.Label));
+        _log($"准备还原 {package.InstanceId}/{package.FileName} → 「{choice.Instance.Name}」：{keyText}");
+
+        var restoreTask = _tasks.Enqueue($"还原 {package.Name}", "cloud-restore",
+            new[] { ("restore", "解压还原") },
+            async (launcherTask, ct) =>
+            {
+                _tasks.Report(launcherTask, new InstallProgress { Phase = "restore", Current = package.Name });
+                var result = await Task.Run(() => PackageRestorer.Restore(
+                    _paths, choice.Instance, localZip, choice.Keys, choice.Worlds, _log,
+                    new Progress<double>(fraction => _tasks.Report(launcherTask, new InstallProgress
+                    {
+                        Phase = "restore",
+                        Current = package.Name,
+                        BytesTotal = Math.Max(0, new FileInfo(localZip).Length),
+                        BytesDone = (long)(Math.Max(0, new FileInfo(localZip).Length) * fraction),
+                    }))), ct);
+                _lastRestoreSummary = result.Summary;
+            });
+
+        await FinishRestoreAsync(restoreTask, package, localZip);
     }
 
-    private async Task FinishDownloadAsync(LauncherTask task, RemoteBackup backup)
+    private async Task FinishRestoreAsync(LauncherTask task, RemotePackage package, string zipPath)
     {
         try { await task.Completion; } catch (Exception) { }
+        CloudSaves.RemoveTemp(zipPath);
         if (task.Status == Core.Tasks.TaskStatus.Done)
         {
-            StatusLine.Text = $"恢复完成：{backup.Name}";
+            var summary = _lastRestoreSummary.Length == 0 ? "已还原 " + package.Name : _lastRestoreSummary;
+            _log($"已完成 恢复 {package.InstanceId}/{package.FileName} —— {summary}");
+            StatusLine.Text = $"恢复完成：{package.Name} —— {summary}";
             RefreshLocal();
             await RefreshRemoteAsync();
             RemoteCard.BringIntoView();
@@ -1656,19 +1999,19 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private async void OnDeleteClicked(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: RemoteBackup backup }) return;
-        var confirmed = await ConfirmAsync("删除云端备份「" + backup.Name + "」",
-            "只删除服务器上的 " + backup.FileName + "，本地存档不受影响。删除后无法恢复。");
+        if (sender is not Button { Tag: RemotePackage package }) return;
+        var confirmed = await ConfirmAsync("删除云端备份「" + package.Name + "」",
+            $"只删除服务器上的 {package.InstanceId}/{package.FileName}，本地存档不受影响。删除后无法恢复。");
         if (!confirmed) return;
 
         try
         {
             using var client = new WebDavClient((UrlBox.Text ?? string.Empty).Trim(),
                 (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
-            var remotePath = CloudSaves.Combine(CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text), backup.FileName);
-            await Task.Run(() => client.DeleteAsync(remotePath));
-            _log($"已完成 删除 {backup.FileName}");
-            StatusLine.Text = $"已删除云端备份：{backup.FileName}";
+            await Task.Run(() => CloudSaves.DeletePackageAsync(client, package));
+            _contentCache.Remove(package.RemotePath);
+            _log($"已完成 删除 {package.InstanceId}/{package.FileName}");
+            StatusLine.Text = $"已删除云端备份：{package.RemotePath}";
             await RefreshRemoteAsync();
         }
         catch (Exception ex)
