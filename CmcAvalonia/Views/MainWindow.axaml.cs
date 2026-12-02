@@ -62,6 +62,10 @@ public partial class MainWindow : Window
         // 侧栏导航的 hover 变色按「设置 → 动画」的时长走（UiOptions 在 Program.Main 里已加载）
         foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavCloud, NavSettings, NavMore })
             UiOptions.AttachHover(nav);
+
+        // 自绘外壳（拖动 / 缩放热区 / 圆角）与概览页账户面板：放在 ApplyWindowMode 之后，
+        // 因为缩放热区要看 CanResize、圆角要看 WindowState（构造函数里已经定下来了）
+        InitializeChrome();
     }
 
     // ---------- 启动器窗口尺寸记忆（旧版 core/windowSize.ts） ----------
@@ -119,6 +123,21 @@ public partial class MainWindow : Window
                 Width = width;
                 Height = height;
                 _lastNormalSize = new Size(width, height);
+
+                // 位置记忆：只有左上角还落在某块屏幕上才恢复（换显示器 / 拔副屏后别让窗口飞出去）
+                var x = store.Int("launcherWindowX", int.MinValue, int.MinValue, int.MaxValue);
+                var y = store.Int("launcherWindowY", int.MinValue, int.MinValue, int.MaxValue);
+                if (x != int.MinValue && y != int.MinValue)
+                {
+                    var remembered = new PixelPoint(x, y);
+                    if (IsPositionOnScreen(remembered))
+                    {
+                        // 有记忆位置时不要再用 CenterScreen，否则窗口先居中再跳，观感会闪
+                        WindowStartupLocation = WindowStartupLocation.Manual;
+                        Position = remembered;
+                        _pendingPosition = remembered;
+                    }
+                }
                 break;
 
             // default：保持 XAML 里的 1180×800，什么都不做
@@ -143,11 +162,20 @@ public partial class MainWindow : Window
             var width = (int)Math.Round(_lastNormalSize.Width);
             var height = (int)Math.Round(_lastNormalSize.Height);
 
+            // 位置只在「正常」状态下记：最大化时 Position 是贴边后的坐标，记下来还原就错位了
+            var position = Position;
+            var rememberPosition = WindowState == WindowState.Normal;
+
             store.Save(root =>
             {
                 root["launcherWindowMode"] = "remember";
                 root["launcherWindowWidth"] = width;
                 root["launcherWindowHeight"] = height;
+                if (rememberPosition)
+                {
+                    root["launcherWindowX"] = position.X;
+                    root["launcherWindowY"] = position.Y;
+                }
             });
         }
         catch (Exception error)
@@ -595,13 +623,16 @@ public partial class MainWindow : Window
         return created;
     }
 
-    /// <summary>刷新概览卡里的「账户」行（名称 · 类型中文名）。</summary>
+    /// <summary>刷新概览卡里的「账户」行（名称 · 类型中文名），顺带重建概览页的账户切换面板。</summary>
     private void RefreshAccountDisplay()
     {
         var account = _accounts.Current;
         AccountText.Text = account is null
             ? "未登录（离线名将用 Player）"
             : $"{account.DisplayName} · {AccountTypes.Label(account.Type)}";
+
+        // 同一个数据源、同一条刷新链路：顶部账户行与账户面板不会各说各话
+        RefreshAccountList();
     }
 
     /// <summary>

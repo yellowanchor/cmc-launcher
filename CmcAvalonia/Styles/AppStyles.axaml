@@ -317,6 +317,52 @@
     <Setter Property="BorderBrush" Value="#2AAE73" />
   </Style>
 
+  <!-- ===== 无边框外壳（MainWindow 自绘顶栏 / 概览页账户切换） ===== -->
+  <!-- 顶栏右侧的最小化 / 关闭：平时透明，hover 变浅；关闭键 hover 用 Windows 同款红（80% 不透明）。 -->
+  <Style Selector="Button.caption">
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1A2430" />
+  </Style>
+
+  <Style Selector="Button.caption:pointerover">
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#CCE81123" />
+  </Style>
+
+  <!-- 概览页账户切换列表的一行 -->
+  <Style Selector="Button.acct">
+    <Setter Property="Background" Value="#0C141E" />
+    <Setter Property="BorderBrush" Value="#18232F" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Button.acct:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#111D29" />
+  </Style>
+
+  <Style Selector="Button.acct.current">
+    <Setter Property="Background" Value="#0C1F17" />
+    <Setter Property="BorderBrush" Value="#2AAE73" />
+  </Style>
+
   <!-- 设了启动器背景图时，MainWindow 会给根 Panel 加 bg-photo 类：
        卡片从 #0B1018 变成半透明，让墙纸从面板后面透出来（80% 的深色蒙版仍在最底层压着，保证文字可读）。 -->
   <Style Selector="Panel.bg-photo Border.card">

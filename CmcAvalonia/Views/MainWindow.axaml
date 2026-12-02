@@ -5,146 +5,209 @@
         Title="CMC 启动器 · Avalonia"
         Width="1180" Height="800"
         MinWidth="960" MinHeight="640"
-        Background="#070B10">
-  <!-- 最底层：背景图（用户没设图时整块隐藏，窗口只显示纯色 #070B10）。
-       铺一张 UniformToFill 的 Image，再盖一层 #070B10 的 80% 半透明黑，保证文字可读；
-       两层都在同一个 Panel 里，永远在最下面，不影响上面的布局 Grid。 -->
-  <Panel x:Name="BackgroundRoot">
-    <Image x:Name="BackgroundImageControl" Stretch="UniformToFill" IsVisible="False" />
-    <Border x:Name="BackgroundScrim" Background="#CC070B10" IsVisible="False" />
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="False"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual"
+        Background="Transparent">
+  <!-- 无系统标题栏的外壳：
+       · Window 自身的背景全透明（TransparencyLevelHint=Transparent），Windows 不再画标题栏 / 强调色边框；
+       · 可见外观全部由 WindowFrame（圆角 14 + 1px 深色描边）负责，最大化时圆角归零（见 MainWindow.Chrome.cs 的 ApplyShellShape）；
+       · WindowFrame.Clip 在代码里按圆角几何裁剪，避免直角内容盖住圆角。 -->
+  <Panel x:Name="WindowShell" Background="Transparent">
+    <Border x:Name="WindowFrame" CornerRadius="14" Background="#070B10">
+      <Panel x:Name="BackgroundRoot">
+        <Image x:Name="BackgroundImageControl" Stretch="UniformToFill" IsVisible="False" />
+        <Border x:Name="BackgroundScrim" Background="#CC070B10" IsVisible="False" />
 
-    <Grid RowDefinitions="Auto,*,Auto">
-    <!-- header -->
-    <Border Grid.Row="0" Padding="20,14" Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <TextBlock Text="CMC" FontSize="22" FontWeight="Bold" Foreground="#3DD68C" />
-          <TextBlock Text="Avalonia 预览版" FontSize="12" Foreground="#6F7F94" VerticalAlignment="Bottom" Margin="0,0,0,3" />
-        </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-          <Button Classes="ghost" Content="刷新版本" Click="OnRefresh" />
-          <Button Classes="ghost" Content="打开游戏目录" Click="OnOpenGameDir" />
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <Grid Grid.Row="1" ColumnDefinitions="150,*" Margin="16">
-      <!-- 左侧导航 -->
-      <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
-        <StackPanel Spacing="4">
-          <Button x:Name="NavHome" Classes="nav active" Content="启动" Click="OnNavHome" />
-          <Button x:Name="NavVersion" Classes="nav" Content="版本" Click="OnNavVersion" />
-          <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
-          <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
-          <Button x:Name="NavCloud" Classes="nav" Content="云存档" Click="OnNavCloud" />
-          <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
-          <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
-        </StackPanel>
-      </Border>
-
-      <Grid Grid.Column="1">
-      <Grid x:Name="HomeRoot" ColumnDefinitions="320,*">
-      <!-- version list -->
-      <Border Grid.Column="0" Classes="card" Padding="12">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Top" Classes="section" Text="本地游戏" Margin="4,0,0,10" />
-          <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="4,10,0,0" TextWrapping="Wrap"
-                     Text="读取 .minecraft/versions 与各实例的 CMC/instance.json（与 Electron 版共用同一份数据）。" />
-          <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected" DoubleTapped="OnVersionDoubleTapped">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding Summary}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Border>
-
-      <!-- right column: tabs + log -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
-        <Grid Grid.Row="0" Grid.RowSpan="2">
-          <!-- overview -->
-          <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
-            <Border Classes="card">
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
-                  <TextBlock x:Name="VersionName" Classes="section" Text="未选择版本" />
-                  <TextBlock x:Name="VersionMeta" Classes="muted" Text="" />
-                </StackPanel>
-                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Button x:Name="InstanceSettingsButton" Classes="ghost" Content="版本设置" Click="OnOpenInstanceSettings" />
-                  <Button x:Name="OpenFolderButton" Classes="ghost" Content="打开版本文件夹" Click="OnOpenInstanceDir" />
-                  <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsDir" />
-                </StackPanel>
-
-                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,14,0,0" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto">
-                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,6" />
-                  <TextBlock Grid.Row="0" Grid.Column="1" x:Name="GameDirText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Java" Margin="0,0,10,6" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="JavaText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="内存" Margin="0,0,10,6" />
-                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="MemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,6" />
-                  <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="账户" Margin="0,0,10,0" />
-                  <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AccountText" FontSize="12" Foreground="#C7D3E2" />
-                </Grid>
-
-                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10" Margin="0,18,0,0">
-                  <Button x:Name="LaunchButton" Classes="primary" Content="启动游戏" Click="OnLaunch" IsEnabled="False" />
-                  <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" Text="选择左侧版本后即可启动" />
-                </StackPanel>
-              </Grid>
-            </Border>
-          </ScrollViewer>
-
-        </Grid>
-
-        <!-- 崩溃横幅：崩溃判定成立后出现，分析中显示进度 -->
-        <Border x:Name="CrashBanner" Grid.Row="2" IsVisible="False" Margin="0,12,0,0" Padding="12,10"
-                CornerRadius="10" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="检测到异常退出" FontSize="13" FontWeight="SemiBold" Foreground="#F6C177" />
-                <TextBlock x:Name="CrashTypeText" FontSize="11.5" Foreground="#C9A46A" VerticalAlignment="Center" Text="" />
-              </StackPanel>
-              <TextBlock x:Name="CrashDetailText" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Text="" />
-              <TextBlock x:Name="CrashProgressText" Classes="muted" FontSize="11.5" IsVisible="False" Foreground="#3DD68C" Text="" />
+        <Grid RowDefinitions="Auto,*,Auto">
+        <!-- 自绘顶栏（高度 44）：左边品牌，右边依次 刷新版本 / 打开游戏目录 / 最小化 / 关闭。
+             空白处按住左键可拖动窗口，双击最大化/还原（OnTitleBarPressed）。 -->
+        <Border Grid.Row="0" x:Name="TitleBar" Height="44" Padding="18,0"
+                Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,0,0,1"
+                PointerPressed="OnTitleBarPressed">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+              <TextBlock Text="CMC" FontSize="18" FontWeight="Bold" Foreground="#3DD68C" />
+              <TextBlock Text="Avalonia 预览版" FontSize="11" Foreground="#6F7F94" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
-              <Button x:Name="AnalyzeCrashButton" Classes="primary" Content="分析这次崩溃" Click="OnAnalyzeCrash" />
-              <Button x:Name="ViewAiReportButton" Classes="ghost" Content="查看 AI 报告" Click="OnViewAiReport" />
-              <Button x:Name="DismissCrashButton" Classes="ghost" Content="忽略" Click="OnDismissCrash" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Classes="ghost" Content="刷新版本" Click="OnRefresh" />
+              <Button Classes="ghost" Content="打开游戏目录" Click="OnOpenGameDir" Margin="0,0,6,0" />
+              <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
+                      AutomationProperties.Name="最小化" Click="OnMinimizeClick">
+                <Path Width="10" Height="10" Stretch="None" Data="M1,5 L9,5"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+              </Button>
+              <Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="关闭"
+                      AutomationProperties.Name="关闭" Click="OnCloseClick">
+                <Path Width="10" Height="10" Stretch="None" Data="M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+              </Button>
             </StackPanel>
           </Grid>
         </Border>
 
-        <!-- log：x:Name 供「更多 → 显示运行日志」开关显隐（见 MainWindow.ApplyLogPanelVisibility） -->
-        <Border x:Name="LogPanel" Grid.Row="3" Classes="card" Height="210" Margin="0,12,0,0" Padding="0">
-          <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,6">
-              <TextBlock Classes="section" Text="运行日志" FontSize="13" />
-              <Button Grid.Column="1" Classes="ghost tiny" Content="清空" Click="OnClearLog" />
+        <Grid Grid.Row="1" ColumnDefinitions="150,*" Margin="16">
+          <!-- 左侧导航 -->
+          <Border Grid.Column="0" Classes="card" Padding="8,10" Margin="0,0,12,0">
+            <StackPanel Spacing="4">
+              <Button x:Name="NavHome" Classes="nav active" Content="启动" Click="OnNavHome" />
+              <Button x:Name="NavVersion" Classes="nav" Content="版本" Click="OnNavVersion" />
+              <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
+              <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
+              <Button x:Name="NavCloud" Classes="nav" Content="云存档" Click="OnNavCloud" />
+              <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
+              <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
+            </StackPanel>
+          </Border>
+
+          <Grid Grid.Column="1">
+          <Grid x:Name="HomeRoot" ColumnDefinitions="320,*">
+          <!-- version list -->
+          <Border Grid.Column="0" Classes="card" Padding="12">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="section" Text="本地游戏" Margin="4,0,0,10" />
+              <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="4,10,0,0" TextWrapping="Wrap"
+                         Text="读取 .minecraft/versions 与各实例的 CMC/instance.json（与 Electron 版共用同一份数据）。" />
+              <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected" DoubleTapped="OnVersionDoubleTapped">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Summary}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+
+          <!-- right column: tabs + log -->
+          <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto">
+            <Grid Grid.Row="0" Grid.RowSpan="2">
+              <!-- overview -->
+              <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
+                <Border Classes="card">
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,*">
+                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                      <TextBlock x:Name="VersionName" Classes="section" Text="未选择版本" />
+                      <TextBlock x:Name="VersionMeta" Classes="muted" Text="" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button x:Name="InstanceSettingsButton" Classes="ghost" Content="版本设置" Click="OnOpenInstanceSettings" />
+                      <Button x:Name="OpenFolderButton" Classes="ghost" Content="打开版本文件夹" Click="OnOpenInstanceDir" />
+                      <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsDir" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,14,0,0" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                      <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,6" />
+                      <TextBlock Grid.Row="0" Grid.Column="1" x:Name="GameDirText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+                      <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Java" Margin="0,0,10,6" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" x:Name="JavaText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+                      <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="内存" Margin="0,0,10,6" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" x:Name="MemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,6" />
+                      <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="账户" Margin="0,0,10,0" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AccountText" FontSize="12" Foreground="#C7D3E2" />
+                    </Grid>
+
+                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10" Margin="0,18,0,0">
+                      <Button x:Name="LaunchButton" Classes="primary" Content="启动游戏" Click="OnLaunch" IsEnabled="False" />
+                      <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" Text="选择左侧版本后即可启动" />
+                    </StackPanel>
+
+                    <!-- 账户切换：列出 accounts.json 里「正版 / 离线 / 皮肤站」三类账户，
+                         每行是 32×32 皮肤头像 + 名字 + 类型，点一行即切换当前账户（Row3 吃掉概览卡剩余高度）。 -->
+                    <Border Grid.Row="3" Grid.ColumnSpan="2" x:Name="AccountPanel" Margin="0,18,0,0" MinHeight="190"
+                            Background="#080E16" BorderBrush="#16212D" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                      <Grid RowDefinitions="Auto,Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="账户切换" FontSize="12.5" FontWeight="SemiBold" Foreground="#C7D3E2" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="点账号即可切换，头像取自皮肤图 (8,8,8,8)" FontSize="11"
+                                     Foreground="#6F7F94" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" x:Name="AccountPanelCount" FontSize="11" Foreground="#6F7F94" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,8,0,6">
+                          <Button x:Name="AccountTabMsa" Classes="tab" Content="正版 · 0" Tag="msa"
+                                  FontSize="12" Padding="10,5" Click="OnAccountTabClick" AutomationProperties.Name="正版页签" />
+                          <Button x:Name="AccountTabOffline" Classes="tab" Content="离线 · 0" Tag="offline"
+                                  FontSize="12" Padding="10,5" Click="OnAccountTabClick" AutomationProperties.Name="离线页签" />
+                          <Button x:Name="AccountTabAuthlib" Classes="tab" Content="皮肤站 · 0" Tag="authlib"
+                                  FontSize="12" Padding="10,5" Click="OnAccountTabClick" AutomationProperties.Name="皮肤站页签" />
+                        </StackPanel>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                          <StackPanel x:Name="AccountList" Spacing="6" HorizontalAlignment="Stretch" />
+                        </ScrollViewer>
+                      </Grid>
+                    </Border>
+                  </Grid>
+                </Border>
+              </ScrollViewer>
+
             </Grid>
-            <TextBox x:Name="LogBox" Classes="log" Margin="8,0,8,8" />
-          </DockPanel>
+
+            <!-- 崩溃横幅：崩溃判定成立后出现，分析中显示进度 -->
+            <Border x:Name="CrashBanner" Grid.Row="2" IsVisible="False" Margin="0,12,0,0" Padding="12,10"
+                    CornerRadius="10" Background="#2A1D0E" BorderBrush="#6B4A1B" BorderThickness="1">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="检测到异常退出" FontSize="13" FontWeight="SemiBold" Foreground="#F6C177" />
+                    <TextBlock x:Name="CrashTypeText" FontSize="11.5" Foreground="#C9A46A" VerticalAlignment="Center" Text="" />
+                  </StackPanel>
+                  <TextBlock x:Name="CrashDetailText" Classes="muted" TextWrapping="Wrap" FontSize="11.5" Text="" />
+                  <TextBlock x:Name="CrashProgressText" Classes="muted" FontSize="11.5" IsVisible="False" Foreground="#3DD68C" Text="" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                  <Button x:Name="AnalyzeCrashButton" Classes="primary" Content="分析这次崩溃" Click="OnAnalyzeCrash" />
+                  <Button x:Name="ViewAiReportButton" Classes="ghost" Content="查看 AI 报告" Click="OnViewAiReport" />
+                  <Button x:Name="DismissCrashButton" Classes="ghost" Content="忽略" Click="OnDismissCrash" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- log：x:Name 供「更多 → 显示运行日志」开关显隐（见 MainWindow.ApplyLogPanelVisibility） -->
+            <Border x:Name="LogPanel" Grid.Row="3" Classes="card" Height="210" Margin="0,12,0,0" Padding="0">
+              <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,6">
+                  <TextBlock Classes="section" Text="运行日志" FontSize="13" />
+                  <Button Grid.Column="1" Classes="ghost tiny" Content="清空" Click="OnClearLog" />
+                </Grid>
+                <TextBox x:Name="LogBox" Classes="log" Margin="8,0,8,8" />
+              </DockPanel>
+            </Border>
+          </Grid>
+          </Grid>
+
+          <!-- 页面宿主：下载 / 设置 / 更多 / 版本设置 -->
+          <ContentControl x:Name="PageHost" IsVisible="False" />
+          </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Padding="20,8" Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="RootText" Classes="muted" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" Text="C# · .NET 8 · Avalonia 11" />
+          </Grid>
         </Border>
-      </Grid>
-      </Grid>
-
-      <!-- 页面宿主：下载 / 设置 / 更多 / 版本设置 -->
-      <ContentControl x:Name="PageHost" IsVisible="False" />
-      </Grid>
-    </Grid>
-
-    <Border Grid.Row="2" Padding="20,8" Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock x:Name="RootText" Classes="muted" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" Text="C# · .NET 8 · Avalonia 11" />
-      </Grid>
+        </Grid>
+      </Panel>
     </Border>
-    </Grid>
+
+    <!-- 圆角描边单独一层：WindowFrame 自己被裁成圆角，描边画在它外面才能保持 1px 清晰 -->
+    <Border x:Name="WindowOutline" CornerRadius="14" BorderThickness="1" BorderBrush="#25313F"
+            Background="Transparent" IsHitTestVisible="False" />
+
+    <!-- 缩放热区：8 条 6px 透明边/12px 角，PointerPressed 里调 BeginResizeDrag 找回 SystemDecorations=None 丢掉的缩放 -->
+    <Border x:Name="ResizeNorth" Height="6" VerticalAlignment="Top" HorizontalAlignment="Stretch" Background="Transparent" Tag="North" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouth" Height="6" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Background="Transparent" Tag="South" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeWest" Width="6" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="Transparent" Tag="West" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeEast" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="Transparent" Tag="East" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeNorthWest" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Tag="NorthWest" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeNorthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Tag="NorthEast" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouthWest" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Tag="SouthWest" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Tag="SouthEast" PointerPressed="OnResizeHandlePressed" />
   </Panel>
 </Window>
