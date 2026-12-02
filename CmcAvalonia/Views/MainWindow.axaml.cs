@@ -6,10 +6,13 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using CmcAvalonia.Views.Pages;
 using Avalonia.Threading;
@@ -72,6 +75,53 @@ public partial class MainWindow : Window
         // 自绘外壳（拖动 / 缩放热区 / 圆角）与概览页账户面板：放在 ApplyWindowMode 之后，
         // 因为缩放热区要看 CanResize、圆角要看 WindowState（构造函数里已经定下来了）
         InitializeChrome();
+
+        // 背景层淡入淡出：给两层 Image 挂 Opacity 过渡，之后改 Opacity 就是 420ms 的交叉淡入，
+        // 中间始终有一层图在画，不会闪白（见 RotateBackgroundAsync）。
+        var backgroundFade = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(420),
+                Easing = new CubicEaseInOut(),
+            },
+        };
+        BackgroundImageA.Transitions = backgroundFade;
+        BackgroundImageB.Transitions = backgroundFade;
+
+        // 概览指标区：宽窗口 2×2、窄窗口（< 1080）单列 4 行，保证快捷操作卡的三颗按钮不挤
+        UpdateOverviewMetricsLayout();
+        SizeChanged += (_, _) => UpdateOverviewMetricsLayout();
+    }
+
+    /// <summary>
+    /// 概览指标区自适应：两列时是 2×2（游戏目录 / Java / 内存 / 快捷操作），
+    /// 窗口窄于 <see cref="MetricsTwoColumnMinWidth"/> 时改成单列 4 行 ——
+    /// 960 宽（窗口下限）时右栏只有 ~446px，两列会让「打开游戏目录」挤到溢出，单列则绰绰有余。
+    /// </summary>
+    private const double MetricsTwoColumnMinWidth = 1080;
+
+    private void UpdateOverviewMetricsLayout()
+    {
+        var width = Bounds.Width > 0 ? Bounds.Width : Width;
+        var wide = width >= MetricsTwoColumnMinWidth;
+
+        var cards = new[] { MetricGameDir, MetricJava, MetricMemory, QuickActionsCard };
+        for (var i = 0; i < cards.Length; i++)
+        {
+            var card = cards[i];
+            var row = wide ? i / 2 : i;
+            var column = wide ? i % 2 : 0;
+            Grid.SetRow(card, row);
+            Grid.SetColumn(card, column);
+            card.Margin = wide
+                ? new Thickness(column == 0 ? 0 : 6, 0, column == 0 ? 6 : 0, row == 0 ? 6 : 0)
+                : new Thickness(0, 0, 0, row == cards.Length - 1 ? 0 : 6);
+        }
+
+        MetricsGrid.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
+        MetricsGrid.RowDefinitions = new RowDefinitions(wide ? "Auto,Auto" : "Auto,Auto,Auto,Auto");
     }
 
     // ---------- 启动器窗口尺寸记忆（旧版 core/windowSize.ts） ----------
@@ -191,52 +241,201 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- 背景图（旧版 settings.backgroundImage） ----------
+    // ---------- 背景图（CMC/theme.json 的 background.paths） ----------
+    //
+    // 两张 Image 交叉淡入淡出：
+    // · 当前图在 _bgCurrent 那一层（Opacity=1），另一层预载下一张（Opacity=0）；
+    // · 轮播 tick 时把下一张塞进另一层，两层各跑 420ms 的 Opacity 过渡（Transitions），
+    //   中间始终有一层图在画，所以不会闪白；
+    // · 模糊度 / 暗化 / 主题挨个变化只重设 Effect 与遮罩，不动「现在轮到第几张」，也不重启计时器，
+    //   所以手动切主题或拖模糊滑杆不会打断轮播节奏（只有换图列表/换间隔才重排）。
 
-    /// <summary>
-    /// 背景图来自 <see cref="ThemeStore"/>：CMC/theme.json 的 background.path 是
-    /// `CMC/background/` 下的**文件名**；文件不在（用户手动删了）就静默退回纯色，不弹错。
-    /// blur 用 Avalonia 11 的 <see cref="BlurEffect"/> 加在 Image 上，dim 控制黑色遮罩的不透明度。
-    /// </summary>
+    private readonly List<string> _bgShown = new();   // 当前生效的绝对路径（顺序与 theme 一致）
+    private string _bgSourceKey = string.Empty;       // 文件名列表签名
+    private string _bgRotateKey = string.Empty;       // rotate:interval 签名
+    private int _bgIndex;
+    private DispatcherTimer? _bgTimer;
+    private bool _bgFading;
+    private Image? _bgCurrent;                        // 当前完全不透明的那一层
+
     private void ApplyBackground()
     {
-        var full = BackgroundImage.Resolve(_paths, _theme.BackgroundPath ?? "");
-
-        if (full is null)
+        var resolved = new List<string>();
+        foreach (var name in _theme.BackgroundPaths)
         {
-            BackgroundImageControl.Source = null;
-            BackgroundImageControl.Effect = null;
-            BackgroundImageControl.IsVisible = false;
-            BackgroundScrim.IsVisible = false;
-            BackgroundScrim.Opacity = 0;
-            BackgroundRoot.Classes.Remove("bg-photo");
+            var full = BackgroundImage.Resolve(_paths, name);
+            if (full is not null) resolved.Add(full);
+        }
+
+        if (resolved.Count == 0)
+        {
+            StopBackgroundRotation();
+            ClearBackgroundVisuals();
             return;
         }
 
+        ApplyBackgroundVisuals();
+
+        var sourceKey = string.Join("|", _theme.BackgroundPaths);
+        var listChanged = !string.Equals(sourceKey, _bgSourceKey, StringComparison.Ordinal);
+
+        _bgShown.Clear();
+        _bgShown.AddRange(resolved);
+
+        if (listChanged)
+        {
+            _bgSourceKey = sourceKey;
+            _bgIndex = 0;
+            ShowBackgroundImmediately(_bgShown[0]);
+        }
+        else if (_bgIndex >= _bgShown.Count)
+        {
+            _bgIndex = 0;
+        }
+
+        var rotateKey = $"{_theme.BackgroundRotate}:{_theme.BackgroundIntervalSec}";
+        var restart = listChanged;
+        if (!string.Equals(rotateKey, _bgRotateKey, StringComparison.Ordinal))
+        {
+            _bgRotateKey = rotateKey;
+            restart = true;
+        }
+
+        if (restart) RestartBackgroundRotation();
+    }
+
+    /// <summary>背景层可见 + 模糊/暗化应用到两层 + 卡片半透明类。</summary>
+    private void ApplyBackgroundVisuals()
+    {
+        BackgroundStage.IsVisible = true;
+        BackgroundScrim.IsVisible = true;
+        // 暗化遮罩：0–80%，保证亮图/浅色主题下文字仍然可读。
+        BackgroundScrim.Opacity = Math.Clamp(_theme.BackgroundDim / 100.0, 0, 0.8);
+        ApplyBackgroundEffect(BackgroundImageA);
+        ApplyBackgroundEffect(BackgroundImageB);
+        // 卡片改成半透明（Styles/AppStyles.axaml 里的 Panel.bg-photo Border.card），
+        // 否则不透明的底色会把墙纸整片盖死，只剩窗口四周的一条边。
+        if (!BackgroundRoot.Classes.Contains("bg-photo")) BackgroundRoot.Classes.Add("bg-photo");
+    }
+
+    /// <summary>模糊：BlurEffect.Radius 单位是 px；0 时直接摘掉效果，避免多余的离屏渲染。</summary>
+    private void ApplyBackgroundEffect(Image image)
+    {
+        var radius = Math.Clamp(_theme.BackgroundBlur, 0, 30);
+        image.Effect = radius > 0.01 ? new BlurEffect { Radius = radius } : null;
+    }
+
+    private void ClearBackgroundVisuals()
+    {
+        BackgroundImageA.Opacity = 0;
+        BackgroundImageA.Source = null;
+        BackgroundImageB.Opacity = 0;
+        BackgroundImageB.Source = null;
+        BackgroundStage.IsVisible = false;
+        BackgroundScrim.IsVisible = false;
+        BackgroundScrim.Opacity = 0;
+        BackgroundRoot.Classes.Remove("bg-photo");
+        _bgCurrent = null;
+        _bgShown.Clear();
+        _bgSourceKey = string.Empty;
+    }
+
+    /// <summary>列表变化时直接换第一张（不做淡入淡出，避免旧图残留一帧）。</summary>
+    private void ShowBackgroundImmediately(string full)
+    {
+        var bitmap = LoadBackgroundBitmap(full);
+        if (bitmap is null) return;
+
+        var front = BackgroundImageA;
+        var back = BackgroundImageB;
+
+        back.Opacity = 0;
+        back.Source = null;
+        front.Opacity = 0;
+        front.Source = bitmap;
+        front.Opacity = 1;
+        _bgCurrent = front;
+
+        BackgroundStage.IsVisible = true;
+        BackgroundScrim.IsVisible = true;
+    }
+
+    private Bitmap? LoadBackgroundBitmap(string full)
+    {
         try
         {
             using var stream = File.OpenRead(full);
-            BackgroundImageControl.Source = new Avalonia.Media.Imaging.Bitmap(stream);
-            BackgroundImageControl.IsVisible = true;
-            BackgroundScrim.IsVisible = true;
-            // 暗化遮罩：0–80%，保证亮图/浅色主题下文字仍然可读。
-            BackgroundScrim.Opacity = Math.Clamp(_theme.BackgroundDim / 100.0, 0, 0.8);
-            // 模糊：BlurEffect.Radius 单位是 px；0 时直接摘掉效果，避免多余的离屏渲染。
-            var radius = Math.Clamp(_theme.BackgroundBlur, 0, 30);
-            BackgroundImageControl.Effect = radius > 0.01 ? new BlurEffect { Radius = radius } : null;
-            // 卡片改成半透明（Styles/AppStyles.axaml 里的 Panel.bg-photo Border.card），
-            // 否则不透明的底色会把墙纸整片盖死，只剩窗口四周 16px 的一条边。
-            BackgroundRoot.Classes.Add("bg-photo");
+            return new Bitmap(stream);
         }
         catch (Exception error)
         {
             AppendLog("加载背景图失败：" + error.Message);
-            BackgroundImageControl.Source = null;
-            BackgroundImageControl.Effect = null;
-            BackgroundImageControl.IsVisible = false;
-            BackgroundScrim.IsVisible = false;
-            BackgroundScrim.Opacity = 0;
-            BackgroundRoot.Classes.Remove("bg-photo");
+            return null;
+        }
+    }
+
+    private void RestartBackgroundRotation()
+    {
+        _bgTimer?.Stop();
+        if (!_theme.BackgroundRotate || _bgShown.Count < 2) return;
+
+        if (_bgTimer is null)
+        {
+            _bgTimer = new DispatcherTimer();
+            _bgTimer.Tick += OnBackgroundRotateTick;
+        }
+
+        _bgTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_theme.BackgroundIntervalSec, 5, 3600));
+        _bgTimer.Start();
+    }
+
+    private void StopBackgroundRotation()
+    {
+        _bgTimer?.Stop();
+    }
+
+    private void OnBackgroundRotateTick(object? sender, EventArgs e) => _ = RotateBackgroundAsync();
+
+    /// <summary>轮播一步：把下一张放到另一层，两层交叉过渡；同一时刻只跑一个切换。</summary>
+    private async Task RotateBackgroundAsync()
+    {
+        if (_bgFading || _bgShown.Count < 2) return;
+
+        var next = (_bgIndex + 1) % _bgShown.Count;
+        var bitmap = LoadBackgroundBitmap(_bgShown[next]);
+        if (bitmap is null)
+        {
+            _bgIndex = next; // 这张坏了（文件被删/解码失败）就跳过，下次换下一张
+            return;
+        }
+
+        _bgFading = true;
+        try
+        {
+            var outgoing = _bgCurrent ?? BackgroundImageA;
+            var incoming = ReferenceEquals(outgoing, BackgroundImageA) ? BackgroundImageB : BackgroundImageA;
+
+            ApplyBackgroundEffect(incoming);
+            incoming.Source = bitmap;
+            incoming.Opacity = 0;
+            // 让 0 先渲染一帧，下一帧再改 1，Transitions 才能从 0 平滑过渡（同一帧里改两次会直接跳到 1）
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            incoming.Opacity = 1;
+            outgoing.Opacity = 0;
+            _bgCurrent = incoming;
+            _bgIndex = next;
+            AppendLog($"背景轮播：{Path.GetFileName(_bgShown[next])}（{next + 1}/{_bgShown.Count}）");
+
+            await Task.Delay(460);
+        }
+        catch (Exception error)
+        {
+            AppendLog("切换背景图失败：" + error.Message);
+        }
+        finally
+        {
+            _bgFading = false;
         }
     }
 
@@ -297,13 +496,10 @@ public partial class MainWindow : Window
 
     private void OnRefresh(object? sender, RoutedEventArgs e) => LoadVersions();
 
-    /// <summary>顶栏三颗「版本相关」按钮（版本设置 / 打开版本文件夹 / 打开 mods）的可用态。</summary>
+    /// <summary>概览「快捷操作」卡里「版本设置」的可用态（没选中实例时置灰；顶栏已经没有业务按钮）。</summary>
     private void UpdateInstanceActions()
     {
-        var has = _selected is not null;
-        InstanceSettingsButton.IsEnabled = has;
-        OpenFolderButton.IsEnabled = has;
-        OpenModsButton.IsEnabled = has;
+        InstanceSettingsButton.IsEnabled = _selected is not null;
     }
 
     private void OnVersionSelected(object? sender, SelectionChangedEventArgs e)
@@ -535,17 +731,6 @@ public partial class MainWindow : Window
 
     private void OnOpenGameDir(object? sender, RoutedEventArgs e) => OpenFolder(_paths.GameDir);
 
-    private void OnOpenInstanceDir(object? sender, RoutedEventArgs e)
-    {
-        if (_selected is not null) OpenFolder(_selected.Dir);
-    }
-
-    private void OnOpenModsDir(object? sender, RoutedEventArgs e)
-    {
-        if (_selected is null) return;
-        OpenFolder(ModManager.ModsDir(_selected, _paths));
-    }
-
     private void OpenFolder(string dir)
     {
         if (Shell.OpenFolder(dir, out var via))
@@ -683,41 +868,17 @@ public partial class MainWindow : Window
         return created;
     }
 
-    /// <summary>刷新概览卡里的「账户」指标（名称 · 类型中文名 + 皮肤头像），顺带重建账户切换面板。</summary>
+    /// <summary>
+    /// 账户变化：重建下方「账户切换」面板（头像 + 名字 + 类型都在面板里）。
+    /// 概览指标区现在只有 3 张指标卡 + 1 张快捷操作卡，不再有账户卡。
+    /// </summary>
     private void RefreshAccountDisplay()
     {
-        var account = _accounts.Current;
-        var text = account is null
-            ? "未登录（离线名将用 Player）"
-            : $"{account.DisplayName} · {AccountTypes.Label(account.Type)}";
-        AccountText.Text = text;
-        ToolTip.SetTip(AccountText, text);
-
-        UpdateOverviewAccountHead(account);
-
-        // 同一个数据源、同一条刷新链路：顶部账户行与账户面板不会各说各话
         RefreshAccountList();
 
         // 正版 / 皮肤站账号：后台拉一次头像。24h 内命中缓存时 EnsureRemoteSkinAsync 直接返回 false，
         // 所以这里可以放心在每次刷新时调用（离线账号根本不发请求）。
         _ = WarmAccountSkinsAsync();
-    }
-
-    /// <summary>概览账户卡里的 30×30 头像：与账户面板 / 账户页共用 <see cref="SkinCache"/> 的同一份缓存。</summary>
-    private void UpdateOverviewAccountHead(AccountEntry? account)
-    {
-        if (account is null)
-        {
-            AccountHeadImage.Source = null;
-            AccountHeadImage.IsVisible = false;
-            AccountHeadInitial.Text = "?";
-            return;
-        }
-
-        var head = SkinCache.Head(_paths, account);
-        AccountHeadImage.Source = head;
-        AccountHeadImage.IsVisible = head is not null;
-        AccountHeadInitial.Text = head is null ? InitialOf(account.DisplayName) : string.Empty;
     }
 
     /// <summary>把所有账户的皮肤预热一遍；真有账号下到新皮肤时刷新账户行与概览头像（不重启即生效）。</summary>

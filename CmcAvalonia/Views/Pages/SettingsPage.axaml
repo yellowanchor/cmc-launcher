@@ -488,17 +488,60 @@
               <Border Height="1" Background="{DynamicResource Ink850Brush}" />
 
               <StackPanel Spacing="8">
-                <TextBlock Text="背景图" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="背景图" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" x:Name="BackgroundCountText" Classes="tiny" VerticalAlignment="Center" Text="0 张" />
+                </Grid>
+
+                <!-- 背景图列表：每行 64×36 缩略图 + 文件名 + 上移 / 移除（行由 SettingsPage.axaml.cs 生成） -->
+                <Border Background="{DynamicResource Ink850Brush}" BorderBrush="{DynamicResource Ink700Brush}"
+                        BorderThickness="1" CornerRadius="8" Padding="8">
+                  <StackPanel Spacing="4">
+                    <StackPanel x:Name="BackgroundListPanel" Spacing="6" />
+                    <TextBlock x:Name="BackgroundEmptyText" Classes="tiny" TextWrapping="Wrap"
+                               Text="还没有背景图。点下面「添加图片…」，或把图片放进 CMC\background\ 再添加。" />
+                  </StackPanel>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="ghost" Content="选择图片…" Click="OnPickBackground" />
-                  <Button Classes="ghost" Content="清除背景" Click="OnClearBackground" />
-                  <TextBlock x:Name="BackgroundNameText" Classes="muted" VerticalAlignment="Center"
-                             Text="未设置" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                  <Button Classes="ghost" Content="添加图片…" Click="OnAddBackground" AutomationProperties.Name="添加图片" />
+                  <Button Classes="ghost" Content="清空全部" Click="OnClearBackground" AutomationProperties.Name="清空全部背景" />
                 </StackPanel>
                 <TextBlock Classes="tiny" TextWrapping="Wrap"
-                           Text="图片会复制到 CMC\background\，原图挪走或删掉都不影响。受限环境里系统文件对话框不可用，会弹出「粘贴路径」输入框；也可以手动把图片放进 CMC\background\。" />
+                           Text="图片会复制到 CMC\background\，原图挪走或删掉都不影响。受限环境里系统文件对话框不可用，会弹出「粘贴路径」输入框（一行一个 / 用分号分隔，可一次加多张）。" />
+              </StackPanel>
 
-                <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" />
+
+              <!-- 轮播：≥2 张才可开；间隔 30 秒 / 1 / 5 / 10 分钟，存 intervalSec -->
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="自动轮播" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                    <TextBlock x:Name="RotateHintText" Classes="tiny" TextWrapping="Wrap" Text="至少 2 张才能轮播" />
+                  </StackPanel>
+                  <Button Grid.Column="1" x:Name="RotateSwitch" Classes="switch" Content="关"
+                          AutomationProperties.Name="自动轮播" Click="OnRotateToggle" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="轮播间隔" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" x:Name="RotationIntervalBox" Classes="field" Width="150" SelectionChanged="OnRotationIntervalChanged">
+                    <ComboBoxItem Content="30 秒" Tag="30" />
+                    <ComboBoxItem Content="1 分钟" Tag="60" />
+                    <ComboBoxItem Content="5 分钟" Tag="300" />
+                    <ComboBoxItem Content="10 分钟" Tag="600" />
+                  </ComboBox>
+                </Grid>
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="切换时两张图交叉淡入 0.4 秒，不会闪白；模糊度与暗化对每张图都生效。" />
+              </StackPanel>
+
+              <Border Height="1" Background="{DynamicResource Ink850Brush}" />
+
+              <StackPanel Spacing="8">
+                <TextBlock Text="显示效果" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,0">
                   <TextBlock Grid.Column="0" Text="模糊度" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" x:Name="BlurValueText" Text="0 px" FontSize="12.5"
                              FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />

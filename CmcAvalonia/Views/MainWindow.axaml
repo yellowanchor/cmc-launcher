@@ -17,14 +17,19 @@
   <Panel x:Name="WindowShell" Background="Transparent">
     <Border x:Name="WindowFrame" CornerRadius="14" Background="{DynamicResource Ink950Brush}">
       <Panel x:Name="BackgroundRoot">
-        <Image x:Name="BackgroundImageControl" Stretch="UniformToFill" IsVisible="False" />
+        <!-- 背景图双图层：A 显示当前图，B 预载下一张；轮播时两层交叉淡入淡出（各 420ms），
+             中间不会露出底色，所以不会「闪一下白」。模糊/暗化分别作用在每个 Image 和遮罩上。 -->
+        <Grid x:Name="BackgroundStage" IsVisible="False">
+          <Image x:Name="BackgroundImageA" Stretch="UniformToFill" Opacity="0" />
+          <Image x:Name="BackgroundImageB" Stretch="UniformToFill" Opacity="0" />
+        </Grid>
         <Border x:Name="BackgroundScrim" Background="{DynamicResource ScrimBrush}" IsVisible="False" />
 
         <Grid RowDefinitions="Auto,*,Auto">
-        <!-- 自绘顶栏（高度 44）：左边品牌，右边是一整组操作 ——
-               刷新版本 / 打开游戏目录 ─ 分隔线 ─ 版本设置 / 打开版本文件夹 / 打开 mods ─ 最小化 / 关闭。
-             五颗按钮同高、同边距、同字号，两个分组用 1px 竖线隔开（见 AppStyles 的 Button.bar）。
-             空白处按住左键可拖动窗口，双击最大化/还原（OnTitleBarPressed）。 -->
+        <!-- 自绘顶栏（高度 44）：左边品牌，右边只有最小化 / 关闭。
+               业务操作（刷新版本、打开游戏目录、版本设置）已下移到概览页的「快捷操作」卡，
+               顶栏不再堆按钮（见下方 MetricsGrid 第 4 格）。
+               空白处按住左键可拖动窗口，双击最大化/还原（OnTitleBarPressed）。 -->
         <Border Grid.Row="0" x:Name="TitleBar" Height="44" Padding="16,0"
                 Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,0,0,1"
                 PointerPressed="OnTitleBarPressed">
@@ -33,41 +38,19 @@
               <TextBlock Text="CMC" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
               <TextBlock Text="Avalonia 预览版" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <!-- 全局操作：随时可用 -->
-              <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <Button Classes="bar primary" Content="刷新版本" Click="OnRefresh"
-                        ToolTip.Tip="重新扫描 .minecraft/versions" AutomationProperties.Name="刷新版本" />
-                <Button Classes="bar primary" Content="打开游戏目录" Click="OnOpenGameDir"
-                        ToolTip.Tip="打开 .minecraft 目录" AutomationProperties.Name="打开游戏目录" />
-              </StackPanel>
-
-              <Border Width="1" Height="18" Background="{DynamicResource Ink700Brush}" VerticalAlignment="Center" />
-
-              <!-- 当前版本相关：没选中实例时置灰（不隐藏，顶栏宽度不跳） -->
-              <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <Button x:Name="InstanceSettingsButton" Classes="bar" Content="版本设置" Click="OnOpenInstanceSettings"
-                        IsEnabled="False" ToolTip.Tip="打开当前版本的设置页" AutomationProperties.Name="版本设置" />
-                <Button x:Name="OpenFolderButton" Classes="bar" Content="打开版本文件夹" Click="OnOpenInstanceDir"
-                        IsEnabled="False" ToolTip.Tip="打开 versions/&lt;版本&gt; 目录" AutomationProperties.Name="打开版本文件夹" />
-                <Button x:Name="OpenModsButton" Classes="bar" Content="打开 mods" Click="OnOpenModsDir"
-                        IsEnabled="False" ToolTip.Tip="打开该版本的 mods 目录" AutomationProperties.Name="打开 mods" />
-              </StackPanel>
-
-              <Border Width="1" Height="18" Background="{DynamicResource Ink700Brush}" VerticalAlignment="Center" />
-
-              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
-                        AutomationProperties.Name="最小化" Click="OnMinimizeClick">
-                  <Path Width="10" Height="10" Stretch="None" Data="M1,5 L9,5"
-                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
-                </Button>
-                <Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="关闭"
-                        AutomationProperties.Name="关闭" Click="OnCloseClick">
-                  <Path Width="10" Height="10" Stretch="None" Data="M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"
-                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
-                </Button>
-              </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <!-- 顶栏只留窗口按钮：业务操作（刷新版本 / 打开游戏目录 / 版本设置）已下移到概览页的「快捷操作」卡，
+                   顶栏不再堆按钮，窗口窄时也不会挤 -->
+              <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
+                      AutomationProperties.Name="最小化" Click="OnMinimizeClick">
+                <Path Width="10" Height="10" Stretch="None" Data="M1,5 L9,5"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+              </Button>
+              <Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="关闭"
+                      AutomationProperties.Name="关闭" Click="OnCloseClick">
+                <Path Width="10" Height="10" Stretch="None" Data="M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+              </Button>
             </StackPanel>
           </Grid>
         </Border>
@@ -127,52 +110,54 @@
               <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
                 <Border Classes="card">
                   <Grid RowDefinitions="Auto,Auto,Auto,Auto">
-                    <!-- 版本名 + 副标题。操作按钮已全部收拢到顶栏，这里只放标识信息。 -->
+                    <!-- 版本名 + 副标题。业务按钮在下面「快捷操作」卡里，这里只放标识信息。 -->
                     <StackPanel Grid.Row="0" Spacing="4">
                       <TextBlock x:Name="VersionName" Classes="section" Text="未选择版本" />
                       <TextBlock x:Name="VersionMeta" Classes="muted" Text="" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
-                    <!-- 指标网格：2×2 四张等高小卡片（圆角 8 / 内边距 12 / 标题 11px / 值 13px） -->
-                    <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
-                      <Border Grid.Row="0" Grid.Column="0" Classes="metric" Margin="0,0,6,6">
-                        <StackPanel Spacing="5">
+                    <!-- 指标网格：2×2 四张等高小卡片（圆角 8 / 内边距 12 / 标题 11px / 值 13px）。
+                         第 4 格是「快捷操作」卡：顶栏原来的「刷新版本 / 打开游戏目录 / 版本设置」下移到这里，
+                         只保留这三颗。账户信息不占卡位（下方「账户切换」面板有头像 + 名字 + 类型）。
+                         窗口宽度 < 1080 时 MainWindow.UpdateOverviewMetricsLayout() 会把它切成单列 4 行，
+                         保证 960 宽时三颗按钮仍是一横排、不换行、不溢出。 -->
+                    <Grid x:Name="MetricsGrid" Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
+                      <Border x:Name="MetricGameDir" Grid.Row="0" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,6">
+                        <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="游戏目录" />
                           <TextBlock x:Name="GameDirText" Classes="metric-value" />
                         </StackPanel>
                       </Border>
 
-                      <Border Grid.Row="0" Grid.Column="1" Classes="metric" Margin="6,0,0,6">
-                        <StackPanel Spacing="5">
+                      <Border x:Name="MetricJava" Grid.Row="0" Grid.Column="1" Classes="metric" MinHeight="72" Margin="6,0,0,6">
+                        <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="Java" />
                           <TextBlock x:Name="JavaText" Classes="metric-value" />
                         </StackPanel>
                       </Border>
 
-                      <Border Grid.Row="1" Grid.Column="0" Classes="metric" Margin="0,0,6,0">
-                        <StackPanel Spacing="5">
+                      <Border x:Name="MetricMemory" Grid.Row="1" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,0">
+                        <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="内存" />
                           <TextBlock x:Name="MemoryText" Classes="metric-value" />
                         </StackPanel>
                       </Border>
 
-                      <!-- 账户卡：左侧 30×30 皮肤头像（与账户面板 / 账户页同一套 SkinCache），右侧名称 · 类型 -->
-                      <Border Grid.Row="1" Grid.Column="1" Classes="metric" Margin="6,0,0,0">
-                        <Grid ColumnDefinitions="Auto,*">
-                          <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ink800Brush}" ClipToBounds="True"
-                                  Margin="0,0,10,0" VerticalAlignment="Center">
-                            <Grid>
-                              <Image x:Name="AccountHeadImage" Width="30" Height="30" Stretch="Fill" IsVisible="False"
-                                     RenderOptions.BitmapInterpolationMode="None" />
-                              <TextBlock x:Name="AccountHeadInitial" Text="?" FontSize="13" FontWeight="Bold"
-                                         Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Grid>
-                          </Border>
-                          <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
-                            <TextBlock Classes="metric-label" Text="账户" />
-                            <TextBlock x:Name="AccountText" Classes="metric-value" />
+                      <!-- 快捷操作卡：与另外三张指标卡同尺寸，标题行 + 三颗按钮一横排；
+                           主按钮「刷新版本」用 Button.primary，其余走次要样式（Button.quickAction 只压尺寸）。 -->
+                      <Border x:Name="QuickActionsCard" Grid.Row="1" Grid.Column="1" Classes="metric" MinHeight="72" Margin="6,0,0,0">
+                        <StackPanel Spacing="6" VerticalAlignment="Center">
+                          <TextBlock Classes="metric-label" Text="快捷操作" />
+                          <StackPanel x:Name="QuickActionPanel" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Left">
+                            <Button Content="刷新版本" Classes="primary quickAction" Click="OnRefresh"
+                                    ToolTip.Tip="重新扫描 .minecraft/versions" AutomationProperties.Name="刷新版本" />
+                            <Button Content="打开游戏目录" Classes="ghost quickAction" Click="OnOpenGameDir"
+                                    ToolTip.Tip="打开 .minecraft 目录" AutomationProperties.Name="打开游戏目录" />
+                            <Button x:Name="InstanceSettingsButton" Content="版本设置" Classes="ghost quickAction"
+                                    Click="OnOpenInstanceSettings" IsEnabled="False"
+                                    ToolTip.Tip="打开当前版本的设置页" AutomationProperties.Name="版本设置" />
                           </StackPanel>
-                        </Grid>
+                        </StackPanel>
                       </Border>
                     </Grid>
 

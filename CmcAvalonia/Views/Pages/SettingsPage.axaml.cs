@@ -295,61 +295,175 @@ public partial class SettingsPage : UserControl, ILauncherPage
     private void OnToggleSsl(object? sender, RoutedEventArgs e) => SetSwitch(SslSwitch, !IsSwitchOn(SslSwitch));
     private void OnToggleAnim(object? sender, RoutedEventArgs e) => SetSwitch(AnimSwitch, !IsSwitchOn(AnimSwitch));
 
-    // ===================== 启动器背景 =====================
+    // ===================== 启动器背景（多张 + 轮播） =====================
     //
     // 选图后**立刻**写盘并通知主窗口重绘，不等「保存设置」按钮：
     // 背景图是所见即所得的东西，让用户点两次保存很容易忘。
+    // 数据结构见 Core/ThemeStore.cs 的 background{paths, rotate, intervalSec, blur, dim}。
 
-    private void UpdateBackgroundName(string? fileName)
+    /// <summary>重建背景图列表（缩略图 + 文件名 + 上移/移除），并同步轮播开关与间隔下拉。</summary>
+    private void RefreshBackgroundUi()
     {
-        BackgroundNameText.Text = string.IsNullOrWhiteSpace(fileName) ? "未设置" : fileName;
+        var paths = _themeStore.BackgroundPaths;
+        _syncingTheme = true;
+        try
+        {
+            BackgroundListPanel.Children.Clear();
+            for (var i = 0; i < paths.Count; i++)
+            {
+                BackgroundListPanel.Children.Add(BuildBackgroundRow(paths[i], i));
+            }
+
+            BackgroundEmptyText.IsVisible = paths.Count == 0;
+            BackgroundCountText.Text = paths.Count + " 张";
+
+            // 轮播开关：不足 2 张时置灰 + 提示（配置里也可能残留 rotate=true，这里按「实际可用」显示）
+            var canRotate = paths.Count >= 2;
+            RotateSwitch.IsEnabled = canRotate;
+            SetSwitch(RotateSwitch, canRotate && _themeStore.BackgroundRotate);
+            RotateHintText.Text = canRotate
+                ? $"当前 {paths.Count} 张，每 {DescribeInterval(_themeStore.BackgroundIntervalSec)} 换一张。"
+                : "至少 2 张才能轮播";
+
+            RotationIntervalBox.IsEnabled = canRotate;
+            SelectByTag(RotationIntervalBox, _themeStore.BackgroundIntervalSec.ToString(CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            _syncingTheme = false;
+        }
     }
 
-    private async void OnPickBackground(object? sender, RoutedEventArgs e)
+    /// <summary>一行背景图：64×36 裁切缩略图 + 文件名 + 上移 / 移除。</summary>
+    private Control BuildBackgroundRow(string fileName, int index)
     {
-        // 系统文件对话框在 Low IL 下不可用，用内置的「粘贴路径」窗口
+        var thumb = new Border { Classes = { "bgThumb" }, Margin = new Thickness(0, 0, 0, 0) };
+        var full = BackgroundImage.Resolve(_paths, fileName);
+        if (full is not null)
+        {
+            try
+            {
+                using var stream = File.OpenRead(full);
+                thumb.Child = new Image
+                {
+                    Source = new Avalonia.Media.Imaging.Bitmap(stream),
+                    Stretch = Stretch.UniformToFill,
+                };
+            }
+            catch
+            {
+                // 坏图 / 文件被删：留一个空底块，不打断整个列表
+            }
+        }
+
+        var name = new TextBlock { Text = fileName, Classes = { "bgName" }, Margin = new Thickness(10, 0, 10, 0) };
+        ToolTip.SetTip(name, fileName);
+
+        var up = new Button { Content = "上移", Tag = fileName, IsEnabled = index > 0 };
+        up.Classes.Add("ghost");
+        up.Classes.Add("rowAction");
+        up.Click += OnBackgroundMoveUp;
+        ToolTip.SetTip(up, "上移一位");
+        Avalonia.Automation.AutomationProperties.SetName(up, "上移 " + fileName);
+
+        var remove = new Button { Content = "移除", Tag = fileName, Margin = new Thickness(8, 0, 0, 0) };
+        remove.Classes.Add("ghost");
+        remove.Classes.Add("rowAction");
+        remove.Click += OnBackgroundRemove;
+        ToolTip.SetTip(remove, "从轮播里移除这张（不删 CMC/background 里的文件）");
+        Avalonia.Automation.AutomationProperties.SetName(remove, "移除 " + fileName);
+
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+        };
+        row.Children.Add(thumb);
+        Grid.SetColumn(name, 1);
+        row.Children.Add(name);
+        Grid.SetColumn(up, 2);
+        row.Children.Add(up);
+        Grid.SetColumn(remove, 3);
+        row.Children.Add(remove);
+        return row;
+    }
+
+    private void OnBackgroundMoveUp(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string fileName }) return;
+        _themeStore.MoveBackground(fileName, -1);
+        RefreshBackgroundUi();
+        SetStatus("背景图顺序已更新", true);
+        _log("[设置] 背景图上移：" + fileName);
+    }
+
+    private void OnBackgroundRemove(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string fileName }) return;
+        // 只从轮播列表里移除，文件留在 CMC/background 里（「清空全部」才会删文件）
+        _themeStore.RemoveBackground(fileName);
+        RemoveLegacyBackgroundKey();
+        RefreshBackgroundUi();
+        SetStatus("已移除背景图：" + fileName, true);
+        _log("[设置] 移除背景图：" + fileName);
+    }
+
+    private async void OnAddBackground(object? sender, RoutedEventArgs e)
+    {
+        // 系统文件对话框在 Low IL 下不可用，用内置的「粘贴路径」窗口（支持一次多行/分号多张）
         if (TopLevel.GetTopLevel(this) is not Window owner)
         {
-            SetStatus("选图失败：找不到主窗口", false);
+            SetStatus("添加失败：找不到主窗口", false);
             return;
         }
 
-        System.Threading.Tasks.Task<string?> pickTask;
+        IReadOnlyList<string> picked;
         try
         {
-            pickTask = BackgroundImage.PromptPathAsync(
-            owner,
-            "选择启动器背景",
-            "把图片的完整路径粘贴进来（资源管理器中 Shift+右键 → 复制文件地址）。\n" +
-            "支持 png / jpg / webp / bmp / gif；图片会被复制到 CMC/background/。");
+            picked = await BackgroundImage.PromptPathsAsync(
+                owner,
+                "添加启动器背景",
+                "把图片的完整路径粘贴进来（资源管理器中 Shift+右键 → 复制文件地址）。\n" +
+                "可以一行一个，也可以一次粘贴多个路径（用分号分隔）。\n" +
+                "支持 png / jpg / webp / bmp / gif；图片会被复制到 CMC/background/。");
         }
-        catch (Exception pickError)
+        catch (Exception error)
         {
-            _log("[设置] 打开选图窗口失败：" + pickError.Message);
-            SetStatus("打开选图窗口失败：" + pickError.Message, false);
+            _log("[设置] 打开选图窗口失败：" + error.Message);
+            SetStatus("打开选图窗口失败：" + error.Message, false);
             return;
         }
 
-        var picked = await pickTask;
+        if (picked.Count == 0) return;
 
-        if (string.IsNullOrWhiteSpace(picked)) return;
-
-        var (fileName, error) = BackgroundImage.Import(_paths, picked);
-        if (fileName is null)
+        var added = new List<string>();
+        var failed = 0;
+        foreach (var source in picked)
         {
-            SetStatus(error ?? "选图失败", false);
-            _log("[设置] 背景图导入失败：" + error);
+            var (fileName, error) = BackgroundImage.Import(_paths, source);
+            if (fileName is null)
+            {
+                failed++;
+                _log("[设置] 背景图导入失败：" + source + " " + error);
+                continue;
+            }
+
+            if (!added.Contains(fileName, StringComparer.OrdinalIgnoreCase)) added.Add(fileName);
+        }
+
+        if (added.Count == 0)
+        {
+            SetStatus("没有可添加的图片" + (failed > 0 ? $"（{failed} 张失败）" : ""), false);
             return;
         }
 
         try
         {
-            // theme.json 是唯一来源；顺手删掉旧版写在 settings.json 里的键，避免两份配置打架。
-            _themeStore.SetBackground(fileName, BlurSlider.Value, DimSlider.Value);
+            _themeStore.AddBackgrounds(added, BlurSlider.Value, DimSlider.Value);
             RemoveLegacyBackgroundKey();
-            UpdateBackgroundName(fileName);
-            SetStatus("背景图已更新：" + fileName, true);
-            _log("[设置] 背景图：" + fileName);
+            RefreshBackgroundUi();
+            SetStatus($"已添加 {added.Count} 张背景图" + (failed > 0 ? $"（{failed} 张失败）" : ""), true);
+            _log($"[设置] 添加背景图 {added.Count} 张：" + string.Join(", ", added));
         }
         catch (Exception ex)
         {
@@ -361,7 +475,11 @@ public partial class SettingsPage : UserControl, ILauncherPage
     {
         try
         {
-            BackgroundImage.Delete(_paths, _themeStore.BackgroundPath ?? "");
+            foreach (var fileName in _themeStore.BackgroundPaths.ToArray())
+            {
+                BackgroundImage.Delete(_paths, fileName);
+            }
+
             _themeStore.ClearBackground();
             _syncingTheme = true;
             try
@@ -375,16 +493,51 @@ public partial class SettingsPage : UserControl, ILauncherPage
             }
             UpdateBlurText();
             UpdateDimText();
-            UpdateBackgroundName(string.Empty);
+            RefreshBackgroundUi();
             RemoveLegacyBackgroundKey();
-            SetStatus("已清除背景图，恢复纯色背景。", true);
-            _log("[设置] 已清除背景图");
+            SetStatus("已清空全部背景图，恢复纯色背景。", true);
+            _log("[设置] 已清空背景图");
         }
         catch (Exception ex)
         {
-            SetStatus("清除背景图失败：" + ex.Message, false);
+            SetStatus("清空背景图失败：" + ex.Message, false);
         }
     }
+
+    private void OnRotateToggle(object? sender, RoutedEventArgs e)
+    {
+        if (_themeStore.BackgroundPaths.Count < 2)
+        {
+            RefreshBackgroundUi();
+            return;
+        }
+
+        var next = !IsSwitchOn(RotateSwitch);
+        _themeStore.SetRotation(next, _themeStore.BackgroundIntervalSec);
+        RefreshBackgroundUi();
+        SetStatus(next ? "已开启背景轮播" : "已关闭背景轮播", true);
+        _log("[设置] 背景轮播：" + (next ? "开" : "关"));
+    }
+
+    private void OnRotationIntervalChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_themeReady || _syncingTheme) return;
+        if (SelectedTag(RotationIntervalBox) is not string tag || !int.TryParse(tag, out var seconds)) return;
+        if (seconds == _themeStore.BackgroundIntervalSec) return;
+
+        _themeStore.SetRotation(_themeStore.BackgroundRotate, seconds);
+        RefreshBackgroundUi();
+        SetStatus($"轮播间隔已改为 {DescribeInterval(seconds)}", true);
+    }
+
+    private static string DescribeInterval(int seconds) => seconds switch
+    {
+        30 => "30 秒",
+        60 => "1 分钟",
+        300 => "5 分钟",
+        600 => "10 分钟",
+        _ => seconds + " 秒",
+    };
 
     private void RemoveLegacyBackgroundKey()
     {
@@ -410,7 +563,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
             DimSlider.Value = _themeStore.BackgroundDim;
             UpdateBlurText();
             UpdateDimText();
-            UpdateBackgroundName(_themeStore.BackgroundPath ?? "");
+            RefreshBackgroundUi();
             RefreshThemeSelection();
         }
         finally
@@ -458,6 +611,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
             button.Classes.Add("preset");
             button.Click += OnPresetClicked;
             ToolTip.SetTip(button, preset.Description);
+            Avalonia.Automation.AutomationProperties.SetName(button, preset.Name);
             _presetButtons.Add(button);
             PresetPanel.Children.Add(button);
         }
@@ -516,7 +670,8 @@ public partial class SettingsPage : UserControl, ILauncherPage
             {
                 _themeSaveTimer?.Stop();
                 if (!_themeReady) return;
-                _themeStore.SetBackground(_themeStore.BackgroundPath, BlurSlider.Value, DimSlider.Value);
+                // 只改模糊度 / 暗化：不动图片列表，也不重启轮播计时
+                _themeStore.SetBackgroundOptions(BlurSlider.Value, DimSlider.Value);
             };
         }
 

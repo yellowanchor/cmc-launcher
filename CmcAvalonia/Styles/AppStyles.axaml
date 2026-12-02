@@ -420,4 +420,54 @@
   <Style Selector="ListBox.versions ListBoxItem:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
   </Style>
+
+  <!-- ===================================================================
+       概览「快捷操作」卡（2026-12-02）：三颗按钮沿用 Button.primary / Button.ghost 的配色，
+       这里只把尺寸压小，保证 2×2 网格里一行放得下（960 宽时整格会切成单列，更不会挤）。
+       =================================================================== -->
+  <Style Selector="Button.quickAction">
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.quickAction:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
+  <!-- ===================================================================
+       设置页「背景图」列表行（2026-12-02）：64×36 缩略图 + 文件名 + 上移/移除 两个小按钮
+       =================================================================== -->
+  <Style Selector="Border.bgThumb">
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Button.rowAction">
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBlock.bgName">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- 下拉框禁用态也要看得出来（轮播间隔只有 1 张背景图时会置灰） -->
+  <Style Selector="ComboBox.field:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
 </Styles>

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -18,8 +20,9 @@ namespace CmcAvalonia.Core;
 /// {
 ///   "preset": "dark",
 ///   "accent": "#3DD68C",              // 可选，自定义强调色；挑预设时会被清掉
-///   "background": { "path": "a.png", "blur": 20, "dim": 40 }
+///   "background": { "paths": ["a.png", "b.png"], "rotate": true, "intervalSec": 60, "blur": 20, "dim": 40 }
 /// }
+/// 旧版 background 只有一张（{ "path": "a.png" }），读进来会自动迁移成 paths:[path]，写回新格式。
 /// </code>
 /// 写盘用「临时文件 + 替换」，并保留文件里不认识的键（与 SettingsStore 相同的策略）。
 /// 切换主题时直接改写 <see cref="Application.Resources"/> 里的 11 个 Color 资源，
@@ -54,8 +57,19 @@ public sealed class ThemeStore
     public ThemePreset Preset { get; private set; } = ThemePresets.Default;
     public string? CustomAccent { get; private set; }
 
-    /// <summary>背景图文件名（不含目录），文件位于 CMC/background/；空表示纯色背景。</summary>
-    public string? BackgroundPath { get; private set; }
+    /// <summary>
+    /// 背景图列表（只存文件名，不含目录），文件位于 CMC/background/；空表示纯色背景。
+    /// 旧版 theme.json 只有一张（background.path），读取时会自动迁移成这个列表。
+    /// </summary>
+    public IReadOnlyList<string> BackgroundPaths => _backgroundPaths;
+
+    private readonly List<string> _backgroundPaths = new();
+
+    /// <summary>是否自动轮播多张背景（至少 2 张时才有意义）。</summary>
+    public bool BackgroundRotate { get; private set; }
+
+    /// <summary>轮播间隔（秒）：30 / 60 / 300 / 600 四档，落盘时按整数存。</summary>
+    public int BackgroundIntervalSec { get; private set; } = 60;
 
     /// <summary>背景图模糊半径，0–30 px。</summary>
     public double BackgroundBlur { get; private set; }
@@ -63,7 +77,10 @@ public sealed class ThemeStore
     /// <summary>背景图暗化遮罩不透明度，0–80 %。</summary>
     public double BackgroundDim { get; private set; } = 40;
 
-    public bool HasBackground => !string.IsNullOrWhiteSpace(BackgroundPath);
+    /// <summary>兼容旧调用：列表里的第一张（没有背景时 null）。</summary>
+    public string? BackgroundPath => _backgroundPaths.Count > 0 ? _backgroundPaths[0] : null;
+
+    public bool HasBackground => _backgroundPaths.Count > 0;
 
     /// <summary>当前生效的强调色（自定义优先，否则取预设）。</summary>
     public string AccentHex => string.IsNullOrWhiteSpace(CustomAccent) ? Preset.Accent : CustomAccent!;
@@ -86,6 +103,7 @@ public sealed class ThemeStore
     private void ReadFromDisk()
     {
         var existed = File.Exists(_filePath);
+        var upgraded = false;
         JsonObject? root = null;
         if (existed)
         {
@@ -114,23 +132,50 @@ public sealed class ThemeStore
 
             if (root["background"] is JsonObject background)
             {
-                var path = Str(background["path"]);
-                BackgroundPath = string.IsNullOrWhiteSpace(path) ? null : Path.GetFileName(path.Trim());
+                // 新格式：paths 数组；旧格式：只有 path（单张）。
+                // 旧格式读进来就迁移成列表，下一次 Save 会写回新格式（path 键被删掉）。
+                if (background["paths"] is JsonArray list)
+                {
+                    foreach (var item in list)
+                    {
+                        var name = CleanFileName(Str(item));
+                        if (name is not null) _backgroundPaths.Add(name);
+                    }
+                }
+
+                if (_backgroundPaths.Count == 0)
+                {
+                    var single = CleanFileName(Str(background["path"]));
+                    if (single is not null)
+                    {
+                        _backgroundPaths.Add(single);
+                        // 旧格式（只有 path）立刻落盘成 paths 数组，别等用户下次改设置
+                        upgraded = true;
+                    }
+                }
+
+                BackgroundRotate = Bool(background["rotate"], false);
+                BackgroundIntervalSec = (int)Math.Clamp(Num(background["intervalSec"], 60), 5, 3600);
                 BackgroundBlur = Math.Clamp(Num(background["blur"], 0), 0, 30);
                 BackgroundDim = Math.Clamp(Num(background["dim"], 40), 0, 80);
             }
+
+            DedupeBackgrounds();
         }
+
+        if (upgraded) Save();
 
         // 首次运行（还没有 theme.json）时，接管旧版写在 settings.json 里的背景图文件名，
         // 避免升级后用户的墙纸突然消失。之后 theme.json 就是唯一来源。
-        if (!existed && BackgroundPath is null)
+        if (!existed && _backgroundPaths.Count == 0)
         {
             try
             {
                 var legacy = SettingsStore.Open(_paths).Text("backgroundImage", "");
                 if (!string.IsNullOrWhiteSpace(legacy))
                 {
-                    BackgroundPath = Path.GetFileName(legacy.Trim());
+                    var name = CleanFileName(legacy);
+                    if (name is not null) _backgroundPaths.Add(name);
                     BackgroundBlur = 0;
                     BackgroundDim = 40;
                     Save();
@@ -231,6 +276,14 @@ public sealed class ThemeStore
         SetBrush(app, "TypeMsaBrush", typeMsa);
         SetBrush(app, "TypeAuthlibBrush", typeAuthlib);
 
+        // 运行日志的终端配色：浅色主题下换成浅底深字，否则原来的亮绿字在白底上几乎看不清。
+        var terminalBg = light ? Color.Parse("#F7F1F4") : Color.Parse("#05080C");
+        var terminalText = light ? Color.Parse("#5C1F33") : Color.Parse("#9FE8C0");
+        SetColor(app, "TerminalBg", terminalBg);
+        SetColor(app, "TerminalText", terminalText);
+        SetBrush(app, "TerminalBgBrush", terminalBg);
+        SetBrush(app, "TerminalTextBrush", terminalText);
+
         // Fluent 的弹窗/滚动条/ComboBox 下拉跟随主题变体；仅切资源不会改变系统控件模板。
         app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
     }
@@ -268,26 +321,104 @@ public sealed class ThemeStore
     }
 
     /// <summary>
-    /// 设置背景图（只传文件名，图片由 BackgroundImage.Import 复制到 CMC/background/）。
-    /// blur=null/dim=null 表示沿用当前值。
+    /// 兼容旧接口：设置**单张**背景图（传 null 等于清空）。
+    /// 新代码用 <see cref="SetBackgrounds"/> / <see cref="AddBackgrounds"/> 管理多张。
     /// </summary>
     public void SetBackground(string? fileName, double? blur = null, double? dim = null)
     {
-        BackgroundPath = string.IsNullOrWhiteSpace(fileName) ? null : Path.GetFileName(fileName.Trim());
+        var name = CleanFileName(fileName);
+        _backgroundPaths.Clear();
+        if (name is not null) _backgroundPaths.Add(name);
         if (blur.HasValue) BackgroundBlur = Math.Clamp(blur.Value, 0, 30);
         if (dim.HasValue) BackgroundDim = Math.Clamp(dim.Value, 0, 80);
-        Save();
-        Changed?.Invoke();
+        Commit();
     }
 
-    /// <summary>清除背景图并重置模糊/暗化（theme.json 里的 background 节点会被整体删掉）。</summary>
+    /// <summary>整体替换背景图列表（列表为空 = 纯色背景）。只传文件名，图片由 BackgroundImage.Import 复制到 CMC/background/。</summary>
+    public void SetBackgrounds(IEnumerable<string> fileNames, double? blur = null, double? dim = null)
+    {
+        _backgroundPaths.Clear();
+        foreach (var name in fileNames)
+        {
+            var clean = CleanFileName(name);
+            if (clean is not null) _backgroundPaths.Add(clean);
+        }
+
+        DedupeBackgrounds();
+        if (blur.HasValue) BackgroundBlur = Math.Clamp(blur.Value, 0, 30);
+        if (dim.HasValue) BackgroundDim = Math.Clamp(dim.Value, 0, 80);
+        Commit();
+    }
+
+    /// <summary>追加背景图（已在列表里的同名文件不重复添加，保留原位置）。</summary>
+    public void AddBackgrounds(IEnumerable<string> fileNames, double? blur = null, double? dim = null)
+    {
+        foreach (var name in fileNames)
+        {
+            var clean = CleanFileName(name);
+            if (clean is null) continue;
+            if (_backgroundPaths.Any(p => string.Equals(p, clean, StringComparison.OrdinalIgnoreCase))) continue;
+            _backgroundPaths.Add(clean);
+        }
+
+        if (blur.HasValue) BackgroundBlur = Math.Clamp(blur.Value, 0, 30);
+        if (dim.HasValue) BackgroundDim = Math.Clamp(dim.Value, 0, 80);
+        Commit();
+    }
+
+    /// <summary>从列表里移除一张（不删磁盘文件，用户还能重新添加）。</summary>
+    public void RemoveBackground(string? fileName)
+    {
+        var name = CleanFileName(fileName);
+        if (name is null) return;
+        var index = _backgroundPaths.FindIndex(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return;
+        _backgroundPaths.RemoveAt(index);
+        if (_backgroundPaths.Count < 2) BackgroundRotate = false;
+        Commit();
+    }
+
+    /// <summary>上移一位（delta=-1）；已经在顶部就不动。</summary>
+    public void MoveBackground(string? fileName, int delta)
+    {
+        var name = CleanFileName(fileName);
+        if (name is null) return;
+        var index = _backgroundPaths.FindIndex(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return;
+
+        var target = Math.Clamp(index + delta, 0, _backgroundPaths.Count - 1);
+        if (target == index) return;
+
+        var item = _backgroundPaths[index];
+        _backgroundPaths.RemoveAt(index);
+        _backgroundPaths.Insert(target, item);
+        Commit();
+    }
+
+    /// <summary>轮播开关/间隔（至少 2 张时开关才有意义；不足 2 张时强制关闭）。</summary>
+    public void SetRotation(bool rotate, int? intervalSec = null)
+    {
+        if (intervalSec.HasValue) BackgroundIntervalSec = (int)Math.Clamp(intervalSec.Value, 5, 3600);
+        BackgroundRotate = rotate && _backgroundPaths.Count >= 2;
+        Commit();
+    }
+
+    /// <summary>只改模糊/暗化（拖滑杆时用，不动列表和轮播节奏）。</summary>
+    public void SetBackgroundOptions(double? blur = null, double? dim = null)
+    {
+        if (blur.HasValue) BackgroundBlur = Math.Clamp(blur.Value, 0, 30);
+        if (dim.HasValue) BackgroundDim = Math.Clamp(dim.Value, 0, 80);
+        Commit();
+    }
+
+    /// <summary>清空全部背景图并重置模糊/暗化（theme.json 里的 background 节点会被整体删掉）。</summary>
     public void ClearBackground()
     {
-        BackgroundPath = null;
+        _backgroundPaths.Clear();
+        BackgroundRotate = false;
         BackgroundBlur = 0;
         BackgroundDim = 0;
-        Save();
-        Changed?.Invoke();
+        Commit();
     }
 
     /// <summary>恢复默认主题 + 默认背景。供「重置」类操作使用。</summary>
@@ -295,12 +426,36 @@ public sealed class ThemeStore
     {
         Preset = ThemePresets.Default;
         CustomAccent = null;
-        BackgroundPath = null;
+        _backgroundPaths.Clear();
+        BackgroundRotate = false;
         BackgroundBlur = 0;
         BackgroundDim = 0;
         Apply();
+        Commit();
+    }
+
+    private void Commit()
+    {
         Save();
         Changed?.Invoke();
+    }
+
+    /// <summary>只取文件名部分（防止 theme.json 被手改成 ../../evil.png 之类的越界路径）；空串返回 null。</summary>
+    private static string? CleanFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var name = Path.GetFileName(fileName.Trim().Trim('"'));
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    /// <summary>去重（忽略大小写）并保持原顺序。</summary>
+    private void DedupeBackgrounds()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = _backgroundPaths.Count - 1; i >= 0; i--)
+        {
+            if (!seen.Add(_backgroundPaths[i])) _backgroundPaths.RemoveAt(i);
+        }
     }
 
     // ===================== 写盘 =====================
@@ -334,9 +489,16 @@ public sealed class ThemeStore
         {
             var background = root["background"] as JsonObject ?? new JsonObject();
             root["background"] = background;
-            background["path"] = BackgroundPath ?? string.Empty;
+
+            var paths = new JsonArray();
+            foreach (var name in _backgroundPaths) paths.Add(name);
+            background["paths"] = paths;
+            background["rotate"] = BackgroundRotate;
+            background["intervalSec"] = BackgroundIntervalSec;
             background["blur"] = (int)Math.Round(BackgroundBlur);
             background["dim"] = (int)Math.Round(BackgroundDim);
+            // 旧字段（单张）已被 paths 取代，写回时删掉，避免两份数据打架
+            background.Remove("path");
         }
         else
         {
@@ -347,7 +509,10 @@ public sealed class ThemeStore
         var json = root.ToJsonString(new JsonSerializerOptions
         {
             WriteIndented = true,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            // .NET 8 下 JsonNode 写回需要显式 resolver，否则启动时迁移旧格式会抛
+            // InvalidOperationException: JsonSerializerOptions instance must specify a TypeInfoResolver
+            TypeInfoResolver = JsonSerializerOptions.Default.TypeInfoResolver,
         }).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
 
         var dir = Path.GetDirectoryName(_filePath);
@@ -433,6 +598,12 @@ public sealed class ThemeStore
     {
         if (node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number))
             return number;
+        return fallback;
+    }
+
+    private static bool Bool(JsonNode? node, bool fallback)
+    {
+        if (node is JsonValue value && value.TryGetValue<bool>(out var flag)) return flag;
         return fallback;
     }
 }

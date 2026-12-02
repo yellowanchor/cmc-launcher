@@ -34,14 +34,22 @@ public sealed class ThemePreset
     /// <summary>设置页色卡上的 3 个色块：底色 / 卡片色 / 强调色。</summary>
     public IReadOnlyList<string> Swatches => new[] { Ink950, Ink900, Accent };
 
-    /// <summary>深色预设用深色标题栏/深色 Fluent 控件；light 预设切到浅色变体。</summary>
-    public bool IsLight => Id == "light";
+    /// <summary>深色预设用深色标题栏/深色 Fluent 控件；浅底预设切到浅色变体（light / sakura 亮粉）。</summary>
+    public bool IsLight => Id is "light" or "sakura";
 
     public static ThemePreset? Find(string? id) =>
         ThemePresets.All.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>内置 6 套预设。dark 与改造前的启动器配色完全一致，是默认值。</summary>
+/// <summary>
+/// 内置 7 套预设，顺序即设置页色卡顺序：
+/// dark 暗夜绿 / ocean 深海蓝 / sakura 樱花粉（亮） / berry 莓夜（深粉） / forest 森林 / mono 极简灰 / light 明亮。
+/// dark 与改造前的启动器配色完全一致，是默认值。
+///
+/// 兼容说明：theme.json 里旧的 <c>preset:"sakura"</c> 指向的是改造前的**深粉底**。
+/// 该配色现在改名为 berry；旧值 sakura 会被解析成新的亮粉主题（不崩、可继续用），
+/// 用户重新选一次「莓夜」即可回到旧观感，此后写入的都是新 id。
+/// </summary>
 public static class ThemePresets
 {
     public static readonly IReadOnlyList<ThemePreset> All = new[]
@@ -84,7 +92,24 @@ public static class ThemePresets
         {
             Id = "sakura",
             Name = "樱花粉",
-            Description = "暗紫底 + 樱花粉，柔和不刺眼。",
+            Description = "樱花粉亮底 + 玫红强调，白天的粉色系；深粉底请选「莓夜」。",
+            Ink950 = "#FFF1F6",
+            Ink900 = "#FFFFFF",
+            Ink850 = "#FFE9F1",
+            Ink800 = "#FFDCE8",
+            Ink700 = "#F7BBD0",
+            Accent = "#F06292",
+            AccentDim = "#D94F7C",
+            AccentOn = "#FFFFFF",
+            Text = "#3A1220",
+            TextSoft = "#6A2F40",
+            Muted = "#8A5566"
+        },
+        new ThemePreset
+        {
+            Id = "berry",
+            Name = "莓夜",
+            Description = "深粉底 + 樱花粉强调（原「樱花粉」深色配色，改名保留）。",
             Ink950 = "#170D12",
             Ink900 = "#20131A",
             Ink850 = "#2A1A23",

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -16,10 +17,10 @@ namespace CmcAvalonia.Core;
 ///
 /// 旧版把用户选的图片复制成 `CMC/background/wallpaper<ext>` 并把**绝对路径**写进 settings；
 /// 新版改成「保留原文件名放进 `CMC/background/`，settings 只存文件名」——启动器被整个
-/// 搬走（换盘、拷贝给别人）时背景图仍然有效。
+/// 搬走（换盘、拷贝给别人）时背景图仍然有效。现在支持多张（theme.json 里是 paths 数组）。
 ///
 /// 本会话是 Low 完整性（系统文件对话框不可用），所以选图走这里自带的一个
-/// 「粘贴路径」小窗口，而不是 TopLevel.StorageProvider。
+/// 「粘贴路径」小窗口，而不是 TopLevel.StorageProvider；多张 = 文本框里每行一个路径。
 /// </summary>
 public static class BackgroundImage
 {
@@ -75,7 +76,7 @@ public static class BackgroundImage
         }
     }
 
-    /// <summary>删除某个背景文件（清除背景时调用）。文件已不在也算成功。</summary>
+    /// <summary>删除某个背景文件（清空背景时调用）。文件已不在也算成功。</summary>
     public static void Delete(CmcPaths paths, string? fileName)
     {
         var full = Resolve(paths, fileName);
@@ -95,14 +96,33 @@ public static class BackgroundImage
     /// </summary>
     public static async Task<string?> PromptPathAsync(Window owner, string title, string description, string initialText = "")
     {
-        var result = new TaskCompletionSource<string?>();
+        var picked = await PromptPathsAsync(owner, title, description, initialText, "使用这张图片");
+        return picked.Count > 0 ? picked[0] : null;
+    }
+
+    /// <summary>
+    /// 多张版本（「添加图片…」用）：文本框支持多行，每行一个完整路径（也可以用分号隔开），
+    /// 一次导入多张 —— Low 完整性会话里没有系统文件对话框，这就是本机的「多选」实现。
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> PromptPathsAsync(
+        Window owner,
+        string title,
+        string description,
+        string initialText = "",
+        string confirmText = "添加图片")
+    {
+        var result = new TaskCompletionSource<IReadOnlyList<string>>();
 
         var box = new TextBox
         {
             Text = initialText,
-            Watermark = @"例如 G:\图片\bg.png",
+            Watermark = "例如 G:\\图片\\bg1.png（每行一个，可多行）",
             Margin = new Thickness(0, 0, 0, 10),
-            FontSize = 14
+            FontSize = 14,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            Height = 96,
+            VerticalContentAlignment = VerticalAlignment.Top
         };
 
         var error = new TextBlock
@@ -114,20 +134,20 @@ public static class BackgroundImage
             Margin = new Thickness(0, 0, 0, 8)
         };
 
-        var ok = new Button { Content = "使用这张图片", Classes = { "primary" }, IsDefault = true };
+        var ok = new Button { Content = confirmText, Classes = { "primary" }, IsDefault = true };
         var cancel = new Button { Content = "取消", Classes = { "ghost" }, IsCancel = true };
 
         var win = new Window
         {
             Title = title,
-            Width = 640,
-            Height = 268,
+            Width = 660,
+            Height = 360,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = ThemeStore.Brush("Ink900Brush", "#0B1018")
         };
 
-        void Finish(string? value)
+        void Finish(IReadOnlyList<string> value)
         {
             if (!result.TrySetResult(value)) return;
             win.Close();
@@ -135,18 +155,26 @@ public static class BackgroundImage
 
         ok.Click += (_, _) =>
         {
-            var text = (box.Text ?? string.Empty).Trim().Trim('"');
-            if (!File.Exists(text))
+            var paths = SplitPaths(box.Text);
+            if (paths.Count == 0)
             {
-                error.Text = "找不到这个文件：" + text;
+                error.Text = "请至少输入一个图片路径";
                 error.IsVisible = true;
                 return;
             }
 
-            Finish(text);
+            var missing = paths.FirstOrDefault(p => !File.Exists(p));
+            if (missing is not null)
+            {
+                error.Text = "找不到这个文件：" + missing;
+                error.IsVisible = true;
+                return;
+            }
+
+            Finish(paths);
         };
-        cancel.Click += (_, _) => Finish(null);
-        win.Closed += (_, _) => result.TrySetResult(null);
+        cancel.Click += (_, _) => Finish(Array.Empty<string>());
+        win.Closed += (_, _) => result.TrySetResult(Array.Empty<string>());
 
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
@@ -177,5 +205,20 @@ public static class BackgroundImage
 
         await win.ShowDialog(owner);
         return await result.Task;
+    }
+
+    /// <summary>把文本框内容拆成路径列表：换行 / 分号分隔，去掉空行和两侧引号。</summary>
+    public static List<string> SplitPaths(string? text)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (var raw in text.Split(new[] { '\r', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var path = raw.Trim().Trim('"').Trim();
+            if (path.Length == 0) continue;
+            if (list.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
+            list.Add(path);
+        }
+        return list;
     }
 }
