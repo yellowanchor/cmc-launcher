@@ -19,6 +19,7 @@ using Avalonia.Threading;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Auth;
 using CmcAvalonia.Core.Ai;
+using CmcAvalonia.Core.Gateway;
 
 namespace CmcAvalonia.Views;
 
@@ -207,6 +208,16 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        // 必须在下面的 early return 之前：无论窗口尺寸是否记忆，退出都要停掉 OpenList 子进程。
+        try
+        {
+            GatewayService.ShutdownAll();
+        }
+        catch (Exception error)
+        {
+            AppendLog("停止内置网盘网关失败：" + error.Message);
+        }
+
         try
         {
             var store = SettingsStore.Open(_paths);

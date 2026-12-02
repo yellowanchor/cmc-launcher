@@ -28,6 +28,49 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="12" Margin="0,0,4,0">
 
+        <!-- 内置网盘网关（OpenList）：一键下载 / 启动本地网关，把夸克、百度等网盘统一成 WebDAV -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="section" Text="内置网盘网关（OpenList）" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="点「一键启用」，启动器会把 OpenList 下载到 CMC/gateway 并只在本机 127.0.0.1 上运行。在管理页里挂载网盘后，下面的云存档就能把备份直接存进夸克 / 百度 / 迅雷 / 115 / 123 等网盘。" />
+              </StackPanel>
+              <Border Grid.Column="1" x:Name="GwBadge" Classes="badge" VerticalAlignment="Top">
+                <TextBlock x:Name="GwBadgeText" Classes="tiny" Text="未安装" />
+              </Border>
+            </Grid>
+
+            <ProgressBar x:Name="GwProgress" Height="4" Minimum="0" Maximum="100" Value="0" IsVisible="False" />
+
+            <TextBlock x:Name="GwDetailText" Classes="tiny" TextWrapping="Wrap" IsVisible="False" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="GwEnableButton" Classes="primary" Content="一键启用" Click="OnGatewayEnable"
+                      AutomationProperties.AutomationId="gw-enable" />
+              <Button x:Name="GwStopButton" Classes="ghost" Content="停止" Click="OnGatewayStop" IsEnabled="False"
+                      AutomationProperties.AutomationId="gw-stop" />
+              <Button x:Name="GwOpenButton" Classes="ghost" Content="打开管理页" Click="OnGatewayOpen" IsEnabled="False"
+                      AutomationProperties.AutomationId="gw-open" />
+              <Button x:Name="GwCopyButton" Classes="ghost tiny" Content="复制 WebDAV 地址" Click="OnGatewayCopy"
+                      AutomationProperties.AutomationId="gw-copy" />
+              <Button x:Name="GwLogButton" Classes="ghost tiny" Content="查看日志" Click="OnGatewayLog" IsVisible="False"
+                      AutomationProperties.AutomationId="gw-log" />
+            </StackPanel>
+
+            <Border Background="{DynamicResource Ink900Brush}" CornerRadius="8" Padding="10,8">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="启用后：点「打开管理页」→ 存储 → 添加 → 选 夸克 / 百度 / 迅雷 / 115 / 123 → 按提示填 Cookie 或扫码 → 保存。保存完回到这一页点「测试连接」，云存档就能用了。" />
+                <TextBlock Classes="tiny" TextWrapping="Wrap"
+                           Text="注意：这几家网盘没有公开的 WebDAV 接口，OpenList 只能通过 Cookie / 扫码的私有接口接入，属于实验性用法——Cookie 过期或网盘改接口都会让对应存储失效，请自行评估风险（不要把重要存档只存在一份云端）。" />
+                <TextBlock x:Name="GwPathText" Classes="tiny" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
         <!-- 配置卡 -->
         <Border Classes="card">
           <StackPanel Spacing="10">

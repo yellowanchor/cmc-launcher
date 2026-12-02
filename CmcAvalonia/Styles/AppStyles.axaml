@@ -470,4 +470,28 @@
   <Style Selector="ComboBox.field:disabled">
     <Setter Property="Opacity" Value="0.45" />
   </Style>
+
+  <!-- ===================================================================
+       状态徽章（云存档 → 内置网盘网关用）：Border.badge 是默认强调色，
+       这里只加「正常 / 进行中 / 出错」三种语义色，其它页不受影响。
+       =================================================================== -->
+  <Style Selector="Border.badge.ok">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.badge.busy">
+    <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.badge.err">
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+  </Style>
+
+  <Style Selector="Border.badge.mutedBadge">
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+  </Style>
 </Styles>

@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Cloud;
+using CmcAvalonia.Core.Gateway;
 using CmcAvalonia.Core.Tasks;
 
 namespace CmcAvalonia.Views.Pages;
@@ -42,6 +43,10 @@ public partial class CloudPage : UserControl, ILauncherPage
     private bool _loaded;
     private bool _remoteBusy;
 
+    /// <summary>内置网盘网关（OpenList）；页面生命周期内只建一个，退出时由 MainWindow 统一停进程。</summary>
+    private GatewayService? _gateway;
+    private bool _gatewayBusy;
+
     /// <summary>Avalonia XAML 加载器要求根类型有公开无参构造（与其它页面一致），真实使用时走下面那个。</summary>
     public CloudPage()
     {
@@ -61,6 +66,11 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         ConfigPathText.Text = "配置文件：" + CloudSettings.ConfigFile(paths);
         RenderTasks();
+
+        _gateway = new GatewayService(paths, log);
+        _gateway.StateChanged += state => Dispatcher.UIThread.Post(() => RenderGateway(state));
+        GwPathText.Text = "安装目录：" + _gateway.GatewayDir + "（数据在 data/，日志：" + _gateway.LogFile + "）";
+        RenderGateway(_gateway.State);
     }
 
     public void OnActivated()
@@ -73,6 +83,245 @@ public partial class CloudPage : UserControl, ILauncherPage
         // 本地存档可能被游戏或别的启动器改动过，每次进页面都重读（只读目录，成本很低）。
         RefreshLocal();
         if (!string.IsNullOrWhiteSpace(UrlBox.Text)) _ = RefreshRemoteAsync();
+    }
+
+    // ---------- 内置网盘网关（OpenList） ----------
+
+    /// <summary>
+    /// 一键启用：下载 openlist.exe → 写配置 → 启动 → 建 admin → 把 WebDAV 地址/账号/密码写进现有 cloud.json → 测一次连接。
+    /// 每一步都在 UI 日志与卡片状态里可见；出错时把原因留在卡片上并给「查看日志」。
+    /// </summary>
+    private async void OnGatewayEnable(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null || _gatewayBusy) return;
+        _gatewayBusy = true;
+        GwEnableButton.IsEnabled = false;
+        GwEnableButton.Content = "启用中…";
+
+        IProgress<string> progress = new Progress<string>(line =>
+        {
+            _log(line);
+            GwDetailText.Text = line;
+            GwDetailText.IsVisible = true;
+        });
+        IProgress<double> percent = new Progress<double>(p =>
+        {
+            GwProgress.IsVisible = true;
+            GwProgress.Value = p <= 1d ? p * 100d : p;
+        });
+
+        try
+        {
+            StatusLine.Text = "正在准备内置网盘网关（OpenList）…";
+            await _gateway.EnsureBinaryAsync(progress, percent, CancellationToken.None);
+            var port = await _gateway.StartAsync(progress);
+            var account = await _gateway.EnsureAdminAsync(progress);
+            var password = _gateway.AdminPassword ?? string.Empty;
+
+            // 复用现有 cloud.json：字段和手动配置完全一致，用户在下面那张卡里也能继续改。
+            var config = CloudSettings.Load(_paths);
+            config.Enabled = true;
+            config.Url = _gateway.WebDavUrl;
+            config.User = account.User;
+            config.RemoteDir = CloudSettings.NormalizeRemoteDir(config.RemoteDir);
+            CloudSettings.Save(_paths, config);
+            CloudSettings.SavePassword(_paths, password);
+
+            _config = config;
+            _savedPassword = password;
+            _passwordError = null;
+            UrlBox.Text = config.Url;
+            UserBox.Text = config.User;
+            RemoteDirBox.Text = config.RemoteDir;
+            PasswordBox.Text = string.Empty;
+            PasswordBox.Watermark = "已保存（留空 = 不修改）";
+            ApplyEnabledSwitch(true);
+
+            progress.Report($"已写入 cloud.json：{config.Url}（账号 {config.User}，远端目录 {config.RemoteDir}/）");
+            StatusLine.Text = "正在测试网关连接 …";
+            var message = await _gateway.SelfCheckAsync(config.RemoteDir, password, progress);
+            _log("网关自检：" + message);
+            StatusLine.Text = message;
+            try
+            {
+                await RefreshRemoteAsync();
+            }
+            catch (Exception remoteError)
+            {
+                _log("远端备份列表暂时没刷新出来（不影响网关使用）：" + remoteError.Message);
+            }
+            _log($"内置网关已就绪：管理页 http://127.0.0.1:{port}/ ，WebDAV {_gateway.WebDavUrl}");
+        }
+        catch (Exception ex)
+        {
+            var reason = ex.Message;
+            _log("启用内置网关失败：" + reason);
+            StatusLine.Text = "启用内置网关失败：" + reason;
+            GwDetailText.Text = reason;
+            GwDetailText.IsVisible = true;
+        }
+        finally
+        {
+            _gatewayBusy = false;
+            GwEnableButton.Content = "一键启用";
+            RenderGateway(_gateway.State);
+            GwEnableButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnGatewayStop(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null) return;
+        GwStopButton.IsEnabled = false;
+        try
+        {
+            await _gateway.StopAsync();
+            _log("内置网关已停止（cloud.json 里的地址仍指向本地网关，下次启用会复用同一个端口）。");
+            StatusLine.Text = "内置网关已停止。";
+        }
+        catch (Exception ex)
+        {
+            _log("停止内置网关失败：" + ex.Message);
+            StatusLine.Text = "停止内置网关失败：" + ex.Message;
+        }
+        finally
+        {
+            RenderGateway(_gateway.State);
+        }
+    }
+
+    private async void OnGatewayOpen(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null) return;
+        var url = _gateway.AdminUrl;
+        var opened = Shell.OpenWithShell(url);
+
+        // 低权限会话里 Process.Start 可能「成功返回但浏览器没弹出来」，所以顺手把链接放剪贴板。
+        var copied = await TryCopyAsync(url);
+
+        if (opened)
+        {
+            _log("已请求用默认浏览器打开 OpenList 管理页：" + url +
+                 (copied ? "（地址同时复制到了剪贴板，没弹出来就手动粘贴）" : string.Empty));
+            StatusLine.Text = "已请求打开管理页：" + url + (copied ? "（地址已复制到剪贴板）" : string.Empty);
+            return;
+        }
+
+        if (copied)
+        {
+            _log("浏览器没能自动打开（可能受权限限制），已把管理页地址复制到剪贴板：" + url);
+            StatusLine.Text = "管理页地址已复制：" + url;
+        }
+        else
+        {
+            _log("浏览器没能自动打开，请手动访问管理页：" + url);
+            StatusLine.Text = "请手动访问管理页：" + url;
+        }
+    }
+
+    private async void OnGatewayCopy(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null) return;
+        var url = _gateway.WebDavUrl;
+        if (await TryCopyAsync(url))
+        {
+            _log("已复制 WebDAV 地址：" + url);
+            StatusLine.Text = "已复制 WebDAV 地址：" + url;
+        }
+        else
+        {
+            _log("复制失败，WebDAV 地址是：" + url);
+            StatusLine.Text = "WebDAV 地址：" + url;
+        }
+    }
+
+    private async void OnGatewayLog(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null) return;
+        var file = _gateway.LogFile;
+        if (!File.Exists(file))
+        {
+            Warn("还没有网关日志：" + file);
+            return;
+        }
+
+        var opened = Shell.OpenWithShell(file);
+        if (!opened)
+        {
+            opened = Shell.RevealInFolder(file, out _);
+        }
+
+        // 低权限会话里关联程序可能拉不起来，所以路径总是复制一份，保证用户找得到。
+        var copied = await TryCopyAsync(file);
+        _log((opened ? "已请求打开网关日志：" : "打不开网关日志文件，路径已") +
+             (copied ? "（路径同时复制到剪贴板）" : string.Empty) + "：" + file);
+        StatusLine.Text = opened
+            ? "已请求打开网关日志：" + file
+            : "网关日志路径：" + file;
+    }
+
+    private async Task<bool> TryCopyAsync(string text)
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null) return false;
+            await clipboard.SetTextAsync(text);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>把网关状态刷到卡片上（徽章 / 进度 / 按钮可用性 / 出错原因）。</summary>
+    private void RenderGateway(GatewayState state)
+    {
+        if (_gateway is null) return;
+
+        var running = state.Status == GatewayStatus.Running;
+        var busy = state.Status is GatewayStatus.Installing or GatewayStatus.Starting;
+        var error = state.Status == GatewayStatus.Error;
+
+        GwBadge.Classes.Set("ok", running);
+        GwBadge.Classes.Set("busy", busy);
+        GwBadge.Classes.Set("err", error);
+        GwBadge.Classes.Set("mutedBadge", !running && !busy && !error);
+
+        GwBadgeText.Foreground = error
+            ? ThemeStore.Brush("DangerBrush", "#F87171")
+            : busy
+                ? ThemeStore.Brush("WarningBrush", "#F6C177")
+                : running
+                    ? ThemeStore.Brush("AccentBrush", "#3DD68C")
+                    : ThemeStore.Brush("MutedBrush", "#8A99AC");
+
+        GwBadgeText.Text = state.Status switch
+        {
+            GatewayStatus.Installing => state.ProgressPercent >= 0 ? $"安装中 {state.ProgressPercent}%" : "安装中…",
+            GatewayStatus.Starting => "启动中…",
+            GatewayStatus.Running => $"已启动 :{state.Port}",
+            GatewayStatus.Error => "出错",
+            _ => state.Installed ? "已安装（未启动）" : "未安装",
+        };
+
+        GwProgress.IsVisible = state.Status == GatewayStatus.Installing;
+        if (state.ProgressPercent >= 0) GwProgress.Value = state.ProgressPercent;
+
+        var detail = error
+            ? state.LastError
+            : string.IsNullOrWhiteSpace(state.Stage) ? null : state.Stage;
+        GwDetailText.Text = detail ?? string.Empty;
+        GwDetailText.IsVisible = !string.IsNullOrWhiteSpace(detail);
+        GwDetailText.Foreground = error
+            ? ThemeStore.Brush("DangerBrush", "#F87171")
+            : ThemeStore.Brush("MutedBrush", "#8A99AC");
+
+        GwStopButton.IsEnabled = running || state.Status == GatewayStatus.Starting;
+        GwOpenButton.IsEnabled = running;
+        GwEnableButton.IsEnabled = !_gatewayBusy && !busy;
+        GwLogButton.IsVisible = error || File.Exists(_gateway.LogFile);
     }
 
     // ---------- 配置 ----------
