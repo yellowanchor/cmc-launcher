@@ -58,6 +58,7 @@ public sealed class GatewayConsoleModule : IDisposable
     private bool _webViewPrepared;
     private bool _open;
     private bool _disposed;
+    private readonly System.Threading.SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>状态文案（工具条下方的小字）。</summary>
     public event Action<string>? StatusChanged;
@@ -120,27 +121,30 @@ public sealed class GatewayConsoleModule : IDisposable
     public async Task<bool> OpenAsync(Window? ownerHost = null)
     {
         if (_disposed) return false;
+        await _gate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            return await OpenCoreAsync(ownerHost).ConfigureAwait(true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<bool> OpenCoreAsync(Window? ownerHost)
+    {
+        if (_disposed) return false;
         if (_nativeHost is null)
         {
             SetStatus("控制台宿主还没准备好");
             return false;
         }
-        if (_open && _webView is not null)
-        {
-            // 宿主窗口可能已被 Avalonia 重建（隐藏/显示、切页面都会发生），
-            // 旧句柄上的控制器会变成空白窗口，必须按新句柄重建。
-            if (_nativeHost is not null && _nativeHost.NativeHandle != IntPtr.Zero &&
-                _webView.ParentHandle != _nativeHost.NativeHandle)
-            {
-                _log?.Invoke("网关控制台：宿主窗口已重建，重建 WebView2 控制器");
-                DisposeWebView();
-            }
-            else
-            {
-                _webView.SetVisible(true);
-                return true;
-            }
-        }
+        // 每次「打开管理页」都重建控制器：宿主子窗口会被 Avalonia 在隐藏/显示、
+        // 切页面时销毁重建，复用旧控制器在不同机器/时序下会得到空白窗口。
+        // 重建约 1 秒，换来确定性。
+        _log?.Invoke($"网关控制台：开始打开（句柄 0x{(_nativeHost?.NativeHandle ?? IntPtr.Zero).ToInt64():X}，已打开={_open}，现有控制器={(_webView is not null)}）");
+        DisposeWebView();
 
         _open = true;
         // 直接落到管理后台（/@manage），而不是公开首页：登录成功后少一次点击，
@@ -163,9 +167,11 @@ public sealed class GatewayConsoleModule : IDisposable
         var webView = await EnsureWebViewAsync().ConfigureAwait(true);
         if (webView is null)
         {
+            _log?.Invoke("网关控制台：打开失败（" + (LastError ?? Status) + "）");
             _open = false;
             return false;
         }
+        _log?.Invoke("网关控制台：控制器已就绪，开始注入脚本并导航");
 
         webView.SetVisible(true);
         await PreparePageAsync().ConfigureAwait(true);
@@ -292,6 +298,23 @@ public sealed class GatewayConsoleModule : IDisposable
     }
 
     private async Task RestoreAsync()
+    {
+        if (!await _gate.WaitAsync(0).ConfigureAwait(true))
+        {
+            // 正在打开/关闭流程里，交给那条路径处理，避免两个初始化任务互相踩。
+            return;
+        }
+        try
+        {
+            await RestoreCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task RestoreCoreAsync()
     {
         var webView = await EnsureWebViewAsync().ConfigureAwait(true);
         // 切走页面再回来：控制器已重建，需要重新注入 token 并导航（token 有 8 分钟缓存，一般不用重新登录）。
@@ -443,7 +466,7 @@ public sealed class GatewayConsoleModule : IDisposable
         _webViewPrepared = false;
         DisposeWebView();
         SetStatus("已关闭");
-        _log?.Invoke("网关控制台：已关闭");
+        _log?.Invoke($"网关控制台：已关闭（宿主句柄 0x{(_nativeHost?.NativeHandle ?? IntPtr.Zero).ToInt64():X}）");
     }
 
     private void DisposeWebView()
