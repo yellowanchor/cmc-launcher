@@ -46,6 +46,9 @@ public sealed class WebViewHost : IDisposable
 
     public bool IsReady => _ready && !_disposed;
 
+    /// <summary>创建控制器时使用的父窗口句柄。宿主窗口被 Avalonia 重建后，这个句柄会失效。</summary>
+    public IntPtr ParentHandle => _parentHwnd;
+
     public string? LastError { get; private set; }
 
     /// <summary>最近一次导航到的地址。</summary>
@@ -88,6 +91,11 @@ public sealed class WebViewHost : IDisposable
         if (_disposed) return;
 
         StatusChanged?.Invoke("正在创建 WebView2 控制器…");
+        if (!NativeMethods.IsWindow(_parentHwnd))
+        {
+            throw new InvalidOperationException("承载 WebView2 的子窗口已失效（句柄 0x" + _parentHwnd.ToInt64().ToString("X") + "）");
+        }
+
         _controller = await environment.CreateCoreWebView2ControllerAsync(_parentHwnd).ConfigureAwait(true);
         if (_disposed)
         {
@@ -332,6 +340,23 @@ public sealed class WebViewHost : IDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// 显示/隐藏控制器。关闭控制台时只是隐藏（不销毁），再打开时秒开，
+    /// 也避免「销毁后在同一 HWND 上重建控制器」这类容易失败的路径。
+    /// </summary>
+    public void SetVisible(bool visible)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (_controller is not null) _controller.IsVisible = visible;
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke("WebView2：切换可见性失败 " + ex.Message);
+        }
+    }
+
     public void Reload()
     {
         if (_ready && !_disposed && _core is not null) _core.Reload();
@@ -380,4 +405,11 @@ public sealed class WebViewHost : IDisposable
     }
 
     private static string Shorten(string uri) => uri.Length <= 90 ? uri : uri[..87] + "…";
+}
+
+internal static class NativeMethods
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    internal static extern bool IsWindow(IntPtr hWnd);
 }

@@ -125,7 +125,22 @@ public sealed class GatewayConsoleModule : IDisposable
             SetStatus("控制台宿主还没准备好");
             return false;
         }
-        if (_open && _webView is not null) return true;
+        if (_open && _webView is not null)
+        {
+            // 宿主窗口可能已被 Avalonia 重建（隐藏/显示、切页面都会发生），
+            // 旧句柄上的控制器会变成空白窗口，必须按新句柄重建。
+            if (_nativeHost is not null && _nativeHost.NativeHandle != IntPtr.Zero &&
+                _webView.ParentHandle != _nativeHost.NativeHandle)
+            {
+                _log?.Invoke("网关控制台：宿主窗口已重建，重建 WebView2 控制器");
+                DisposeWebView();
+            }
+            else
+            {
+                _webView.SetVisible(true);
+                return true;
+            }
+        }
 
         _open = true;
         // 直接落到管理后台（/@manage），而不是公开首页：登录成功后少一次点击，
@@ -152,6 +167,7 @@ public sealed class GatewayConsoleModule : IDisposable
             return false;
         }
 
+        webView.SetVisible(true);
         await PreparePageAsync().ConfigureAwait(true);
         _log?.Invoke("网关控制台：已在启动器内嵌 WebView2 中打开 " + _navUri +
                      (string.IsNullOrWhiteSpace(token) ? "（手动登录）" : "（自动登录）"));
@@ -209,8 +225,19 @@ public sealed class GatewayConsoleModule : IDisposable
 
             SetStatus("正在初始化内嵌浏览器…");
             var (w, h) = host.ViewportDip;
-            var webView = await WebViewHost.CreateAsync(handle, host.RasterizationScale, _userDataFolder, _log)
-                .ConfigureAwait(true);
+            var createTask = WebViewHost.CreateAsync(handle, host.RasterizationScale, _userDataFolder, _log);
+            var finished = await Task.WhenAny(createTask, Task.Delay(20000)).ConfigureAwait(true);
+            if (finished != createTask)
+            {
+                _ = createTask.ContinueWith(t => { try { t.Result.Dispose(); } catch { } },
+                    TaskScheduler.Default);
+                LastError = "内嵌浏览器 20 秒内没初始化完成";
+                SetStatus("内嵌浏览器初始化超时（可点「关闭控制台」再重开，或改用系统浏览器）");
+                _log?.Invoke("WebView2 初始化超时（20 秒）");
+                return null;
+            }
+
+            var webView = await createTask.ConfigureAwait(true);
             if (_disposed)
             {
                 webView.Dispose();
@@ -250,7 +277,17 @@ public sealed class GatewayConsoleModule : IDisposable
 
     private void OnNativeHandleCreated()
     {
-        if (_disposed || !_open) return;
+        if (_disposed) return;
+
+        var handle = _nativeHost?.NativeHandle ?? IntPtr.Zero;
+        if (_webView is not null && handle != IntPtr.Zero && _webView.ParentHandle != handle)
+        {
+            _log?.Invoke("网关控制台：宿主窗口重建（0x" + handle.ToInt64().ToString("X") + "），回收旧控制器");
+            _webViewPrepared = false;
+            DisposeWebView();
+        }
+
+        if (!_open) return;
         _ = RestoreAsync();
     }
 
@@ -406,6 +443,7 @@ public sealed class GatewayConsoleModule : IDisposable
         _webViewPrepared = false;
         DisposeWebView();
         SetStatus("已关闭");
+        _log?.Invoke("网关控制台：已关闭");
     }
 
     private void DisposeWebView()
