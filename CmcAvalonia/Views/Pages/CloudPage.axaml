@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Pages.CloudPage"
+             x:CompileBindings="False">
+  <!-- DockPanel：底部任务卡先占自己的高度，剩下的全给滚动区——
+       用 Grid 的 Auto,*,Auto 时卡片高度随任务行增长会被星号行挤掉一部分（实测底部被窗口裁掉）。 -->
+  <DockPanel>
+    <!-- 标题 + 状态行 -->
+    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="4,0,4,10">
+      <TextBlock Classes="section" FontSize="16" Text="云存档" />
+      <TextBlock x:Name="StatusLine" Classes="muted" TextWrapping="Wrap" Text="读取配置…" />
+    </StackPanel>
+
+    <!-- 上传 / 下载任务（复用任务中心的模型，界面独立，不挤占页面底部的主任务中心） -->
+    <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,12,0,0" Padding="12,10" MaxHeight="190">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="section" FontSize="13" Text="上传 / 下载进度" />
+          <Button Grid.Column="1" Classes="ghost tiny" Content="清空已完成" Click="OnClearTasks" />
+        </Grid>
+        <ProgressBar x:Name="TotalBar" Height="4" Minimum="0" Maximum="1" Value="0" />
+        <TextBlock x:Name="TaskSummaryText" Classes="muted" Text="暂无任务" />
+        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="TaskList" Spacing="8" />
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="12" Margin="0,0,4,0">
+
+        <!-- 配置卡 -->
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="section" Text="WebDAV 服务器" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="坚果云 / Nextcloud / 群晖 / Alist 都能用。坚果云要填「应用密码」，不是登录密码。" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="EnabledSwitch" Classes="switch" Content="已关闭"
+                      VerticalAlignment="Top" Click="OnToggleEnabled"
+                      AutomationProperties.AutomationId="cloud-enabled" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+              <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="服务器地址" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Classes="muted" Margin="10,0,0,0"
+                         Text="远端目录（相对上面的地址）" />
+              <TextBox Grid.Row="1" Grid.Column="0" x:Name="UrlBox" Classes="field"
+                       Watermark="https://dav.jianguoyun.com/dav/"
+                       AutomationProperties.AutomationId="cloud-url" />
+              <TextBox Grid.Row="1" Grid.Column="1" x:Name="RemoteDirBox" Classes="field" Margin="10,0,0,0"
+                       Watermark="mcsave"
+                       AutomationProperties.AutomationId="cloud-remotedir" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Margin="0,8,0,0" Text="用户名" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted" Margin="10,8,0,0"
+                         Text="密码（留空 = 不修改已保存的密码）" />
+              <TextBox Grid.Row="3" Grid.Column="0" x:Name="UserBox" Classes="field"
+                       AutomationProperties.AutomationId="cloud-user" />
+              <TextBox Grid.Row="3" Grid.Column="1" x:Name="PasswordBox" Classes="field" Margin="10,0,0,0"
+                       PasswordChar="●"
+                       AutomationProperties.AutomationId="cloud-password" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="SaveButton" Classes="primary" Content="保存配置" Click="OnSaveConfig"
+                      AutomationProperties.AutomationId="cloud-save" />
+              <Button x:Name="TestButton" Classes="ghost" Content="测试连接" Click="OnTest"
+                      AutomationProperties.AutomationId="cloud-test" />
+              <TextBlock x:Name="ConfigPathText" Classes="tiny" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 本地存档 -->
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="section" Text="本地存档" />
+                <TextBlock x:Name="LocalHintText" Classes="muted" TextWrapping="Wrap" Text="读取中…" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost tiny" Content="刷新" Click="OnRefreshLocal"
+                      VerticalAlignment="Top" />
+            </Grid>
+            <Grid ColumnDefinitions="2*,90,150,Auto" Margin="0,4,0,0">
+              <TextBlock Classes="tiny" Text="世界名" />
+              <TextBlock Grid.Column="1" Classes="tiny" Text="大小" />
+              <TextBlock Grid.Column="2" Classes="tiny" Text="最后修改" />
+              <TextBlock Grid.Column="3" Classes="tiny" Text="操作" />
+            </Grid>
+            <StackPanel x:Name="LocalList" Spacing="6" />
+            <TextBlock x:Name="LocalEmptyText" Classes="muted" IsVisible="False"
+                       TextWrapping="Wrap"
+                       Text="没找到存档：.minecraft/saves 为空，或者游戏还没创建过世界。" />
+          </StackPanel>
+        </Border>
+
+        <!-- 云端备份 -->
+        <Border x:Name="RemoteCard" Classes="card">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="section" Text="云端备份" />
+                <TextBlock x:Name="RemoteHintText" Classes="muted" TextWrapping="Wrap"
+                           Text="先保存配置并测试连接。" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="RemoteRefreshButton" Classes="ghost tiny" Content="刷新列表"
+                      Click="OnRefreshRemote" VerticalAlignment="Top"
+                      AutomationProperties.AutomationId="cloud-refresh-remote" />
+            </Grid>
+            <Grid ColumnDefinitions="2*,90,150,Auto" Margin="0,4,0,0">
+              <TextBlock Classes="tiny" Text="文件名" />
+              <TextBlock Grid.Column="1" Classes="tiny" Text="大小" />
+              <TextBlock Grid.Column="2" Classes="tiny" Text="时间" />
+              <TextBlock Grid.Column="3" Classes="tiny" Text="操作" />
+            </Grid>
+            <StackPanel x:Name="RemoteList" Spacing="6" />
+            <TextBlock x:Name="RemoteEmptyText" Classes="muted" IsVisible="False"
+                       TextWrapping="Wrap"
+                       Text="云端还没有备份：上传一个本地存档就会出现在这里。" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+  </DockPanel>
+</UserControl>

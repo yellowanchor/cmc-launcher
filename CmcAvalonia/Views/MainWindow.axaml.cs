@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         Closing += OnWindowClosing;
 
         // 侧栏导航的 hover 变色按「设置 → 动画」的时长走（UiOptions 在 Program.Main 里已加载）
-        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavSettings, NavMore })
+        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavCloud, NavSettings, NavMore })
             UiOptions.AttachHover(nav);
     }
 
@@ -485,6 +485,8 @@ public partial class MainWindow : Window
 
     private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
 
+    private void OnNavCloud(object? sender, RoutedEventArgs e) => ShowPage("cloud");
+
     private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
 
     private void OnNavMore(object? sender, RoutedEventArgs e) => ShowPage("more");
@@ -522,6 +524,7 @@ public partial class MainWindow : Window
         NavVersion.Classes.Set("active", page == "instance");
         NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
+        NavCloud.Classes.Set("active", page == "cloud");
         NavSettings.Classes.Set("active", page == "settings");
         NavMore.Classes.Set("active", page == "more");
 
@@ -583,6 +586,7 @@ public partial class MainWindow : Window
             "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, OnSettingsSaved),
             "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions()),
             "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
+            "cloud" => new Pages.CloudPage(_paths, AppendLog),
             "more" => new Pages.MorePage(_paths, AppendLog, ApplyLogPanelVisibility),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
         };
