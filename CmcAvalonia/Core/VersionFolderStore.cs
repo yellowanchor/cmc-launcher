@@ -63,9 +63,15 @@ public static class VersionFolderStore
         folder is "resourcepacks" or "shaderpacks" or "datapacks";
 
     /// <summary>目录不存在时返回空列表（第一次装包前目录本来就可能没有）。</summary>
-    public static IReadOnlyList<FolderFile> Scan(string gameDir, string folder)
+    public static IReadOnlyList<FolderFile> Scan(string gameDir, string folder) =>
+        ScanDir(Path.Combine(gameDir, folder));
+
+    /// <summary>
+    /// 直接扫一个绝对目录。存档级数据包（<c>saves/&lt;存档&gt;/datapacks/</c>）不在
+    /// gameDir 下一层，所以单独留这个入口，逻辑与实例级完全一致。
+    /// </summary>
+    public static IReadOnlyList<FolderFile> ScanDir(string dir)
     {
-        var dir = Path.Combine(gameDir, folder);
         if (!Directory.Exists(dir)) return Array.Empty<FolderFile>();
 
         var files = new List<FolderFile>();
@@ -144,13 +150,53 @@ public static class VersionFolderStore
     }
 
     /// <summary>从文件导入：同名文件不覆盖，直接报错。</summary>
-    public static string Import(string gameDir, string folder, string sourceFile)
+    public static string Import(string gameDir, string folder, string sourceFile) =>
+        ImportToDir(Path.Combine(gameDir, folder), sourceFile);
+
+    /// <summary>导入到指定的绝对目录（存档级数据包用）。</summary>
+    public static string ImportToDir(string dir, string sourceFile)
     {
-        var dir = Path.Combine(gameDir, folder);
         Directory.CreateDirectory(dir);
         var target = Path.Combine(dir, Path.GetFileName(sourceFile));
         if (File.Exists(target)) throw new IOException($"同名文件已存在：{Path.GetFileName(sourceFile)}");
         File.Copy(sourceFile, target);
         return target;
+    }
+
+    // ===================== 存档级数据包 =====================
+
+    /// <summary>存档根目录：<c>&lt;游戏目录&gt;/saves</c>。</summary>
+    public static string SavesDir(string gameDir) => Path.Combine(gameDir, "saves");
+
+    /// <summary>某个存档自己的数据包目录：<c>&lt;游戏目录&gt;/saves/&lt;存档&gt;/datapacks</c>。</summary>
+    public static string SaveDatapacksDir(string gameDir, string saveName) =>
+        Path.Combine(SavesDir(gameDir), saveName, "datapacks");
+
+    /// <summary>
+    /// 列出可用的存档名。判定标准与游戏一致：目录里有 <c>level.dat</c> 才算存档
+    /// （<c>saves/</c> 下常见 <c>xxx_old</c>、备份目录等，不能一律当存档）。
+    /// 只返回目录名，不带路径。
+    /// </summary>
+    public static IReadOnlyList<string> ScanSaves(string gameDir)
+    {
+        var dir = SavesDir(gameDir);
+        if (!Directory.Exists(dir)) return Array.Empty<string>();
+
+        var names = new List<string>();
+        try
+        {
+            foreach (var saveDir in Directory.EnumerateDirectories(dir))
+            {
+                if (!File.Exists(Path.Combine(saveDir, "level.dat"))) continue;
+                names.Add(Path.GetFileName(saveDir));
+            }
+        }
+        catch (Exception)
+        {
+            return Array.Empty<string>();
+        }
+
+        names.Sort(StringComparer.CurrentCultureIgnoreCase);
+        return names;
     }
 }

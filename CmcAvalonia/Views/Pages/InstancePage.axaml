@@ -75,7 +75,7 @@
           </Border>
 
           <Border Classes="card">
-            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
               <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,8" />
               <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OverviewGameDirText" FontSize="12" Foreground="#C7D3E2"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
@@ -86,9 +86,26 @@
               <TextBlock Grid.Row="2" Grid.Column="1" x:Name="OverviewMemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
               <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="窗口" Margin="0,0,10,8" />
               <TextBlock Grid.Row="3" Grid.Column="1" x:Name="OverviewWindowText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,8" />
-              <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted" Text="实例 ID" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted" Text="实例 ID" Margin="0,0,10,10" />
               <TextBlock Grid.Row="4" Grid.Column="1" x:Name="OverviewIdText" FontSize="12" Foreground="#C7D3E2"
-                         TextTrimming="CharacterEllipsis" />
+                         TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
+
+              <!-- 整合包级更新检查（逻辑见 InstancePage.Modpack.cs） -->
+              <TextBlock Grid.Row="5" Grid.Column="0" Classes="muted" Text="整合包更新" />
+              <StackPanel Grid.Row="5" Grid.Column="1" Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                  <TextBlock Grid.Column="0" x:Name="OverviewModpackSourceText" Classes="muted" Text=""
+                             TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                  <Button Grid.Column="1" x:Name="ModpackCheckButton" Classes="ghost tiny" Content="检查更新"
+                          Click="OnCheckModpackUpdate" IsEnabled="False" />
+                  <Button Grid.Column="2" x:Name="ModpackCopyLinkButton" Classes="ghost tiny" Content="复制页面链接"
+                          Click="OnCopyModpackLink" IsEnabled="False" IsVisible="False" Margin="6,0,0,0" />
+                  <Button Grid.Column="3" x:Name="ModpackDownloadButton" Classes="ghost tiny" Content="下载新版本"
+                          Click="OnDownloadModpackUpdate" IsEnabled="False" IsVisible="False" Margin="6,0,0,0" />
+                </Grid>
+                <TextBlock x:Name="OverviewModpackUpdateText" FontSize="12" Foreground="#C7D3E2"
+                           TextWrapping="Wrap" IsVisible="False" Text="" />
+              </StackPanel>
             </Grid>
           </Border>
         </StackPanel>
@@ -303,7 +320,7 @@
       </Grid>
 
       <!-- ========== 资源包 / 光影 / 数据包（共用一套列表） ========== -->
-      <Grid x:Name="PacksPanel" IsVisible="False" RowDefinitions="Auto,Auto,*">
+      <Grid x:Name="PacksPanel" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*">
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <TextBlock x:Name="PacksTitle" Classes="section" Text="资源包" FontSize="15" />
@@ -319,10 +336,21 @@
           </StackPanel>
         </Grid>
 
-        <TextBox Grid.Row="1" x:Name="PacksSearch" Classes="search" Watermark="搜索名称"
+        <!-- 存档级数据包：只有数据包子页显示这个下拉。第一项固定是「仅实例数据包」 -->
+        <Grid Grid.Row="1" x:Name="DatapackScopePanel" IsVisible="False" RowDefinitions="Auto,Auto"
+              Margin="0,12,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="作用范围" Classes="muted" VerticalAlignment="Center" />
+            <ComboBox x:Name="DatapackSaveBox" Width="260" SelectionChanged="OnDatapackSaveChanged" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" x:Name="DatapackScopeText" Classes="muted" VerticalAlignment="Center"
+                     TextWrapping="Wrap" Margin="0,6,0,0" Text="" />
+        </Grid>
+
+        <TextBox Grid.Row="2" x:Name="PacksSearch" Classes="search" Watermark="搜索名称"
                  TextChanged="OnPacksSearchChanged" Margin="0,12,0,8" />
 
-        <Border Grid.Row="2" Classes="card" Padding="0">
+        <Border Grid.Row="3" Classes="card" Padding="0">
           <Grid>
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" x:Name="PacksCountText" Classes="muted" Margin="14,10,14,4" Text="" />

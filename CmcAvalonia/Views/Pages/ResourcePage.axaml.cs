@@ -772,7 +772,17 @@ public partial class ResourcePage : UserControl, ILauncherPage
         var dialog = new ModpackImportDialog(destination, ModpackImporter.DefaultInstanceName(destination), IsolationEnabled, _paths.DataDir);
         if (!await ShowDialogAsync(dialog)) return;
 
-        await RunImportAsync(dialog.SourcePath, dialog.InstanceName);
+        // 记来源：projectId 优先用 slug（Modrinth 页面链接要用它），没有 slug 再退回 id。
+        // CurseForge 的整合包不参与 Modrinth 更新检查，所以不传 projectId（导入器会记 type=local）。
+        var modrinthProjectId = hit.Source == ContentSource.Modrinth
+            ? (string.IsNullOrWhiteSpace(hit.Slug) ? hit.Id : hit.Slug)
+            : string.Empty;
+        await RunImportAsync(
+            dialog.SourcePath,
+            dialog.InstanceName,
+            projectId: modrinthProjectId,
+            versionId: version.VersionId,
+            versionNumber: version.VersionNumber);
     }
 
     private async void OnImportClicked(object? sender, RoutedEventArgs e)
@@ -807,7 +817,16 @@ public partial class ResourcePage : UserControl, ILauncherPage
         return await dialog.ShowDialog<bool>(owner);
     }
 
-    private async Task RunImportAsync(string sourcePath, string instanceName)
+    /// <summary>
+    /// 执行导入。<paramref name="projectId"/> 非空 = 从 Modrinth 在线安装，导入器会把
+    /// <c>source.type</c> 记成 <c>modpack</c>（参与整合包更新检查）；本地导入则记 <c>local</c>。
+    /// </summary>
+    private async Task RunImportAsync(
+        string sourcePath,
+        string instanceName,
+        string projectId = "",
+        string versionId = "",
+        string versionNumber = "")
     {
         sourcePath = (sourcePath ?? string.Empty).Trim().Trim('"');
         if (sourcePath.Length == 0)
@@ -838,7 +857,14 @@ public partial class ResourcePage : UserControl, ILauncherPage
             ModpackImporter.StepLabels(format), async (task1, token) =>
             {
                 result = await _importer!.ImportAsync(
-                    new ModpackImportRequest { SourcePath = sourcePath, InstanceName = instanceName },
+                    new ModpackImportRequest
+                    {
+                        SourcePath = sourcePath,
+                        InstanceName = instanceName,
+                        SourceProjectId = projectId,
+                        SourceVersionId = versionId,
+                        SourceVersionNumber = versionNumber
+                    },
                     progress => _tasks!.Report(task1, progress),
                     token);
             });

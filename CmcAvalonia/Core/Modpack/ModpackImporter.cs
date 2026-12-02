@@ -30,6 +30,20 @@ public sealed class ModpackImportRequest
 
     /// <summary>新实例名（默认取文件名，可改）。</summary>
     public string InstanceName { get; init; } = string.Empty;
+
+    // ---------- 来源记录（写进 instance.json 的 source 键） ----------
+
+    /// <summary>
+    /// 从 Modrinth 资源中心安装时传项目 id / slug；为空说明是本地导入，
+    /// 导入器会按格式写 <c>type=local</c> 的来源。
+    /// </summary>
+    public string SourceProjectId { get; init; } = string.Empty;
+
+    /// <summary>Modrinth 的 version id（本地 .mrpack 导入时读 modrinth.index.json 的 versionId）。</summary>
+    public string SourceVersionId { get; init; } = string.Empty;
+
+    /// <summary>Modrinth 的 version_number，例如 <c>1.2.3</c>。</summary>
+    public string SourceVersionNumber { get; init; } = string.Empty;
 }
 
 public sealed class ModpackImportResult
@@ -261,6 +275,9 @@ public sealed class ModpackImporter
         var modsMissing = 0;
         var overrideFiles = 0;
 
+        // modrinth.index.json 里的 versionId（整合包版本，不是 MC 版本），本地导入时记进 source
+        var packVersionId = string.Empty;
+
         switch (format)
         {
             case ModpackFormat.Mrpack:
@@ -269,6 +286,7 @@ public sealed class ModpackImporter
                 mcVersion = index.McVersion;
                 loaderType = index.LoaderType;
                 loaderVersion = index.LoaderVersion;
+                packVersionId = index.VersionId;
                 if (mcVersion.Length == 0)
                 {
                     throw new InvalidOperationException("modrinth.index.json 里没有 dependencies.minecraft，无法确定游戏版本。");
@@ -438,6 +456,12 @@ public sealed class ModpackImporter
         // 写 instance.json（name / mcVersion / loader / createdAt），已有键保留
         InstanceMeta.Ensure(_paths, versionId, mcVersion, loaderType, loaderVersion, desired, _log);
 
+        // 再单独补 source（只改这一个键，前面写的与用户手改的键都不动）
+        if (!WriteSource(versionId, request, format, packVersionId))
+        {
+            warnings.Add("来源（source）写入失败，这个实例不会参与整合包更新检查。");
+        }
+
         var modCount = CountMods(instanceDir);
         foreach (var warning in warnings) _log($"[整合包] {warning}");
 
@@ -461,6 +485,48 @@ public sealed class ModpackImporter
         };
         result.Warnings.AddRange(warnings);
         return result;
+    }
+
+    // ===================== 来源记录 =====================
+
+    /// <summary>
+    /// 往 <c>instance.json</c> 写 <c>source</c> 键。只改这一个键，别的一律保留（见 InstanceStore.Update）。
+    /// Modrinth 资源中心安装 → <c>type=modpack</c>（可参与更新检查）；
+    /// 其它一律 <c>type=local</c>（本地导入，不参与更新检查，只留个来源痕迹）。
+    /// </summary>
+    private bool WriteSource(string versionId, ModpackImportRequest request, ModpackFormat format, string packVersionId)
+    {
+        var instance = new InstanceInfo
+        {
+            Id = versionId,
+            Dir = Path.Combine(_paths.VersionsDir, versionId),
+            Name = versionId
+        };
+
+        if (!string.IsNullOrWhiteSpace(request.SourceProjectId))
+        {
+            return InstanceStore.WriteSource(
+                instance,
+                "modpack",
+                "modrinth",
+                request.SourceProjectId,
+                string.IsNullOrWhiteSpace(request.SourceVersionId) ? packVersionId : request.SourceVersionId,
+                request.SourceVersionNumber,
+                _log);
+        }
+
+        if (format == ModpackFormat.Mrpack)
+        {
+            return InstanceStore.WriteSource(
+                instance,
+                "local",
+                "mrpack",
+                versionId: string.IsNullOrWhiteSpace(packVersionId) ? null : packVersionId,
+                log: _log);
+        }
+
+        var platform = format == ModpackFormat.CurseForge ? "curseforge" : "zip";
+        return InstanceStore.WriteSource(instance, "local", platform, log: _log);
     }
 
     // ===================== 原版 / 加载器 =====================

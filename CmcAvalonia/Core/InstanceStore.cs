@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -40,6 +41,78 @@ public sealed class InstanceView
 
     /// <summary>instance.json 是否已存在（不存在时值全部是默认 / 全局）。</summary>
     public bool HasFile { get; init; }
+
+    /// <summary>
+    /// <c>source</c> 键（整合包来源）。旧版 Electron 写的结构，新版只读不猜：
+    /// 没有这个键、或 <c>type != "modpack"</c> 的版本不参与整合包更新检查。
+    /// </summary>
+    public InstanceSource? Source { get; init; }
+}
+
+/// <summary>
+/// <c>instance.json</c> 里的 <c>source</c> 对象：
+/// <c>{ "type": "modpack", "platform": "modrinth", "projectId": "...", "versionId": "...", "versionNumber": "...", "installedAt": "..." }</c>。
+/// 字段全部按字符串读（旧版可能只写其中几个），缺失的就是空串。
+/// </summary>
+public sealed class InstanceSource
+{
+    public string Type { get; init; } = string.Empty;
+    public string Platform { get; init; } = string.Empty;
+    public string ProjectId { get; init; } = string.Empty;
+    public string VersionId { get; init; } = string.Empty;
+    public string VersionNumber { get; init; } = string.Empty;
+    public string InstalledAt { get; init; } = string.Empty;
+
+    /// <summary>是否「从 Modrinth 整合包安装」（只有这种参与更新检查）。</summary>
+    public bool IsModpack => string.Equals(Type, "modpack", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>有 projectId 才查得动 Modrinth；本地 mrpack 导入没有，就不查。</summary>
+    public bool CanCheckUpdate => IsModpack && !string.IsNullOrWhiteSpace(ProjectId);
+
+    /// <summary>来源描述，给概览卡显示。</summary>
+    public string Summary
+    {
+        get
+        {
+            if (!IsModpack)
+            {
+                if (string.Equals(Type, "manual", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "手工创建";
+                }
+
+                if (string.Equals(Type, "local", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.Equals(Platform, "mrpack", StringComparison.OrdinalIgnoreCase)) return "本地 .mrpack 导入";
+                    if (string.Equals(Platform, "curseforge", StringComparison.OrdinalIgnoreCase)) return "本地 CurseForge 整合包";
+                    if (string.Equals(Platform, "zip", StringComparison.OrdinalIgnoreCase)) return "本地 zip 整合包";
+                    return "本地导入";
+                }
+
+                return string.IsNullOrWhiteSpace(Platform) ? Type : $"本地导入（{Platform}）";
+            }
+
+            var version = string.IsNullOrWhiteSpace(VersionNumber) ? VersionId : VersionNumber;
+            return string.Join(" · ", new[] { "Modrinth 整合包", version }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        }
+    }
+
+    public static InstanceSource? Parse(JsonObject? node)
+    {
+        if (node is null) return null;
+        var source = new InstanceSource
+        {
+            Type = InstanceStore.ReadString(node, "type"),
+            Platform = InstanceStore.ReadString(node, "platform"),
+            ProjectId = InstanceStore.ReadString(node, "projectId"),
+            VersionId = InstanceStore.ReadString(node, "versionId"),
+            VersionNumber = InstanceStore.ReadString(node, "versionNumber"),
+            InstalledAt = InstanceStore.ReadString(node, "installedAt")
+        };
+        return source.Type.Length == 0 && source.Platform.Length == 0 && source.VersionId.Length == 0
+            ? null
+            : source;
+    }
 }
 
 /// <summary>
@@ -111,8 +184,44 @@ public static class InstanceStore
         }
     }
 
-    // ---------- 读 ----------
+    /// <summary>
+    /// 只写 <c>source</c> 键（安装整合包时记来源用）。其余键、未知键、换行风格全部原样保留。
+    /// </summary>
+    public static bool WriteSource(
+        InstanceInfo instance,
+        string type,
+        string platform,
+        string? projectId = null,
+        string? versionId = null,
+        string? versionNumber = null,
+        Action<string>? log = null)
+    {
+        var payload = new JsonObject
+        {
+            ["type"] = type,
+            ["platform"] = platform
+        };
+        if (!string.IsNullOrWhiteSpace(projectId)) payload["projectId"] = projectId.Trim();
+        if (!string.IsNullOrWhiteSpace(versionId)) payload["versionId"] = versionId.Trim();
+        if (!string.IsNullOrWhiteSpace(versionNumber)) payload["versionNumber"] = versionNumber.Trim();
 
+        // installedAt 只对「从整合包平台安装」写，本地导入沿用旧版语义不带时间
+        if (string.Equals(type, "modpack", StringComparison.OrdinalIgnoreCase))
+        {
+            payload["installedAt"] = DateTimeOffset.Now.ToString("yyyy-MM-dd'T'HH:mm:sszzz");
+        }
+
+        var written = Update(instance, root => root["source"] = payload, log);
+        if (written)
+        {
+            var detail = string.Join(" · ", new[] { type, platform, projectId, versionNumber ?? versionId }
+                .Where(part => !string.IsNullOrWhiteSpace(part)));
+            log?.Invoke($"已记录整合包来源：{detail}");
+        }
+        return written;
+    }
+
+    // ---------- 读 ----------
     private static InstanceView BuildView(
         InstanceInfo instance, CmcSettings settings, string globalWindowMode, JsonObject root)
     {
@@ -150,7 +259,8 @@ public static class InstanceStore
                 : Text(window, "mode") is { Length: > 0 } mode ? mode : globalMode,
             WindowWidth = window is null ? settings.WindowWidth : IntOrNull(window, "width") ?? settings.WindowWidth,
             WindowHeight = window is null ? settings.WindowHeight : IntOrNull(window, "height") ?? settings.WindowHeight,
-            HasFile = File.Exists(FileFor(instance))
+            HasFile = File.Exists(FileFor(instance)),
+            Source = InstanceSource.Parse(root["source"] as JsonObject)
         };
     }
 
@@ -251,6 +361,9 @@ public static class InstanceStore
 
     private static string Text(JsonObject? root, string key)
         => root?[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : string.Empty;
+
+    /// <summary>供 <see cref="InstanceSource"/> 解析用（同一个宽松字符串读取）。</summary>
+    internal static string ReadString(JsonObject? root, string key) => Text(root, key);
 
     private static int? IntOrNull(JsonObject? root, string key)
     {
