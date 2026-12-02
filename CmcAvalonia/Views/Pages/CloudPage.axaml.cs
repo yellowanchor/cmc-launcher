@@ -13,7 +13,9 @@ using Avalonia.Threading;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Cloud;
 using CmcAvalonia.Core.Gateway;
+using CmcAvalonia.Core.Gateway.Browser;
 using CmcAvalonia.Core.Tasks;
+using CmcAvalonia.Views.Controls;
 
 namespace CmcAvalonia.Views.Pages;
 
@@ -47,6 +49,10 @@ public partial class CloudPage : UserControl, ILauncherPage
     private GatewayService? _gateway;
     private bool _gatewayBusy;
 
+    /// <summary>内嵌管理页控制台（页面里就地切换的视图，不再开独立浏览器窗口）。</summary>
+    private GatewayConsoleModule? _console;
+    private bool _consoleOpening;
+
     /// <summary>Avalonia XAML 加载器要求根类型有公开无参构造（与其它页面一致），真实使用时走下面那个。</summary>
     public CloudPage()
     {
@@ -71,6 +77,9 @@ public partial class CloudPage : UserControl, ILauncherPage
         _gateway.StateChanged += state => Dispatcher.UIThread.Post(() => RenderGateway(state));
         GwPathText.Text = "安装目录：" + _gateway.GatewayDir + "（数据在 data/，日志：" + _gateway.LogFile + "）";
         RenderGateway(_gateway.State);
+
+        _console = new GatewayConsoleModule(_gateway, log);
+        _console.StatusChanged += status => Dispatcher.UIThread.Post(() => ConsoleStatusText.Text = status);
     }
 
     public void OnActivated()
@@ -197,36 +206,100 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private bool _pwdVisible;
 
+    /// <summary>
+    /// 打开管理页：不再起 CmcGatewayBrowser.exe，也不弹独立窗口——
+    /// 把本页就地切成「网关控制台」视图，在 EmbeddedWebView 里加载 OpenList 后台，
+    /// 并在页面脚本执行前注入 token 完成自动登录。
+    /// </summary>
     private async void OnGatewayOpen(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null || _console is null || _consoleOpening) return;
+
+        var url = _gateway.AdminUrl;
+        _consoleOpening = true;
+        GwOpenButton.IsEnabled = false;
+        try
+        {
+            ShowConsoleView(true);
+            ConsoleUrlText.Text = url;
+            ConsoleStatusText.Text = "正在准备内嵌浏览器…";
+
+            // 每次打开都重新 Bind：控件可能因为切换页面被移出可视树（原生句柄随之重建）。
+            _console.Bind(ConsoleWebView, WebViewDataFolder());
+
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            var opened = await _console.OpenAsync(owner);
+            if (opened)
+            {
+                _log("已在内嵌控制台打开网关管理页：" + url + "（自动登录）");
+            }
+            else
+            {
+                var reason = _console.Status;
+                _log("内嵌管理页打不开：" + reason);
+                ConsoleStatusText.Text = reason + "（可点右上「在系统浏览器打开」兜底）";
+            }
+        }
+        catch (Exception ex)
+        {
+            _log("内嵌管理页异常：" + ex);
+            ConsoleStatusText.Text = "内嵌浏览器异常：" + ex.Message + "（可点「在系统浏览器打开」兜底）";
+        }
+        finally
+        {
+            _consoleOpening = false;
+            GwOpenButton.IsEnabled = _gateway?.State.Status == GatewayStatus.Running;
+        }
+    }
+
+    /// <summary>WebView2 用户数据目录：放在数据根的 tmp 下，随启动器一起可清理。</summary>
+    private string WebViewDataFolder() => Path.Combine(DataRoot(), "tmp", "webview2");
+
+    private void ShowConsoleView(bool console)
+    {
+        CardsView.IsVisible = !console;
+        ConsoleView.IsVisible = console;
+        // 控制台是全高视图；卡片列表自己有滚动区，两者切换时把顶部状态行藏起来省空间。
+        StatusLine.IsVisible = !console;
+    }
+
+    /// <summary>← 返回：只把视图切回卡片列表，控制台（WebView2）保持运行，再进来还是原页面。</summary>
+    private void OnConsoleBack(object? sender, RoutedEventArgs e)
+    {
+        ShowConsoleView(false);
+        StatusLine.Text = "网关控制台已最小化到后台，点「打开管理页」可回到刚才的页面。";
+    }
+
+    private void OnConsoleReload(object? sender, RoutedEventArgs e)
+    {
+        if (_console is null) return;
+        _console.Reload();
+        ConsoleStatusText.Text = "已请求刷新…";
+    }
+
+    private async void OnConsoleSystemBrowser(object? sender, RoutedEventArgs e)
     {
         if (_gateway is null) return;
         var url = _gateway.AdminUrl;
-
-        // 首选：内置浏览器（独立的小工具进程 CmcGatewayBrowser.exe，内嵌 WebView2），不依赖系统浏览器。
-        if (GatewayBrowserHost.TryOpen(url, DataRoot(), out var hostError))
-        {
-            // 注意：这里不要往剪贴板写「地址 + 账号 + 密码」，WebView2 的自动填充会把剪贴板内容
-            // 塞进用户名字段（实测把「管理页 http://…」填进了账号框）。要复制请用卡片上的「复制账号密码」。
-            var message = "已打开内置浏览器窗口：" + url + "（账号 admin，密码见上方卡片，可点「显示密码」）";
-            _log(message);
-            StatusLine.Text = message;
-            return;
-        }
-
-        // 兜底：内置浏览器不可用时退回系统浏览器，并复制地址与凭据。
         var how = ArchiveUrl(url);
         var copied = await TryCopyAsync(url);
-        var fallback = how switch
+        var text = how switch
         {
             "shell" => "已请求用默认浏览器打开管理页",
-            "process" => "已用备用方式请求打开管理页",
             "rundll32" => "已用 rundll32 打开管理页",
             _ => "浏览器没能打开（当前会话可能没有 shell 权限）",
         };
-        fallback += "：" + url + (copied ? "（地址已复制，没弹出来就粘贴到浏览器）" : string.Empty);
-        if (!string.IsNullOrWhiteSpace(hostError)) fallback += "；内置浏览器不可用：" + hostError;
-        _log(fallback);
-        StatusLine.Text = fallback;
+        text += "：" + url + (copied ? "（地址已复制）" : string.Empty);
+        _log(text);
+        ConsoleStatusText.Text = text;
+    }
+
+    /// <summary>关闭控制台：释放 WebView2（子进程随之退出）并回到卡片列表；之后可以再打开。</summary>
+    private void OnConsoleClose(object? sender, RoutedEventArgs e)
+    {
+        _console?.Close();
+        ShowConsoleView(false);
+        StatusLine.Text = "网关控制台已关闭。";
     }
 
     /// <summary>

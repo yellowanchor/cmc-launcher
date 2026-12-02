@@ -1,0 +1,307 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+
+namespace CmcAvalonia.Core.Gateway.Browser;
+
+/// <summary>
+/// WebView2 的薄封装：一个环境（同一个 user data 目录只建一次）+ 一个控制器。
+///
+/// 和 WinForms 的 WebView2 控件不同，这里走的是 <b>Core API</b>：
+/// <c>CoreWebView2Environment.CreateAsync</c> + <c>CreateCoreWebView2ControllerAsync(IntPtr)</c>，
+/// 不依赖 WinForms/WPF，所以主项目不需要 <c>UseWindowsForms</c>。
+///
+/// 线程约定：本模块只允许在 Avalonia UI 线程上调用（WebView2 的控制器要求在创建它的、
+/// 带消息循环的 STA 线程上使用）。所有 await 都不加 ConfigureAwait(false)，保持上下文。
+/// </summary>
+public sealed class WebViewHost : IDisposable
+{
+    private static readonly object EnvironmentGate = new();
+    private static Task<CoreWebView2Environment>? _environmentTask;
+    private static string _environmentFolder = "";
+
+    private readonly IntPtr _parentHwnd;
+    private readonly string _userDataFolder;
+    private readonly Action<string>? _log;
+
+    private CoreWebView2Controller? _controller;
+    private CoreWebView2? _core;
+    private string? _pendingUri;
+    private string? _pendingLoginScript;
+    private double _scale = 1.0;
+    private int _width;
+    private int _height;
+    private bool _ready;
+    private bool _disposed;
+
+    /// <summary>状态文案变化（初始化 / 导航开始 / 导航结束 / 进程异常），UI 订阅后显示在工具条上。</summary>
+    public event Action<string>? StatusChanged;
+
+    /// <summary>导航完成：(是否成功, 地址, 失败原因/空串)。</summary>
+    public event Action<bool, string, string>? NavigationCompleted;
+
+    public bool IsReady => _ready && !_disposed;
+
+    public string? LastError { get; private set; }
+
+    /// <summary>最近一次导航到的地址。</summary>
+    public string? CurrentUrl { get; private set; }
+
+    private WebViewHost(IntPtr parentHwnd, string userDataFolder, Action<string>? log)
+    {
+        _parentHwnd = parentHwnd;
+        _userDataFolder = userDataFolder;
+        _log = log;
+    }
+
+    /// <summary>
+    /// 在已创建好的子窗口 <paramref name="parentHwnd"/> 上创建 WebView2 控制器并开始异步初始化。
+    /// 初始化失败（缺运行时 / 显卡驱动 / 权限）会抛异常，调用方负责降级提示。
+    /// </summary>
+    public static async Task<WebViewHost> CreateAsync(IntPtr parentHwnd, double scale, string userDataFolder, Action<string>? log = null)
+    {
+        if (parentHwnd == IntPtr.Zero) throw new ArgumentException("父窗口句柄为空", nameof(parentHwnd));
+        var host = new WebViewHost(parentHwnd, userDataFolder, log);
+        try
+        {
+            await host.InitializeAsync(scale);
+            return host;
+        }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
+    }
+
+    private async Task InitializeAsync(double scale)
+    {
+        Directory.CreateDirectory(_userDataFolder);
+        StatusChanged?.Invoke("正在初始化 WebView2 环境…");
+        _log?.Invoke("WebView2：用户数据目录 " + _userDataFolder);
+
+        var environment = await GetEnvironmentAsync(_userDataFolder).ConfigureAwait(true);
+        if (_disposed) return;
+
+        StatusChanged?.Invoke("正在创建 WebView2 控制器…");
+        _controller = await environment.CreateCoreWebView2ControllerAsync(_parentHwnd).ConfigureAwait(true);
+        if (_disposed)
+        {
+            TryCloseController();
+            return;
+        }
+
+        _core = _controller.CoreWebView2;
+        _controller.RasterizationScale = scale <= 0 ? 1.0 : scale;
+        _scale = _controller.RasterizationScale;
+        ApplyBounds();
+
+        // 深色底：既避免初始化瞬间闪白，也和启动器主题一致。
+        try { _controller.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x07, 0x0B, 0x10); }
+        catch { /* 老版本运行时没有该属性，忽略 */ }
+
+        var settings = _core.Settings;
+        settings.IsStatusBarEnabled = false;
+        settings.AreDevToolsEnabled = true;
+        settings.AreDefaultContextMenusEnabled = true;
+        // 管理页里的「在新窗口打开」一律留在同一个 WebView 里，避免弹出无法回收的窗口。
+        _core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (!string.IsNullOrWhiteSpace(e.Uri)) _core?.Navigate(e.Uri);
+        };
+        _core.NavigationStarting += (_, e) =>
+        {
+            CurrentUrl = e.Uri;
+            StatusChanged?.Invoke("正在打开 " + e.Uri);
+        };
+        _core.NavigationCompleted += (_, e) =>
+        {
+            var uri = _core?.Source ?? CurrentUrl ?? "";
+            if (e.IsSuccess)
+            {
+                StatusChanged?.Invoke("已加载：" + Shorten(uri));
+                _log?.Invoke("WebView2：页面加载完成 " + uri);
+            }
+            else
+            {
+                StatusChanged?.Invoke("打开失败（" + e.WebErrorStatus + "）：" + Shorten(uri));
+                _log?.Invoke("WebView2：页面加载失败 " + e.WebErrorStatus + " " + uri);
+            }
+            NavigationCompleted?.Invoke(e.IsSuccess, uri, e.IsSuccess ? "" : e.WebErrorStatus.ToString());
+        };
+        _core.ProcessFailed += (_, e) =>
+        {
+            LastError = "WebView2 进程异常：" + e.ProcessFailedKind;
+            StatusChanged?.Invoke(LastError);
+            _log?.Invoke(LastError);
+        };
+        _core.DocumentTitleChanged += (_, _) => { /* 标题用不上，留着方便以后做标签页 */ };
+
+        _ready = true;
+        StatusChanged?.Invoke("WebView2 已就绪");
+
+        // 创建期间攒下的注入脚本 / 导航请求，现在补上。
+        if (_pendingLoginScript is not null)
+        {
+            var script = _pendingLoginScript;
+            _pendingLoginScript = null;
+            await InjectLoginScriptAsync(script).ConfigureAwait(true);
+        }
+        if (!string.IsNullOrWhiteSpace(_pendingUri))
+        {
+            var uri = _pendingUri;
+            _pendingUri = null;
+            Navigate(uri);
+        }
+    }
+
+    private static Task<CoreWebView2Environment> GetEnvironmentAsync(string userDataFolder)
+    {
+        // 锁里只做「查表 / 建任务」，绝不 await：环境只建一次，多个宿主并发进来共享同一个 Task。
+        lock (EnvironmentGate)
+        {
+            if (_environmentTask is not null &&
+                string.Equals(_environmentFolder, userDataFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                return _environmentTask;
+            }
+
+            _environmentFolder = userDataFolder;
+            _environmentTask = CreateEnvironmentCoreAsync(userDataFolder);
+            return _environmentTask;
+        }
+    }
+
+    private static async Task<CoreWebView2Environment> CreateEnvironmentCoreAsync(string userDataFolder)
+    {
+        try
+        {
+            return await CoreWebView2Environment.CreateAsync(null, userDataFolder).ConfigureAwait(false);
+        }
+        catch (Exception first)
+        {
+            // 某些虚拟机 / 远程桌面 / 无 GPU 环境下默认参数起不来，退一档禁 GPU 再试。
+            try
+            {
+                var options = new CoreWebView2EnvironmentOptions
+                {
+                    AdditionalBrowserArguments = "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI",
+                };
+                return await CoreWebView2Environment.CreateAsync(null, userDataFolder, options).ConfigureAwait(false);
+            }
+            catch
+            {
+                lock (EnvironmentGate) _environmentTask = null;
+                throw new InvalidOperationException("WebView2 环境初始化失败：" + first.Message, first);
+            }
+        }
+    }
+
+    /// <summary>把 token 作为「文档创建时脚本」注入：在页面自己的 JS 之前写 localStorage。</summary>
+    public async Task InjectLoginScriptAsync(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return;
+
+        // 用 JSON 序列化生成 JS 字符串字面量：token 里若有引号/反斜杠也不会把脚本拼坏。
+        var literal = JsonSerializer.Serialize(token);
+        var script =
+            "(function () {\n" +
+            "  try {\n" +
+            "    localStorage.setItem('token', " + literal + ");\n" +
+            "    window.__CMC_GATEWAY_TOKEN__ = " + literal + ";\n" +
+            "  } catch (e) {\n" +
+            "    console.error('CMC 自动登录注入 localStorage 失败', e);\n" +
+            "  }\n" +
+            "})();";
+
+        if (!_ready || _core is null)
+        {
+            _pendingLoginScript = script;
+            return;
+        }
+
+        try
+        {
+            await _core.AddScriptToExecuteOnDocumentCreatedAsync(script).ConfigureAwait(true);
+            _log?.Invoke("WebView2：已注入自动登录脚本（文档创建前执行，localStorage.token）");
+        }
+        catch (Exception ex)
+        {
+            LastError = "注入自动登录脚本失败：" + ex.Message;
+            _log?.Invoke(LastError);
+        }
+    }
+
+    /// <summary>导航（未就绪时只记下来，初始化完自动补上）。</summary>
+    public void Navigate(string url)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(url)) return;
+        if (!_ready || _core is null)
+        {
+            _pendingUri = url;
+            return;
+        }
+
+        CurrentUrl = url;
+        _core.Navigate(url);
+    }
+
+    /// <summary>同 <see cref="Navigate"/> 的异步版本，方便门面里串起「注入 → 导航」。</summary>
+    public Task NavigateAsync(string url)
+    {
+        Navigate(url);
+        return Task.CompletedTask;
+    }
+
+    public void Reload()
+    {
+        if (_ready && !_disposed && _core is not null) _core.Reload();
+    }
+
+    /// <summary>控件尺寸（DIP）或缩放比例变化时同步到控制器；物理像素 = DIP × scale。</summary>
+    public void Resize(double widthDip, double heightDip, double scale)
+    {
+        if (_disposed) return;
+        _scale = scale <= 0 ? 1.0 : scale;
+        _width = Math.Max(1, (int)Math.Round(widthDip * _scale));
+        _height = Math.Max(1, (int)Math.Round(heightDip * _scale));
+        ApplyBounds();
+    }
+
+    private void ApplyBounds()
+    {
+        if (!_ready || _controller is null) return;
+        if (_width <= 0 || _height <= 0) return;
+        try
+        {
+            _controller.RasterizationScale = _scale;
+            _controller.Bounds = new System.Drawing.Rectangle(0, 0, _width, _height);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke("WebView2：调整尺寸失败 " + ex.Message);
+        }
+    }
+
+    private void TryCloseController()
+    {
+        try { _controller?.Close(); } catch { /* 已关闭 */ }
+        _controller = null;
+        _core = null;
+        _ready = false;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        TryCloseController();
+        StatusChanged = null;
+        NavigationCompleted = null;
+    }
+
+    private static string Shorten(string uri) => uri.Length <= 90 ? uri : uri[..87] + "…";
+}

@@ -1,10 +1,17 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:CmcAvalonia.Views.Controls"
              x:Class="CmcAvalonia.Views.Pages.CloudPage"
              x:CompileBindings="False">
+  <!-- 页面有两种视图，就地切换（不弹新窗口）：
+       CardsView   = 原来的卡片列表（网关 / WebDAV / 本地 / 云端）；
+       ConsoleView = 内嵌 OpenList 管理页的「网关控制台」。
+       两者都常驻可视树，只切 IsVisible——EmbeddedWebView 的原生子窗口要靠这一点在
+       「返回」再「打开」之间复用/重建（WebView2 的 controller 由模块负责释放）。 -->
+  <Grid>
   <!-- DockPanel：底部任务卡先占自己的高度，剩下的全给滚动区——
        用 Grid 的 Auto,*,Auto 时卡片高度随任务行增长会被星号行挤掉一部分（实测底部被窗口裁掉）。 -->
-  <DockPanel>
+  <DockPanel x:Name="CardsView">
     <!-- 标题 + 状态行 -->
     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="4,0,4,10">
       <TextBlock Classes="section" FontSize="16" Text="云存档" />
@@ -193,4 +200,37 @@
     </ScrollViewer>
 
   </DockPanel>
+
+  <!-- 网关控制台：工具条 + 内嵌 OpenList 管理页。没有独立窗口，整个视图就在本页里。 -->
+  <Grid x:Name="ConsoleView" IsVisible="False" RowDefinitions="Auto,Auto,*">
+    <Border Classes="card" Padding="10,8">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+        <Button Grid.Column="0" Classes="ghost tiny" Content="← 返回" Click="OnConsoleBack"
+                ToolTip.Tip="回到云存档卡片列表（控制台保持运行）"
+                AutomationProperties.AutomationId="console-back" />
+        <Button Grid.Column="1" Classes="ghost tiny" Content="刷新" Click="OnConsoleReload" Margin="8,0,0,0"
+                ToolTip.Tip="重新加载管理页"
+                AutomationProperties.AutomationId="console-reload" />
+        <Border Grid.Column="2" Background="{DynamicResource Ink900Brush}" CornerRadius="6"
+                Padding="8,4" Margin="8,0" VerticalAlignment="Center">
+          <SelectableTextBlock x:Name="ConsoleUrlText" Classes="tiny" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" AutomationProperties.AutomationId="console-url" />
+        </Border>
+        <Button Grid.Column="3" Classes="ghost tiny" Content="在系统浏览器打开" Click="OnConsoleSystemBrowser"
+                ToolTip.Tip="内嵌页面不可用时的兜底：用默认浏览器打开管理页"
+                AutomationProperties.AutomationId="console-external" />
+        <Button Grid.Column="4" Classes="ghost tiny" Content="关闭控制台" Click="OnConsoleClose" Margin="8,0,0,0"
+                ToolTip.Tip="关闭内嵌浏览器并回到卡片列表"
+                AutomationProperties.AutomationId="console-close" />
+      </Grid>
+    </Border>
+    <TextBlock Grid.Row="1" x:Name="ConsoleStatusText" Classes="tiny" Margin="2,6,2,8"
+               TextTrimming="CharacterEllipsis" Text="正在准备…" />
+    <!-- 深色底 + 圆角：WebView2 初始化瞬间会闪白，底色和主题一致就看不出来。 -->
+    <Border Grid.Row="2" Background="#FF070B10" CornerRadius="10" ClipToBounds="True"
+            BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1">
+      <controls:EmbeddedWebView x:Name="ConsoleWebView" />
+    </Border>
+  </Grid>
+  </Grid>
 </UserControl>
