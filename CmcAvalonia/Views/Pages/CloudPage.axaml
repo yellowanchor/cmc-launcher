@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:CmcAvalonia.Views.Controls"
              x:Class="CmcAvalonia.Views.Pages.CloudPage"
@@ -126,16 +126,16 @@
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
-                <TextBlock Classes="section" Text="WebDAV 服务器" />
+                <TextBlock Classes="section" Text="云存档服务器" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="坚果云 / Nextcloud / 群晖 / Alist 都能用。坚果云要填「应用密码」，不是登录密码。" />
+                           Text="外部网盘（坚果云 / Nextcloud / Alist）用 WebDAV，坚果云要填「应用密码」；内置网关自动走 OpenList HTTP API（/dav 对 admin 只读，上传会被 403 拒绝）。" />
               </StackPanel>
               <Button Grid.Column="1" x:Name="EnabledSwitch" Classes="switch" Content="已关闭"
                       VerticalAlignment="Top" Click="OnToggleEnabled"
                       AutomationProperties.AutomationId="cloud-enabled" />
             </Grid>
 
-            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
               <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="服务器地址" />
               <TextBlock Grid.Row="0" Grid.Column="1" Classes="muted" Margin="10,0,0,0"
                          Text="远端目录（相对上面的地址）" />
@@ -153,6 +153,18 @@
               <TextBox Grid.Row="3" Grid.Column="1" x:Name="PasswordBox" Classes="field" Margin="10,0,0,0"
                        PasswordChar="●"
                        AutomationProperties.AutomationId="cloud-password" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted" Margin="0,8,0,0" Text="传输方式" />
+              <TextBlock Grid.Row="4" Grid.Column="1" Classes="muted" Margin="10,8,0,0"
+                         Text="内置网关网盘挂载名（留空自动探测）" />
+              <ComboBox Grid.Row="5" Grid.Column="0" x:Name="TransportBox" Classes="field"
+                        AutomationProperties.AutomationId="cloud-transport">
+                <ComboBoxItem Content="自动（本机内置网关走 API）" />
+                <ComboBoxItem Content="WebDAV（外部网盘）" />
+                <ComboBoxItem Content="OpenList HTTP API（内置网关）" />
+              </ComboBox>
+              <TextBox Grid.Row="5" Grid.Column="1" x:Name="MountBox" Classes="field" Margin="10,0,0,0"
+                       Watermark="夸克网盘"
+                       AutomationProperties.AutomationId="cloud-mount" />
             </Grid>
 
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -163,6 +175,9 @@
               <TextBlock x:Name="ConfigPathText" Classes="tiny" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" />
             </StackPanel>
+
+            <TextBlock x:Name="TransportHintText" Classes="tiny" TextWrapping="Wrap"
+                       AutomationProperties.AutomationId="cloud-transport-hint" />
           </StackPanel>
         </Border>
 

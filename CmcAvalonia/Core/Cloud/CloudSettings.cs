@@ -24,6 +24,15 @@ public sealed class CloudConfig
     /// <summary>上次上传用的整合包 id（规格 §4：cloud.json 记住上次选择）。</summary>
     public string LastInstanceId { get; set; } = "";
 
+    /// <summary>
+    /// 内置网关的网盘挂载名（如 <c>夸克网盘</c>），OpenList 传输用。
+    /// 留空时自动从 <c>/api/admin/storage/list</c> 取第一个可用挂载。
+    /// </summary>
+    public string OpenListMount { get; set; } = "";
+
+    /// <summary>传输方式：<c>auto</c>（默认）/ <c>webdav</c> / <c>openlist</c>。</summary>
+    public string Transport { get; set; } = CloudTransportFactory.AutoMode;
+
     public CloudConfig Clone() => new()
     {
         Enabled = Enabled,
@@ -31,6 +40,8 @@ public sealed class CloudConfig
         User = User,
         RemoteDir = RemoteDir,
         LastInstanceId = LastInstanceId,
+        OpenListMount = OpenListMount,
+        Transport = Transport,
     };
 }
 
@@ -53,6 +64,8 @@ public static class CloudSettings
     private const string KeyUser = "user";
     private const string KeyRemoteDir = "remoteDir";
     private const string KeyLastInstanceId = "lastInstanceId";
+    private const string KeyOpenListMount = "openListMount";
+    private const string KeyTransport = "transport";
 
     public static string ConfigFile(CmcPaths paths) => Path.Combine(paths.DataDir, "cloud.json");
 
@@ -80,6 +93,8 @@ public static class CloudSettings
             var remoteDir = ReadString(root, KeyRemoteDir);
             config.RemoteDir = NormalizeRemoteDir(remoteDir);
             config.LastInstanceId = ReadString(root, KeyLastInstanceId);
+            config.OpenListMount = ReadString(root, KeyOpenListMount);
+            config.Transport = CloudTransportFactory.NormalizeMode(ReadString(root, KeyTransport));
         }
         catch (Exception)
         {
@@ -88,7 +103,7 @@ public static class CloudSettings
         return config;
     }
 
-    /// <summary>写 enabled/url/user/remoteDir 四个键，其他键原样保留；先写临时文件再替换，避免半截 JSON。</summary>
+    /// <summary>写 enabled/url/user/remoteDir/lastInstanceId/openListMount/transport 等键，其他键原样保留；先写临时文件再替换，避免半截 JSON。</summary>
     public static void Save(CmcPaths paths, CloudConfig config)
     {
         Directory.CreateDirectory(paths.DataDir);
@@ -112,6 +127,8 @@ public static class CloudSettings
         root[KeyUser] = (config.User ?? "").Trim();
         root[KeyRemoteDir] = NormalizeRemoteDir(config.RemoteDir);
         root[KeyLastInstanceId] = (config.LastInstanceId ?? "").Trim();
+        root[KeyOpenListMount] = OpenListTransport.NormalizeMount(config.OpenListMount);
+        root[KeyTransport] = CloudTransportFactory.NormalizeMode(config.Transport);
 
         var json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         WriteAtomic(file, json);

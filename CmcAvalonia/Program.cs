@@ -55,21 +55,35 @@ internal static class Program
             return;
         }
 
-        // 调试用：`CmcAvalonia.exe --cloud-selftest <url> <user> <password> [remoteDir]`
+        // 调试用：`CmcAvalonia.exe --cloud-selftest [auto|webdav|openlist] [url] [user] [password] [remoteDir] [mount]`
         // 在 zz- 测试实例上真跑一遍「打包 → 上传 → 下载 → 还原 → 清理」，见 Core/Cloud/CloudSelfTest.cs。
+        // openlist 模式默认连本机内置网关（15244、admin），remoteDir 会自动加 -selftest 后缀以免删到用户的真备份。
         if (Array.Exists(args, a => string.Equals(a, "--cloud-selftest", StringComparison.OrdinalIgnoreCase)))
         {
             var tail = new List<string>();
             var index = Array.FindIndex(args, a => string.Equals(a, "--cloud-selftest", StringComparison.OrdinalIgnoreCase));
             for (var i = index + 1; i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal); i += 1) tail.Add(args[i]);
 
-            var url = tail.Count > 0 ? tail[0] : "http://127.0.0.1:18081/dav";
-            var user = tail.Count > 1 ? tail[1] : "test";
-            var password = tail.Count > 2 ? tail[2] : "test123";
+            var mode = CloudTransportFactory.AutoMode;
+            if (tail.Count > 0)
+            {
+                var candidate = tail[0].Trim().ToLowerInvariant();
+                if (candidate is CloudTransportFactory.AutoMode or CloudTransportFactory.WebDavMode or CloudTransportFactory.OpenListMode)
+                {
+                    mode = candidate;
+                    tail.RemoveAt(0);
+                }
+            }
+
+            var openlist = mode == CloudTransportFactory.OpenListMode;
+            var url = tail.Count > 0 ? tail[0] : openlist ? "http://127.0.0.1:15244" : "http://127.0.0.1:18081/dav";
+            var user = tail.Count > 1 ? tail[1] : openlist ? "admin" : "test";
+            var password = tail.Count > 2 ? tail[2] : openlist ? "" : "test123";
             var remoteDir = CloudSettings.NormalizeRemoteDir(tail.Count > 3 ? tail[3] : "mcsave");
+            var mount = tail.Count > 4 ? tail[4] : "";
 
             Environment.ExitCode = Core.Cloud.CloudSelfTest
-                .RunAsync(paths, url, user, password, remoteDir)
+                .RunAsync(paths, url, user, password, remoteDir, mode, mount)
                 .GetAwaiter()
                 .GetResult();
             return;

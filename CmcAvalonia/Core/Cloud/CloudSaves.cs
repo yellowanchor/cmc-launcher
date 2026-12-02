@@ -280,14 +280,14 @@ public static class CloudSaves
     /// 列远端备份：只认 <c>*.zip</c>；远端目录还没建（404）时当成空列表——首次使用就是这个状态，
     /// 不该弹红色错误。
     /// </summary>
-    public static async Task<List<RemoteBackup>> ListRemoteBackups(WebDavClient client, string remoteDir, CancellationToken ct = default)
+    public static async Task<List<RemoteBackup>> ListRemoteBackups(ICloudTransport client, string remoteDir, CancellationToken ct = default)
     {
-        WebDavEntry[] entries;
+        IReadOnlyList<RemoteEntry> entries;
         try
         {
             entries = await client.ListAsync(remoteDir, ct).ConfigureAwait(false);
         }
-        catch (WebDavException ex) when (ex.StatusCode == 404)
+        catch (CloudTransportException ex) when (ex.StatusCode == 404)
         {
             return new List<RemoteBackup>();
         }
@@ -321,21 +321,21 @@ public static class CloudSaves
     public static string InstanceDir(string remoteDir, string instanceId) => Combine(remoteDir, instanceId);
 
     /// <summary>确保 <c>&lt;remoteDir&gt;</c> 存在（规格 §1：启用/测试连接时探测一次，没有就建）。</summary>
-    public static Task<bool> EnsureRootAsync(WebDavClient client, string remoteDir, CancellationToken ct = default) =>
-        client.EnsureCollectionAsync(remoteDir, ct);
+    public static Task<bool> EnsureRootAsync(ICloudTransport client, string remoteDir, CancellationToken ct = default) =>
+        client.EnsureDirAsync(remoteDir, ct);
 
     /// <summary>
     /// 列远端所有整合包备份：先列 <c>&lt;remoteDir&gt;</c> 下的子目录（= 整合包 id），再逐个列 zip。
     /// 根目录不存在（首次使用 404）时返回空列表，不报错。
     /// </summary>
-    public static async Task<List<RemotePackage>> ListRemotePackagesAsync(WebDavClient client, string remoteDir, CancellationToken ct = default)
+    public static async Task<List<RemotePackage>> ListRemotePackagesAsync(ICloudTransport client, string remoteDir, CancellationToken ct = default)
     {
-        WebDavEntry[] children;
+        IReadOnlyList<RemoteEntry> children;
         try
         {
             children = await client.ListAsync(remoteDir, ct).ConfigureAwait(false);
         }
-        catch (WebDavException ex) when (ex.StatusCode == 404)
+        catch (CloudTransportException ex) when (ex.StatusCode == 404)
         {
             return new List<RemotePackage>();
         }
@@ -347,12 +347,12 @@ public static class CloudSaves
             var instanceId = child.Name;
             if (instanceId.Length == 0) continue;
 
-            WebDavEntry[] files;
+            IReadOnlyList<RemoteEntry> files;
             try
             {
                 files = await client.ListAsync(InstanceDir(remoteDir, instanceId), ct).ConfigureAwait(false);
             }
-            catch (WebDavException ex) when (ex.StatusCode == 404)
+            catch (CloudTransportException ex) when (ex.StatusCode == 404)
             {
                 continue;
             }
@@ -383,7 +383,7 @@ public static class CloudSaves
     }
 
     /// <summary>查远端是否已有同名包（上传前确认覆盖用）；没有返回 null。</summary>
-    public static async Task<RemotePackage?> FindRemotePackageAsync(WebDavClient client, string remoteDir, string instanceId, string fileName, CancellationToken ct = default)
+    public static async Task<RemotePackage?> FindRemotePackageAsync(ICloudTransport client, string remoteDir, string instanceId, string fileName, CancellationToken ct = default)
     {
         try
         {
@@ -403,7 +403,7 @@ public static class CloudSaves
                 };
             }
         }
-        catch (WebDavException ex) when (ex.StatusCode == 404)
+        catch (CloudTransportException ex) when (ex.StatusCode == 404)
         {
             // 目录还没建 = 肯定没有同名包
         }
@@ -412,10 +412,10 @@ public static class CloudSaves
 
     /// <summary>
     /// 按勾选打包并上传到 <c>&lt;remoteDir&gt;/&lt;instanceId&gt;/&lt;包名&gt;.zip</c>。
-    /// 父目录（含首次使用时的 mcsave）由 <see cref="WebDavClient.EnsureCollectionAsync"/> 逐级创建。
+    /// 父目录（含首次使用时的 mcsave）由 <see cref="ICloudTransport.EnsureDirAsync"/> 逐级创建。
     /// </summary>
     public static async Task<RemotePackage> UploadPackageAsync(
-        WebDavClient client,
+        ICloudTransport client,
         CmcPaths paths,
         string remoteDir,
         UploadSelection selection,
@@ -437,7 +437,7 @@ public static class CloudSaves
             onPacked?.Invoke(size);
 
             var targetDir = InstanceDir(remoteDir, selection.Instance.Id);
-            await client.EnsureCollectionAsync(targetDir, ct).ConfigureAwait(false);
+            await client.EnsureDirAsync(targetDir, ct).ConfigureAwait(false);
             var remotePath = Combine(targetDir, fileName);
             await client.UploadAsync(zipPath, remotePath, progress, ct).ConfigureAwait(false);
 
@@ -459,7 +459,7 @@ public static class CloudSaves
 
     /// <summary>下载备份 zip 到 CMC/tmp/cloud，返回本地路径（调用方用完要 <see cref="RemoveTemp"/>）。</summary>
     public static async Task<string> DownloadPackageAsync(
-        WebDavClient client,
+        ICloudTransport client,
         CmcPaths paths,
         RemotePackage package,
         Action<string>? log = null,
@@ -478,13 +478,13 @@ public static class CloudSaves
     public static void RemoveTemp(string file) => TryDelete(file);
 
     /// <summary>删除远端某个整合包备份。</summary>
-    public static Task DeletePackageAsync(WebDavClient client, RemotePackage package, CancellationToken ct = default) =>
+    public static Task DeletePackageAsync(ICloudTransport client, RemotePackage package, CancellationToken ct = default) =>
         client.DeleteAsync(package.RemotePath, ct);
 
     /// <summary>打包 + 上传一个本地世界，返回远端条目；临时 zip 无论成败都删。</summary>
     /// <param name="onPacked">zip 写好后回调一次（字节数），调用方用它把上传百分比换算成字节。</param>
     public static async Task<RemoteBackup> UploadWorldAsync(
-        WebDavClient client,
+        ICloudTransport client,
         CmcPaths paths,
         LocalWorld world,
         string remoteDir,
@@ -504,7 +504,7 @@ public static class CloudSaves
             onPacked?.Invoke(size);
             var fileName = world.Name + ".zip";
             var remotePath = Combine(remoteDir, fileName);
-            await client.EnsureDirectoryAsync(remoteDir, ct).ConfigureAwait(false);
+            await client.EnsureDirAsync(remoteDir, ct).ConfigureAwait(false);
             await client.UploadAsync(zipPath, remotePath, progress, ct).ConfigureAwait(false);
             return new RemoteBackup
             {
@@ -523,7 +523,7 @@ public static class CloudSaves
 
     /// <summary>下载远端备份并恢复；本地同名世界会先被改名留档（见 <see cref="ExtractTo"/>）。</summary>
     public static async Task<ExtractResult> RestoreBackupAsync(
-        WebDavClient client,
+        ICloudTransport client,
         CmcPaths paths,
         RemoteBackup backup,
         Action<string>? log = null,

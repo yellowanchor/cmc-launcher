@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -176,6 +176,8 @@ public partial class CloudPage : UserControl, ILauncherPage
             config.Url = _gateway.WebDavUrl;
             config.User = account.User;
             config.RemoteDir = CloudSettings.NormalizeRemoteDir(config.RemoteDir);
+            // 内置网关固定走 OpenList HTTP API（/dav 对 admin 只读，MKCOL/PUT 都是 403）。
+            config.Transport = CloudTransportFactory.AutoMode;
             CloudSettings.Save(_paths, config);
             CloudSettings.SavePassword(_paths, password);
 
@@ -191,9 +193,22 @@ public partial class CloudPage : UserControl, ILauncherPage
 
             progress.Report($"已写入 cloud.json：{config.Url}（账号 {config.User}，远端目录 {config.RemoteDir}/）");
             StatusLine.Text = "正在测试网关连接 …";
-            var message = await _gateway.SelfCheckAsync(config.RemoteDir, password, progress);
-            _log("网关自检：" + message);
-            StatusLine.Text = message;
+            var message = string.Empty;
+            try
+            {
+                using var transport = CloudTransportFactory.Create(config, config.Url, config.User, password, _gateway, _log);
+                if (transport is OpenListTransport openList) await openList.ResolveMountAsync();
+                AdoptResolvedMount(transport);
+                message = await transport.TestAsync();
+                _log("网关自检：" + message);
+                StatusLine.Text = message + "｜" + TransportText();
+            }
+            catch (Exception testError)
+            {
+                // 自检失败不该把「一键启用」整个判失败：网关已经起来了，用户还能去网页后台挂网盘。
+                _log("网关自检失败：" + testError.Message);
+                StatusLine.Text = "网关已启动，但云存档自检失败：" + testError.Message;
+            }
             try
             {
                 await RefreshRemoteAsync();
@@ -202,7 +217,7 @@ public partial class CloudPage : UserControl, ILauncherPage
             {
                 _log("远端备份列表暂时没刷新出来（不影响网关使用）：" + remoteError.Message);
             }
-            _log($"内置网关已就绪：管理页 http://127.0.0.1:{port}/ ，WebDAV {_gateway.WebDavUrl}");
+            _log($"内置网关已就绪：管理页 http://127.0.0.1:{port}/ ，备份走 OpenList HTTP API（WebDAV 仅供外部网盘）");
             StatusLine.Text = $"网关已启动。管理页 {_gateway.AdminUrl}（账号 admin，密码见上方卡片，可点「显示密码」）。";
             var opened = ArchiveUrl(_gateway.AdminUrl);
             _log(opened == "failed"
@@ -1186,7 +1201,10 @@ public partial class CloudPage : UserControl, ILauncherPage
         UrlBox.Text = _config.Url;
         UserBox.Text = _config.User;
         RemoteDirBox.Text = _config.RemoteDir;
+        MountBox.Text = _config.OpenListMount;
+        ApplyTransportSelection(_config.Transport);
         ApplyEnabledSwitch(_config.Enabled);
+        RenderTransportHint();
 
         PasswordBox.Text = string.Empty;
         var (password, error) = CloudSettings.ReadPassword(_paths);
@@ -1201,8 +1219,8 @@ public partial class CloudPage : UserControl, ILauncherPage
         else
         {
             StatusLine.Text = _config.Url.Length == 0
-                ? "还没有配置 WebDAV：填服务器地址、用户名、密码，点「保存配置」。"
-                : $"已配置：{_config.Url}（远端目录 {_config.RemoteDir}，{(_config.Enabled ? "已启用" : "未启用")}）";
+                ? "还没有配置云存档服务器：填服务器地址、用户名、密码，点「保存配置」。"
+                : $"已配置：{_config.Url}（远端目录 {_config.RemoteDir}，{(_config.Enabled ? "已启用" : "未启用")}）｜ {TransportText()}";
         }
 
         RemoteHintText.Text = _config.Url.Length == 0
@@ -1237,6 +1255,9 @@ public partial class CloudPage : UserControl, ILauncherPage
                 Url = (UrlBox.Text ?? string.Empty).Trim(),
                 User = (UserBox.Text ?? string.Empty).Trim(),
                 RemoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text),
+                LastInstanceId = _config.LastInstanceId,
+                OpenListMount = OpenListTransport.NormalizeMount(MountBox.Text),
+                Transport = SelectedTransport(),
             };
 
             if (config.Enabled && config.Url.Length == 0)
@@ -1261,6 +1282,8 @@ public partial class CloudPage : UserControl, ILauncherPage
             _config = config;
             UrlBox.Text = config.Url;
             RemoteDirBox.Text = config.RemoteDir;
+            MountBox.Text = config.OpenListMount;
+            RenderTransportHint();
 
             if (typedPassword.Length > 0)
             {
@@ -1276,7 +1299,7 @@ public partial class CloudPage : UserControl, ILauncherPage
                 return;
             }
 
-            StatusLine.Text = $"配置已保存：{config.Url}，远端目录 {config.RemoteDir}，{(config.Enabled ? "已启用" : "未启用")}";
+            StatusLine.Text = $"配置已保存：{config.Url}，远端目录 {config.RemoteDir}，{(config.Enabled ? "已启用" : "未启用")}｜ {TransportText()}";
             _log("云存档配置已保存：CMC/cloud.json");
             if (config.Url.Length > 0) await RefreshRemoteAsync();
         }
@@ -1297,15 +1320,17 @@ public partial class CloudPage : UserControl, ILauncherPage
             var url = (UrlBox.Text ?? string.Empty).Trim();
             if (url.Length == 0)
             {
-                Warn("还没有填写 WebDAV 服务器地址。");
+                Warn("还没有填写云存档服务器地址。");
                 return;
             }
 
-            using var client = new WebDavClient(url, (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            using var client = CreateTransport();
             StatusLine.Text = "正在连接 " + client.BaseUrl + " …";
             var message = await Task.Run(() => client.TestAsync());
+            if (client is OpenListTransport openList) await Task.Run(() => openList.ResolveMountAsync());
+            AdoptResolvedMount(client);
             _log(message);
-            StatusLine.Text = message;
+            StatusLine.Text = message + "｜" + TransportText();
             await RefreshRemoteAsync();
         }
         catch (Exception ex)
@@ -1325,6 +1350,78 @@ public partial class CloudPage : UserControl, ILauncherPage
     {
         var typed = PasswordBox.Text ?? string.Empty;
         return typed.Length > 0 ? typed : _savedPassword ?? string.Empty;
+    }
+
+    /// <summary>把配置卡里选的传输方式映射成 cloud.json 的 transport 值。</summary>
+    private string SelectedTransport() => TransportBox.SelectedIndex switch
+    {
+        1 => CloudTransportFactory.WebDavMode,
+        2 => CloudTransportFactory.OpenListMode,
+        _ => CloudTransportFactory.AutoMode,
+    };
+
+    private void ApplyTransportSelection(string? transport)
+    {
+        TransportBox.SelectedIndex = CloudTransportFactory.NormalizeMode(transport) switch
+        {
+            CloudTransportFactory.WebDavMode => 1,
+            CloudTransportFactory.OpenListMode => 2,
+            _ => 0,
+        };
+    }
+
+    /// <summary>
+    /// 按当前输入框造一个传输实现：外部网盘走 WebDAV，内置网关（本机 + 网关端口）走 OpenList HTTP API。
+    /// 页面上所有云存档操作都必须经过它——直接 new WebDavClient 会被 OpenList 的 /dav 403 打死。
+    /// </summary>
+    private ICloudTransport CreateTransport()
+    {
+        _config.Url = (UrlBox.Text ?? string.Empty).Trim();
+        _config.User = (UserBox.Text ?? string.Empty).Trim();
+        _config.RemoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text);
+        _config.OpenListMount = OpenListTransport.NormalizeMount(MountBox.Text);
+        _config.Transport = SelectedTransport();
+        return CloudTransportFactory.Create(_config, _config.Url, _config.User, EffectivePassword(), _gateway, _log);
+    }
+
+    /// <summary>状态行里的「传输方式：…」——上传失败时用户第一眼看的就是它。</summary>
+    private string TransportText()
+    {
+        var kind = CloudTransportFactory.ResolveKind(_config, (UrlBox.Text ?? string.Empty).Trim(), _gateway);
+        var text = CloudTransportFactory.Describe(kind);
+        if (kind == CloudTransportFactory.OpenListMode)
+        {
+            var mount = OpenListTransport.NormalizeMount(MountBox.Text);
+            text += mount.Length > 0 ? $"（挂载 /{mount}）" : "（挂载自动探测）";
+        }
+        return "传输方式：" + text;
+    }
+
+    private void RenderTransportHint()
+    {
+        TransportHintText.Text = TransportText() + "  ｜  备份路径 " +
+            CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text) + "/<整合包>/<包名>.zip";
+    }
+
+    /// <summary>OpenList 第一次操作后会探到真实挂载名：回填输入框并落盘，免得用户每次都要填。</summary>
+    private void AdoptResolvedMount(ICloudTransport transport)
+    {
+        if (transport is not OpenListTransport openList) return;
+        var mount = OpenListTransport.NormalizeMount(openList.MountPath);
+        if (mount.Length == 0) return;
+        var changed = !string.Equals(mount, _config.OpenListMount, StringComparison.Ordinal);
+        MountBox.Text = mount;
+        _config.OpenListMount = mount;
+        try
+        {
+            if (changed) CloudSettings.Save(_paths, _config);
+        }
+        catch (Exception ex)
+        {
+            _log("保存挂载名失败（不影响上传）：" + ex.Message);
+        }
+        // 挂载名的日志由 OpenListTransport.ResolveMountAsync 统一打，这里不再重复。
+        RenderTransportHint();
     }
 
     // ---------- 当前整合包 ----------
@@ -1499,14 +1596,11 @@ public partial class CloudPage : UserControl, ILauncherPage
     private async Task StartUploadAsync(UploadSelection selection, string remoteDir)
     {
         var fileName = PackageBuilder.DefaultZipName(selection.PackageName);
-        var url = (UrlBox.Text ?? string.Empty).Trim();
-        var user = (UserBox.Text ?? string.Empty).Trim();
-        var password = EffectivePassword();
 
         // 同名覆盖要先问一声（规格 §2.3）：远端查一次，查不到（目录还没建）就当不存在。
         try
         {
-            using var probe = new WebDavClient(url, user, password);
+            using var probe = CreateTransport();
             var existing = await CloudSaves.FindRemotePackageAsync(probe, remoteDir, selection.Instance.Id, fileName);
             if (existing is not null)
             {
@@ -1523,13 +1617,26 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
 
         var packed = 0L;
-        WebDavClient client;
+        ICloudTransport client;
         try
         {
-            client = new WebDavClient(url, user, password);
+            client = CreateTransport();
         }
         catch (Exception ex)
         {
+            Warn("上传失败：" + ex.Message);
+            return;
+        }
+
+        // 内置网关第一次操作时才会去问挂载名：先问一次并回填界面，后面的路径才稳定。
+        try
+        {
+            if (client is OpenListTransport openList) await openList.ResolveMountAsync();
+            AdoptResolvedMount(client);
+        }
+        catch (Exception ex)
+        {
+            client.Dispose();
             Warn("上传失败：" + ex.Message);
             return;
         }
@@ -1640,7 +1747,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
         if (string.IsNullOrWhiteSpace(UrlBox.Text))
         {
-            Warn("先填写 WebDAV 服务器地址并保存配置。");
+            Warn("先填写云存档服务器地址并保存配置。");
             return false;
         }
         return true;
@@ -1664,7 +1771,9 @@ public partial class CloudPage : UserControl, ILauncherPage
         RemoteRefreshButton.IsEnabled = false;
         try
         {
-            using var client = new WebDavClient(url, (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            using var client = CreateTransport();
+            if (client is OpenListTransport openList) await openList.ResolveMountAsync();
+            AdoptResolvedMount(client);
             var remoteDir = CloudSettings.NormalizeRemoteDir(RemoteDirBox.Text);
             RemoteHintText.Text = $"读取 {remoteDir}/ …";
             var packages = await CloudSaves.ListRemotePackagesAsync(client, remoteDir);
@@ -1713,7 +1822,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         _contentBusy = true;
         try
         {
-            using var client = new WebDavClient(url, (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            using var client = CreateTransport();
             foreach (var package in targets)
             {
                 string? zipPath = null;
@@ -1886,14 +1995,10 @@ public partial class CloudPage : UserControl, ILauncherPage
         if (!CheckReadyForTransfer()) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
 
-        var url = (UrlBox.Text ?? string.Empty).Trim();
-        var user = (UserBox.Text ?? string.Empty).Trim();
-        var password = EffectivePassword();
-
-        WebDavClient downloadClient;
+        ICloudTransport downloadClient;
         try
         {
-            downloadClient = new WebDavClient(url, user, password);
+            downloadClient = CreateTransport();
         }
         catch (Exception ex)
         {
@@ -2006,8 +2111,7 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         try
         {
-            using var client = new WebDavClient((UrlBox.Text ?? string.Empty).Trim(),
-                (UserBox.Text ?? string.Empty).Trim(), EffectivePassword());
+            using var client = CreateTransport();
             await Task.Run(() => CloudSaves.DeletePackageAsync(client, package));
             _contentCache.Remove(package.RemotePath);
             _log($"已完成 删除 {package.InstanceId}/{package.FileName}");

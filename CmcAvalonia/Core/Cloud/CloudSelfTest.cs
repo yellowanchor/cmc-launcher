@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -30,13 +30,24 @@ internal static class CloudSelfTest
     private static int _failures;
     private static int _passes;
 
-    public static async Task<int> RunAsync(CmcPaths paths, string url, string user, string password, string remoteDir)
+    public static async Task<int> RunAsync(CmcPaths paths, string url, string user, string password, string remoteDir,
+        string mode = CloudTransportFactory.AutoMode, string mount = "")
     {
         try { Console.OutputEncoding = Encoding.UTF8; } catch { /* 重定向时可能失败 */ }
 
+        var kind = CloudTransportFactory.NormalizeMode(mode);
+
+        // 自测会删掉整个 remoteDir。内置网关（夸克网盘）上 remoteDir 很可能就是用户真正的备份目录，
+        // 所以 openlist 模式自动加 -selftest 后缀，绝不碰 /夸克网盘/mcsave。
+        if (kind == CloudTransportFactory.OpenListMode &&
+            !remoteDir.Contains("selftest", StringComparison.OrdinalIgnoreCase))
+        {
+            remoteDir += "-selftest";
+        }
+
         // WinExe 从 bash 管道里跑时控制台编码会被 PowerShell/MSYS 搅成 GBK，
         // 中文证据没法直接抄进报告；所以所有输出同时写一份 UTF-8 报告文件。
-        var reportPath = Path.Combine(paths.Root, ".cache", "smoke", "cloud2-selftest.txt");
+        var reportPath = Path.Combine(paths.Root, ".cache", "smoke", $"cloud3-selftest-{kind}.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         var report = new StreamWriter(reportPath, append: false, new UTF8Encoding(false)) { AutoFlush = true };
         var tee = new TeeWriter(Console.Out, report);
@@ -45,9 +56,14 @@ internal static class CloudSelfTest
 
         Console.WriteLine("== 云存档重做 · 实跑自测 ==");
         Console.WriteLine($"root      = {paths.Root}");
+        Console.WriteLine($"transport = {CloudTransportFactory.Describe(kind)}（{kind}）");
         Console.WriteLine($"server    = {url}");
         Console.WriteLine($"user      = {user}");
         Console.WriteLine($"remoteDir = {remoteDir}");
+        if (kind == CloudTransportFactory.OpenListMode)
+        {
+            Console.WriteLine($"mount     = {(mount.Length > 0 ? mount : "(自动探测 /api/admin/storage/list)")}");
+        }
         Console.WriteLine();
 
         var gameDir = paths.GameDir;
@@ -58,7 +74,9 @@ internal static class CloudSelfTest
         var dirB = Path.Combine(versionsDir, instanceB);
         var maybeBak = new List<string>();
 
-        using var client = new WebDavClient(url, user, password);
+        using ICloudTransport client = kind == CloudTransportFactory.OpenListMode
+            ? new OpenListTransport(url, user, password, mount, Log)
+            : new WebDavTransport(url, user, password);
 
         try
         {
@@ -129,15 +147,15 @@ internal static class CloudSelfTest
             // ---------- 3. 首次上传：mcsave 自动创建（规格 §1） ----------
             Section("3. 首次上传：mcsave 与 <实例>/ 自动创建");
             var beforeExists = await CollectionExistsAsync(client, remoteDir);
-            Check("① 上传前远端没有 mcsave", !beforeExists, $"PROPFIND {remoteDir}/ → {(beforeExists ? "200（意外）" : "404")}");
+            Check("① 上传前远端没有 mcsave", !beforeExists, $"列表 {remoteDir}/ → {(beforeExists ? "存在（意外）" : "不存在或为空")}");
 
             var uploadedA = await CloudSaves.UploadPackageAsync(client, paths, remoteDir, selection, Log);
             Console.WriteLine($"  上传完成：{uploadedA.RemotePath}（{Humanize.Bytes(uploadedA.Size)}）");
 
             var afterExists = await CollectionExistsAsync(client, remoteDir);
             var instanceDirExists = await CollectionExistsAsync(client, CloudSaves.InstanceDir(remoteDir, instanceA));
-            Check("① mcsave 自动创建", afterExists, $"PROPFIND {remoteDir}/ → 200");
-            Check("① 整合包子目录自动创建", instanceDirExists, $"PROPFIND {remoteDir}/{instanceA}/ → 200");
+            Check("① mcsave 自动创建", afterExists, $"列表 {remoteDir}/ → 有内容");
+            Check("① 整合包子目录自动创建", instanceDirExists, $"列表 {remoteDir}/{instanceA}/ → 有内容");
             var remoteList = await CloudSaves.ListRemotePackagesAsync(client, remoteDir);
             Check("① zip 到位", remoteList.Count == 1 && remoteList[0].FileName == "selftest-a.zip", string.Join(", ", remoteList.Select(p => p.RemotePath)));
             Console.WriteLine();
@@ -198,7 +216,7 @@ internal static class CloudSelfTest
             CleanTmp(paths);
             var leftovers = await SafeListAsync(client, remoteDir);
             Check("清理：本地 zz- 实例已删", !Directory.Exists(dirA) && !Directory.Exists(dirB), "versions/zz-云存档A、zz-云存档B");
-            Check("清理：远端测试目录已删", leftovers is null || leftovers.Length == 0, $"{remoteDir}/ → 404");
+            Check("清理：远端测试目录已删", leftovers is null || leftovers.Count == 0, $"{remoteDir}/ → 不存在或为空");
             Check("清理：tmp 无残留包", !Directory.Exists(CloudSaves.TempDir(paths))
                 || Directory.GetFiles(CloudSaves.TempDir(paths)).Length == 0, CloudSaves.TempDir(paths));
         }
@@ -281,11 +299,11 @@ internal static class CloudSelfTest
 
     // ---------- 远端清理 ----------
 
-    private static async Task DeleteTreeAsync(WebDavClient client, string dir)
+    private static async Task DeleteTreeAsync(ICloudTransport client, string dir)
     {
-        WebDavEntry[] entries;
+        IReadOnlyList<RemoteEntry> entries;
         try { entries = await client.ListAsync(dir); }
-        catch (WebDavException ex) when (ex.StatusCode == 404) { return; }
+        catch (CloudTransportException ex) when (ex.StatusCode == 404) { return; }
 
         foreach (var entry in entries)
         {
@@ -294,26 +312,26 @@ internal static class CloudSelfTest
         }
 
         try { await client.DeleteAsync(dir); }
-        catch (WebDavException ex) when (ex.StatusCode == 404) { /* 已没了 */ }
+        catch (CloudTransportException ex) when (ex.StatusCode == 404) { /* 已没了 */ }
     }
 
-    private static async Task<bool> CollectionExistsAsync(WebDavClient client, string dir)
+    private static async Task<bool> CollectionExistsAsync(ICloudTransport client, string dir)
     {
         try
         {
             await client.ListAsync(dir);
             return true;
         }
-        catch (WebDavException ex) when (ex.StatusCode == 404)
+        catch (CloudTransportException ex) when (ex.StatusCode == 404)
         {
             return false;
         }
     }
 
-    private static async Task<WebDavEntry[]?> SafeListAsync(WebDavClient client, string dir)
+    private static async Task<IReadOnlyList<RemoteEntry>?> SafeListAsync(ICloudTransport client, string dir)
     {
         try { return await client.ListAsync(dir); }
-        catch (WebDavException ex) when (ex.StatusCode == 404) { return null; }
+        catch (CloudTransportException ex) when (ex.StatusCode == 404) { return null; }
     }
 
     private static void DeleteDirIfExists(string dir)
