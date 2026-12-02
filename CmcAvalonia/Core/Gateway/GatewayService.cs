@@ -162,6 +162,26 @@ public sealed class GatewayService
         }
     }
 
+    /// <summary>
+    /// 按磁盘现状同步「已安装」标记。进程刚起来时 State 是默认值（Installed=false），
+    /// 不调一次的话卡片会错误显示「未安装」，即使 gateway/openlist.exe 明明在。
+    /// </summary>
+    public void RefreshInstalledState()
+    {
+        if (State.Status is GatewayStatus.Running or GatewayStatus.Installing or GatewayStatus.Starting)
+        {
+            return;
+        }
+
+        var installed = IsInstalled;
+        if (State.Installed == installed)
+        {
+            return;
+        }
+
+        Update(State with { Installed = installed, Stage = installed ? "已安装（未启动）" : "未安装" });
+    }
+
     // ---------- 安装 ----------
 
     /// <summary>

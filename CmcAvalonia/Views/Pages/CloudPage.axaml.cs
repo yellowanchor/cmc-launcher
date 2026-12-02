@@ -93,6 +93,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         _gateway.StateChanged += state => Dispatcher.UIThread.Post(() => RenderGateway(state));
         GwPathText.Text = "安装目录：" + _gateway.GatewayDir + "（数据在 data/，日志：" + _gateway.LogFile + "）";
         RenderGateway(_gateway.State);
+        _gateway.RefreshInstalledState();
 
         _console = new GatewayConsoleModule(_gateway, log);
         _console.StatusChanged += status => Dispatcher.UIThread.Post(() => ConsoleStatusText.Text = status);
