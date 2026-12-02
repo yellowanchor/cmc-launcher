@@ -1,278 +1,437 @@
-# CMC — Cloud Minecraft Launcher（Avalonia 版）
+<div align="center">
 
-一个面向 Windows 的 **Minecraft Java 版启动器**，用 **C# / .NET 8 / Avalonia 11** 重写，主打两件事：
+# CMC · 云存档 Minecraft 启动器
 
-1. **版本即实例**：`versions/<id>` 里的每个版本就是一份整合包，各自带 Mod / 资源包 / 光影 / 数据包 / 存档 / 启动参数；
-2. **云存档**：通过本机内置的 [OpenList](https://github.com/OpenListTeam/OpenList) 网关（或任何 WebDAV 网盘）把整合包的**存档、设置、任务、地图**打包上传，换机后按整合包名自动还原到对应位置。
+**C**loud **M**ine**C**raft Launcher — 用 C# / Avalonia 重写的 Windows Minecraft Java 版启动器
 
-> 本仓库此前是 Electron + React 版本，现已整体替换为 Avalonia 版本。
-> 旧版源码完整保存在分支 [`legacy-electron-v1`](../../tree/legacy-electron-v1)，仅作历史参考，不再维护。
+[![License](https://img.shields.io/badge/license-MIT-3DD68C?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-4CC9F0?style=flat-square)](#sec-requirements)
+[![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
+[![Avalonia](https://img.shields.io/badge/Avalonia-11.2-8B5CF6?style=flat-square)](https://avaloniaui.net/)
+[![Version](https://img.shields.io/badge/version-2.0.0-FF7FA6?style=flat-square)](../../commits/main)
+[![Stars](https://img.shields.io/github/stars/yellowanchor/cmc-launcher?style=flat-square&color=FFD166)](../../stargazers)
 
----
+[功能](#sec-features) · [下载](#sec-download) · [构建](#sec-build) · [文档](#sec-docs) · [FAQ](#sec-faq) · [路线图](#sec-roadmap) · [致谢](#sec-credits) · [免责](#sec-disclaimer)
 
-## 目录
-
-- [功能](#功能)
-- [技术栈](#技术栈)
-- [目录结构](#目录结构)
-- [数据目录约定](#数据目录约定)
-- [构建与运行](#构建与运行)
-- [云存档与网盘网关](#云存档与网盘网关)
-- [已知限制](#已知限制)
-- [路线图](#路线图)
-- [开源许可](#开源许可)
-- [第三方组件与致谢](#第三方组件与致谢)
-- [素材、商标与侵权说明](#素材商标与侵权说明)
+</div>
 
 ---
 
-## 功能
+> **一句话**：把「版本当实例」做实——每个 `versions/<id>` 是一份独立整合包，Mod / 资源包 / 光影 / 数据包 / 存档 / 启动参数全在它自己身上；再用本机内置的 [OpenList](https://github.com/OpenListTeam/OpenList) 网关（或任意 WebDAV）把**存档 + 设置 + 任务 + 地图**打包同步到个人网盘。
 
-### 启动
+> **项目状态**：可日常使用（启动、装游戏、装 Mod、云存档都已跑通）；微软正版登录需要你自备 Azure 客户端 ID，云存档的真实第三方网盘兼容性仍在打磨。
 
-- 实例扫描：读 `versions/*`，兼容 `CMC/instance.json`（名称、加载器、内存、窗口、JVM/游戏参数、隔离）与旧版数据；
-- 启动链：版本 JSON `inheritsFrom` 合并 → rules 求值（含 `os` 与 `features`，正确处理 `--demo` 之类特性参数）→ 库/资源/原生库校验补齐 → 参数拼装 → 进程启动；
-- Java 自动探测：当前设置 / `JAVA_HOME` / `PATH` / 各发行商安装目录 / `%USERPROFILE%\.jdks` / `.minecraft\runtime` / 注册表 `JavaSoft`，以及同级目录横向补扫（如 `G:\java\jdk17`、`G:\java\zulu21` 这种平铺多 JDK 的自定义目录）；
-- 内存策略（自动 / 自定义）、GC 预设、进程优先级、启动器可见性、窗口 5 种模式（含「记住上次」写 `instance/CMC/window.json`）；
-- 启动前命令、`options.txt` 同步、自动进服、日志落盘与崩溃判定。
-
-### 实例（版本）管理
-
-- **概览**：名称/描述、路径、Java、内存、窗口、实例 ID；
-- **设置**：内存、窗口、Java、JVM / 游戏参数；
-- **Mod 管理**：`.jar` ↔ `.jar.disabled` 启停、搜索、从文件安装、删除确认、元数据解析（`fabric.mod.json` → `neoforge.mods.toml` / `mods.toml` → `mcmod.info` → 文件名）；
-- **资源包 / 光影 / 数据包**：启停、删除、导入；数据包支持「实例级 / 存档级」作用范围切换；启用资源包时只改 `options.txt` 的 `resourcePacks:` 行且不重排；
-- **导出**：`.zip`（解压即用）与 `.mrpack`（Modrinth 规范），可勾选 Mod 子项、配置文件、资源包、光影；
-- **截图 / 服务器（servers.dat 读写 + ping）/ 快捷方式**；
-- **皮肤**：内置 Steve/Alex 占位皮肤、自定义皮肤，应用后生成本地资源包并写入 `options.txt`。
-
-### 账户
-
-- **离线**：名称 + `OfflinePlayer:<name>` 的 MD5 UUID；
-- **皮肤站（authlib）**：Yggdrasil 登录、`authlib-injector` 自动下载校验并注入 `-javaagent`、启动前 validate、头像从皮肤站拉取（24h 缓存，失败回退内置皮肤）；
-- **微软正版（MSA）**：设备码登录 → Xbox Live → XSTS → `login_with_xbox` → profile，`refresh_token` 静默续期。**需要自备 Azure 应用客户端 ID**（见 [微软正版登录教程](docs/微软正版登录教程.md)），本仓库不含任何客户端密钥。
-
-### 下载与安装
-
-- 原版：928 个版本列表、正式版/快照/远古/全部筛选、资源文件可选；
-- 加载器：Fabric / Quilt / Forge / NeoForge 一键安装（整合进「原版安装」卡，选加载器即可），Java 运行时按需下载；
-- 任务中心：并发队列、速度/剩余时间、取消、清空已完成、失败重试。
-
-### 资源中心
-
-- Modrinth / CurseForge 双源检索（CurseForge 需自备 API Key），Mod / 整合包 / 资源包 / 光影 / 数据包分类与加载器过滤；
-- 一键安装到指定实例、已安装标记、分页、图标缓存；
-- 整合包导入：`.mrpack`、CurseForge `manifest.json`、普通 zip，导入时自动补齐加载器；
-- 整合包来源记录与更新检查（Modrinth 项目 ID → 最新版本 → 下载新版本）。
-
-### 云存档
-
-- 内置 **OpenList 网关**：一键下载、初始化、只监听 `127.0.0.1`、admin 密码 DPAPI 加密保存；
-- 管理页**内嵌**在启动器窗口（WebView2），自动登录，直达 `/@manage`；
-- **Cookie 抓取**（带风险确认）→ 一键挂载夸克网盘等驱动；驱动名中文化；
-- 上传/还原**勾选页**：存档 / 设置 / 游戏设置 / 任务 / 地图 / 截图 / Mods 任选，打成一个 zip；
-- 远端布局 `<remoteDir>/<整合包>/<包名>.zip`，首次上传自动创建 `mcsave`；
-- 还原时按整合包自动落到对应实例，同名世界先改名 `<世界>.bak-yyyyMMdd-HHmmss`，被覆盖文件备份到 `CMC/tmp/cloud/backup-*`；
-- 两种传输：内置网关走 OpenList HTTP API，外部网盘走标准 WebDAV（坚果云 / Nextcloud / 群晖 / AList…）。
-
-### 其它
-
-- 自绘无边框窗口（圆角/投影/8 向缩放/顶栏拖动与双击最大化）；
-- 主题系统：7 套预设（暗夜绿 / 深海蓝 / 樱花粉 / 莓夜 / 森林 / 极简灰 / 明亮），全 UI 走动态资源；
-- 背景图：模糊 0–30px、暗化 0–80%、多图轮播（30s / 1min / 5min / 10min，交叉淡入）；
-- AI 崩溃分析（可选，自带 API Key；含本地假服务自测开关）；
-- 单实例运行、窗口位置/大小记忆、运行日志面板。
+> **仓库说明**：本仓库原为 Electron + React 版本，现已整体替换为 Avalonia 版本；旧版源码完整保留在分支 [`legacy-electron-v1`](../../tree/legacy-electron-v1)，仅作历史参考、不再维护。
 
 ---
 
-## 技术栈
+## 📖 目录
 
-| 层 | 选型 |
-| --- | --- |
-| 运行时 | .NET 8（`net8.0-windows`，自包含发布，免装 .NET） |
-| UI | Avalonia 11.2.3 + Fluent 主题 + Inter 字体（`DynamicResource` 换肤） |
-| 内嵌浏览器 | Microsoft WebView2（Core API + `NativeControlHost`，**不引用** WinForms/WPF 控件） |
-| 网络 | 自研 `HttpClient` 封装（重试/限速/断点续传/sha1 校验/代理/宽松证书开关） |
-| 数据 | 纯 JSON 文件（无数据库、无原生依赖）：`settings.json`、`accounts.json`、`versions/<id>/CMC/instance.json`、`theme.json`、`cloud.json` |
-| 打包 | `dotnet publish -r win-x64 --self-contained`（**不要**用 `PublishSingleFile`，见下） |
+- [✨ 功能特性](#sec-features)
+- [🎯 为什么又造一个启动器](#sec-why)
+- [💻 系统要求](#sec-requirements)
+- [📥 下载与安装](#sec-download)
+- [🔨 从源码构建](#sec-build)
+- [📂 项目结构](#sec-structure)
+- [🗂️ 数据目录](#sec-datadir)
+- [☁️ 云存档是怎么工作的](#sec-cloud)
+- [📚 文档](#sec-docs)
+- [❓ 常见问题](#sec-faq)
+- [🐛 已知限制](#sec-limits)
+- [🗺️ 路线图](#sec-roadmap)
+- [🤝 参与贡献](#sec-contributing)
+- [📄 开源许可](#sec-license)
+- [🙏 致谢与第三方许可](#sec-credits)
+- [⚠️ 免责声明](#sec-disclaimer)
 
 ---
 
-## 目录结构
+<a id="sec-features"></a>
 
+## ✨ 功能特性
+
+### 🚀 启动与实例
+
+| | 能力 | 说明 |
+| :-- | :-- | :-- |
+| 🎮 | 一键启动 | 版本 JSON 继承合并 → rules 求值（`os` + `features`）→ 库/资源/原生库校验补齐 → 参数拼装 → 进程启动 |
+| 📦 | 版本即实例 | `versions/<id>` 自带 `CMC/instance.json`：名称、加载器、内存、窗口、JVM/游戏参数、隔离 |
+| ☕ | Java 自动探测 | 设置 / `JAVA_HOME` / `PATH` / 各发行商目录 / `%USERPROFILE%\.jdks` / `.minecraft\runtime` / 注册表 + 同级目录补扫 |
+| ⚙️ | 启动策略 | 内存策略、GC 预设、进程优先级、启动器可见性、窗口 5 种模式（含「记住上次」）、启动前命令、自动进服 |
+| 🧾 | 日志与崩溃 | 运行日志面板 + 落盘、退出码与 `Stopping!` 判定、可选 AI 崩溃分析 |
+
+### 🧩 内容管理
+
+| | 能力 | 说明 |
+| :-- | :-- | :-- |
+| 🔌 | Mod 管理 | `.jar` ↔ `.jar.disabled` 启停、搜索、从文件安装、删除确认、元数据解析（Fabric / NeoForge / Forge / 旧 `mcmod.info`） |
+| 🎨 | 资源包 / 光影 | 启停、导入、删除；启用时只改 `options.txt` 的 `resourcePacks:` 行且**不重排** |
+| 🗺️ | 数据包 | 实例级 / **存档级**两种作用范围，按存档切换 |
+| 📤 | 导出 | `.zip`（解压即用）与 `.mrpack`（Modrinth 规范），可勾选 Mod 子项 / 配置 / 资源包 / 光影 |
+| 🖼️ | 截图 / 服务器 | 截图浏览、`servers.dat` 读写与 ping、快捷方式 |
+| 🧑‍🎨 | 皮肤 | 内置 Steve/Alex 占位、自定义皮肤，应用后自动生成本地资源包 |
+
+### 📥 下载与安装
+
+| | 能力 | 说明 |
+| :-- | :-- | :-- |
+| 🧱 | 原版 | 928 个版本，正式版 / 快照 / 远古 / 全部筛选，资源文件可选 |
+| 🧵 | 加载器 | Fabric / Quilt / Forge / NeoForge 一键安装（整合进「原版安装」卡），自动装 Java 运行时 |
+| ⏱️ | 任务中心 | 并发队列、速度与剩余时间、取消、清空已完成 |
+
+### 🛒 资源中心
+
+| | 能力 | 说明 |
+| :-- | :-- | :-- |
+| 🔎 | 双源检索 | [Modrinth](https://modrinth.com/) / [CurseForge](https://www.curseforge.com/)（后者需自备 API Key） |
+| 🗃️ | 分类过滤 | Mod / 整合包 / 资源包 / 光影 / 数据包，按游戏版本与加载器筛选 |
+| 📦 | 整合包导入 | `.mrpack`、CurseForge `manifest.json`、普通 zip，导入时自动补齐加载器 |
+| 🔄 | 更新检查 | 记录整合包来源（Modrinth 项目/版本），检查新版本并下载 |
+
+### ☁️ 云存档
+
+| | 能力 | 说明 |
+| :-- | :-- | :-- |
+| 🪄 | 内置网关 | 一键下载 / 启动 OpenList，只监听 `127.0.0.1`，admin 密码 DPAPI 加密 |
+| 🖥️ | 内嵌管理页 | WebView2 内嵌在启动器窗口，自动登录，直达 `/@manage` |
+| 🍪 | Cookie 抓取 | 带风险确认的内嵌登录 + 一键抓取 Cookie + 自动挂载到网盘驱动（含驱动名中文化） |
+| ✅ | 勾选打包 | 存档 / 设置 / 游戏设置 / 任务 / 地图 / 截图 / Mods 任选，打成一个 zip |
+| 📁 | 按整合包归档 | 远端 `<remoteDir>/<整合包>/<包名>.zip`，首次上传自动建 `mcsave` |
+| ♻️ | 安全还原 | 按整合包自动落位，同名世界先 `.bak-时间戳`，被覆盖文件备份到 `tmp/cloud/backup-*` |
+| 🌐 | 双传输 | 内置网关走 OpenList HTTP API；外部网盘走标准 WebDAV（坚果云 / Nextcloud / 群晖 / Alist…） |
+
+### 🎨 界面
+
+- 自绘无边框窗口：圆角 + 投影 + 8 向缩放 + 顶栏拖动 / 双击最大化
+- 7 套主题（暗夜绿 / 深海蓝 / 樱花粉 / 莓夜 / 森林 / 极简灰 / 明亮），全 UI 走 `DynamicResource`
+- 背景图：模糊 0–30px、暗化 0–80%、多图轮播 30s / 1min / 5min / 10min（交叉淡入）
+- 单实例运行、窗口位置与大小记忆
+
+---
+
+<a id="sec-why"></a>
+
+## 🎯 为什么又造一个启动器
+
+不是要替代谁，只是想把两件事做得更顺：
+
+1. **「版本即实例」**——很多启动器的实例管理仍以「目录」为单位，配置散落在全局；这里把一份整合包的所有状态都收敛到 `versions/<id>/CMC/`，复制目录就是复制整份实例。
+2. **云存档真的能落地**——个人网盘（夸克 / 百度 / 迅雷 / 115 / 123）没有开放 API，[OpenList](https://github.com/OpenListTeam/OpenList) 是唯一现实路径。于是把它内置进来：一键启用、内嵌管理页、Cookie 抓取自动挂载，用户不用自己部署一套。
+
+| | CMC（本项目） | 传统启动器（PCL2 / HMCL 等） |
+| :-- | :-- | :-- |
+| 技术栈 | C# / .NET 8 / Avalonia | C# WinForms（PCL2）/ JavaFX（HMCL） |
+| 实例模型 | 版本即实例，配置随目录 | 版本目录 + 全局配置 |
+| 云存档 | 内置 OpenList 网关 + WebDAV | 需自行部署 Alist/WebDAV |
+| 体积 | 自包含 ~99 MB（含运行时） | 单文件 / 需 Java |
+
+> 向 [PCL2](https://github.com/Hex-Dragon/PCL2) 与 [HMCL](https://github.com/HMCL-dev/HMCL) 致敬——交互与细节大量参考了它们。
+
+---
+
+<a id="sec-requirements"></a>
+
+## 💻 系统要求
+
+| 项 | 要求 |
+| :-- | :-- |
+| 系统 | Windows 10 1809+ / Windows 11（x64） |
+| 运行时 | 免装（自包含发布自带 .NET 8）；从源码构建需 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) |
+| 可选 | WebView2 运行时（内嵌网关管理页需要，Win11 自带；Win10 可能需 [安装](https://developer.microsoft.com/microsoft-edge/webview2/)） |
+| 游戏 | Java 8–21 均可，启动器会自动探测/下载（Forge 1.12 及更早建议 Java 8） |
+
+---
+
+<a id="sec-download"></a>
+
+## 📥 下载与安装
+
+1. 到 [Releases](../../releases) 下载 `CMC-<版本>-win-x64.zip`（若暂无 Release，可按下节自行构建）；
+2. 解压到**数据根目录的子目录**，例如：
+
+```text
+D:\Minecraft\
+├─ .minecraft\        ← 游戏数据（首次启动自动创建）
+├─ CMC\               ← 启动器配置（首次启动自动创建）
+└─ avalonia\          ← 解压到这里，运行 CmcAvalonia.exe
 ```
-cmc-avalonia/
-├─ CmcAvalonia.sln
-├─ CmcAvalonia/
-│  ├─ Core/
-│  │  ├─ Data/        CmcPaths、settings/accounts/instance 读写、NBT、servers.dat
-│  │  ├─ Launcher/    启动链、参数、Java 探测、GC/内存/窗口、日志、进程上下文
-│  │  ├─ Mods/        Mod 与资源包/光影/数据包（启停、导入、排序）
-│  │  ├─ Install/     版本 JSON、库/资源下载、Java 运行时、原版与加载器安装
-│  │  ├─ Net/         下载器、BMCLAPI/Mojang 源、限速与续传
-│  │  ├─ Content/     Modrinth / CurseForge 客户端与安装器
-│  │  ├─ Modpack/     .mrpack / CurseForge manifest / zip 导入与导出
-│  │  ├─ Cloud/       云存档（打包、还原、WebDAV / OpenList 传输、DPAPI、自测）
-│  │  ├─ Gateway/     OpenList 网关（安装、启动、管理页内嵌、Cookie 抓取、存储挂载）
-│  │  ├─ Auth/        离线 / Yggdrasil 皮肤站 / 微软设备码
-│  │  ├─ Ai/          崩溃检测、上下文采集、报告
-│  │  ├─ Updates/     Mod / 整合包更新检查
-│  │  ├─ Theming/     主题、背景图、皮肤与头像缓存
-│  │  └─ Tasks/       并发任务中心
-│  ├─ Views/
-│  │  ├─ MainWindow.*            外壳、导航、顶栏、日志
-│  │  ├─ Pages/                  启动 / 版本 / 账户 / 下载 / 资源 / 云存档 / 设置 / 更多
-│  │  └─ Dialogs/                上传勾选、还原勾选、Cookie 警告、加载提示、路径输入…
-│  ├─ Styles/AppStyles.axaml
-│  └─ app.manifest               声明 Win10/11 兼容（WebView2 原生宿主必需）
-├─ CmcGatewayBrowser/            （历史）独立浏览器助手，已并入主程序，保留源码
-└─ .gitignore
-```
+
+3. 双击 `CmcAvalonia.exe`。启动器会自动向上查找同时含 `.minecraft` 与 `CMC` 的目录作为数据根；也可用 `--root D:\Minecraft` 指定。
+
+> ⚠️ 本项目**免费开源**。如果你是通过付费渠道拿到的，说明你被骗了，请从本仓库或 Releases 重新获取。
 
 ---
 
-## 数据目录约定
+<a id="sec-build"></a>
 
-启动器**不把游戏数据放在程序目录**，而是找一个同时包含 `.minecraft` 与 `CMC` 的目录作为「数据根」：
-
-```
-<数据根>\
-├─ .minecraft\    versions\  libraries\  assets\  runtime\  saves\
-└─ CMC\           settings.json  accounts.json  theme.json  cloud.json
-                  logs\  cache\  tmp\  gateway\  ai\  background\  skins\
-```
-
-查找顺序：`--root <path>` → 环境变量 `CMC_ROOT` → 从 exe 所在目录向上最多 5 层 → exe 目录。
-因此发布产物建议放在数据根的子目录（如 `<数据根>\avalonia\`），双击即用。
-
-> **中文路径提示**：用 `PowerShell -File` 把中文 `--root` 传给 .NET 可能乱码，优先用「exe 放子目录」的方式。
-
----
-
-## 构建与运行
-
-环境：Windows 10/11 x64、[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。
+## 🔨 从源码构建
 
 ```bash
-# 构建
+git clone https://github.com/yellowanchor/cmc-launcher.git
+cd cmc-launcher
+
+# 构建（Debug）
 dotnet build CmcAvalonia.sln -c Debug --nologo
 
-# 发布（自包含，目标机免装 .NET）
-dotnet publish CmcAvalonia/CmcAvalonia.csproj -c Release -r win-x64 --self-contained true \
-  -p:PublishSingleFile=false -o dist-avalonia
+# 发布（Release，自包含，目标机免装 .NET）
+dotnet publish CmcAvalonia/CmcAvalonia.csproj -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=false -o dist-avalonia
 
 # 运行
 dist-avalonia/CmcAvalonia.exe
 ```
 
-**必须 `-p:PublishSingleFile=false`**：单文件模式在部分机器解压到 `%TEMP%` 会失败（`error code 5`）。
+> ❗**必须** `-p:PublishSingleFile=false`：单文件模式在部分机器解压 `%TEMP%` 会失败（`error code 5`）。
+
+<details>
+<summary>为什么是 C# + Avalonia？（选型记录，点击展开）</summary>
+
+| 方案 | 结论 |
+| :-- | :-- |
+| **C# + Avalonia** | ✅ 选它。与 PCL2 同语言生态；原生进程默认 Medium 完整性，不像 Electron `--no-sandbox` 会被降权导致 `ShellExecute`/`explorer` 失效 |
+| C++ / Qt6 | 性能最好，但 UI 迭代慢、构建链重 |
+| Rust + Tauri | 想保留 Web UI 可走，学习成本高 |
+| Electron（旧版） | 界面最快，但在本机 Win11 26300 带沙箱必崩 `0x80000003`，降权后 shell 能力全废 |
+
+</details>
 
 ---
 
-## 云存档与网盘网关
+<a id="sec-structure"></a>
 
-1. 「云存档 → 一键启用」：首次会从镜像下载 `openlist.exe` 到 `<数据根>/CMC/gateway/`，只监听 `127.0.0.1`；
-2. 「打开管理页」：在启动器内嵌浏览器里直接打开后台（自动登录，账号 `admin`，密码卡片上可见/可复制）；
-3. 在管理页「存储 → 添加」选夸克 / 百度 / 迅雷 / 115 / 123 等驱动，按提示扫码或填 Cookie；
-   也可以在本页用「抓取 Cookie」在启动器内登录网盘后自动抓取并挂载；
-4. 回到「云存档」点「测试连接」，状态「已启用」后即可上传/还原。
+## 📂 项目结构
 
-**风险须知**：Cookie 等同于网盘登录凭证；这类第三方驱动可能违反网盘用户协议，存在被风控/封号的风险；Cookie 会过期，需要重新抓取。本项目只在本机内处理这些数据，不上传任何服务器。
-
-外部网盘（坚果云 / Nextcloud / 群晖 / Alist 等）直接在「WebDAV 服务器」里填地址、用户名、应用密码即可，无需网关。
+```text
+cmc-launcher/
+├─ CmcAvalonia.sln
+├─ CmcAvalonia/
+│  ├─ Program.cs / App.axaml
+│  ├─ Core/
+│  │  ├─ Data/       路径、settings / accounts / instance、NBT、servers.dat
+│  │  ├─ Launcher/   启动链、参数、Java 探测、GC/内存/窗口、日志、进程
+│  │  ├─ Mods/       Mod、资源包、光影、数据包（启停 / 导入）
+│  │  ├─ Install/    版本 JSON、库与资源、Java 运行时、原版与加载器安装
+│  │  ├─ Net/        下载器、镜像源、限速与断点续传
+│  │  ├─ Content/    Modrinth / CurseForge 客户端与安装
+│  │  ├─ Modpack/    .mrpack / manifest / zip 导入与导出
+│  │  ├─ Cloud/      云存档（打包 / 还原 / 传输 / DPAPI / 自测）
+│  │  ├─ Gateway/    OpenList 网关（安装、启动、内嵌管理页、Cookie 抓取）
+│  │  ├─ Auth/       离线 / 皮肤站(Yggdrasil) / 微软设备码
+│  │  ├─ Ai/         崩溃上下文与报告
+│  │  ├─ Updates/    Mod / 整合包更新检查
+│  │  ├─ Theming/    主题、背景、皮肤与头像缓存
+│  │  └─ Tasks/      并发任务中心
+│  ├─ Views/
+│  │  ├─ MainWindow.*          外壳、导航、顶栏、日志
+│  │  ├─ Pages/                启动 / 版本 / 账户 / 下载 / 资源 / 云存档 / 设置 / 更多
+│  │  └─ Dialogs/              上传勾选、还原勾选、Cookie 警告、加载提示…
+│  ├─ Styles/AppStyles.axaml
+│  └─ app.manifest             Windows 兼容性声明（WebView2 原生宿主必需）
+├─ CmcGatewayBrowser/          （历史）独立浏览器助手，已并入主程序
+├─ docs/                       设计文档（网关 / 云存档 / 微软登录）
+├─ LICENSE
+└─ THIRD-PARTY-NOTICES.md
+```
 
 ---
 
-## 已知限制
+<a id="sec-datadir"></a>
 
-- 微软正版登录需要自备 Azure 应用客户端 ID，端到端未在真实账号上验证；
-- 云存档：真实第三方网盘只验证过本机测试服务与 OpenList 挂载，未覆盖所有网盘差异；云端列表只对 ≤4 MB 的包读内容摘要；跨整合包还原只给警告，不阻止；
+## 🗂️ 数据目录
+
+```text
+<数据根>\
+├─ .minecraft\        versions\  libraries\  assets\  runtime\  saves\
+└─ CMC\               settings.json  accounts.json  theme.json  cloud.json
+                      logs\  cache\  tmp\  gateway\  ai\  background\  skins\
+```
+
+查找顺序：`--root` → 环境变量 `CMC_ROOT` → 从 exe 目录向上最多 5 层 → exe 目录。
+
+> 💡 中文路径提示：用 `PowerShell -File` 把中文 `--root` 传给 .NET 可能乱码，优先用「exe 放子目录」的方式。
+
+---
+
+<a id="sec-cloud"></a>
+
+## ☁️ 云存档是怎么工作的
+
+```text
+┌────────────┐   ① 勾选打包      ┌──────────────┐   ② 上传    ┌─────────────────┐
+│  本机实例   │ ───────────────▶ │  zip（清单+   │ ─────────▶ │ 远端 mcsave/    │
+│ versions/x │                   │  saves/ 等）  │            │ <整合包>/包.zip │
+└────────────┘                   └──────────────┘            └─────────────────┘
+       ▲                                                              │
+       │ ④ 按整合包名还原（同名世界先 .bak-时间戳）                     │
+       └────────────────────────────── ③ 勾选下载 ───────────────────┘
+```
+
+1. **云存档 → 一键启用**：首次从镜像下载 `openlist.exe` 到 `CMC/gateway/`，只监听 `127.0.0.1`；
+2. **打开管理页**：内嵌浏览器自动登录（`admin`，密码卡片上可显示/复制）；
+3. **存储 → 添加**：选夸克 / 百度 / 迅雷 / 115 / 123，扫码或填 Cookie；也可用本页「抓取 Cookie」自动挂载；
+4. **测试连接** → 状态「已启用」后即可上传/还原。
+
+> 🔐 风险须知：Cookie 等同网盘登录凭证；第三方驱动可能违反网盘协议，存在风控/封号风险；Cookie 会过期需重抓。所有数据只在本机处理。
+>
+> 🌐 外部网盘（坚果云 / Nextcloud / 群晖 / Alist）直接在「WebDAV 服务器」填地址 + 应用密码，无需网关。
+
+---
+
+<a id="sec-docs"></a>
+
+## 📚 文档
+
+| 文档 | 内容 |
+| :-- | :-- |
+| [微软正版登录教程](docs/微软正版登录教程.md) | 从零注册 Azure 应用、拿客户端 ID、常见错误码对照 |
+| [网盘网关模块设计](docs/网盘网关模块设计.md) | 内嵌 WebView2、自动登录、Cookie 抓取与自动挂载的原理与坑 |
+| [云存档重做规格](docs/云存档重做-规格.md) | 远端布局、勾选打包、还原策略、验收项 |
+
+---
+
+<a id="sec-faq"></a>
+
+## ❓ 常见问题
+
+<details>
+<summary><b>启动后提示「打开文件夹失败 / 低完整性级别（Low IL）」？</b></summary>
+
+资源管理器不让低权限进程唤起。请从桌面快捷方式或正常双击启动；如果你是在沙箱/远程会话里运行，这是环境限制，不是 bug。
+</details>
+
+<details>
+<summary><b>进游戏是「试玩版」？</b></summary>
+
+已修：旧版把版本 JSON 里 `features.is_demo_user` 规则下的 `--demo` 当成普通参数传给游戏。现在规则求值会忽略未启用特性。
+</details>
+
+<details>
+<summary><b>Java 扫描不到我自定义目录里的 JDK？</b></summary>
+
+启动器会横向补扫「某个已知 JDK 的同级目录」（如 `G:\java\jdk17`、`G:\java\zulu21`），但会拒绝扫描盘根与 `Program Files` 等敏感目录。仍找不到时，在「设置 → Java」手动填 `java.exe` 路径。
+</details>
+
+<details>
+<summary><b>云存档上传报 403 / 没有权限？</b></summary>
+
+OpenList 的 `/dav` 对 admin 只读。内置网关已改为走 OpenList HTTP API（`/api/fs/*`），外部网盘仍走 WebDAV；确认「传输方式」为「自动」或对应项。
+</details>
+
+<details>
+<summary><b>内嵌管理页白屏？</b></summary>
+
+WebView2 控制器尺寸由原生客户区决定，已修复；若仍白屏，请确认系统已安装 WebView2 运行时（Win10 常见缺失）。
+</details>
+
+<details>
+<summary><b>微软正版登录怎么启用？</b></summary>
+
+需要你自己的 Azure 应用客户端 ID（免费注册），步骤见 [微软正版登录教程](docs/微软正版登录教程.md)。仓库不含任何密钥。
+</details>
+
+---
+
+<a id="sec-limits"></a>
+
+## 🐛 已知限制
+
+- 微软正版登录需自备 Azure 客户端 ID，未在真实账号上做端到端验证；
+- 云存档：第三方网盘兼容性未全覆盖（只验证了本机测试服务与 OpenList 挂载）；云端列表只对 ≤4 MB 的包读内容摘要；跨整合包还原只警告不阻止；
 - 资源中心：CurseForge 需 API Key；下载页 928 个版本未做虚拟化；
-- 安装包尚未带图标与版本信息（`dotnet publish` 默认 exe 图标）。
+- 安装包尚未带 exe 图标与版本信息。
 
 ---
 
-## 路线图
+<a id="sec-roadmap"></a>
 
-- [ ] 拖入整合包直接安装（拖拽到窗口即导入）
-- [ ] 资源加载动画（替代旧版 Web 动画的轻量实现）
+## 🗺️ 路线图
+
+- [ ] 拖入整合包直接安装（拖到窗口即导入）
+- [ ] 资源加载动画（轻量实现）
 - [ ] 运行日志模块化（级别/分类过滤 + 文件轮转）
 - [ ] 内置常见 AI 服务商预设（OpenAI / DeepSeek / 通义 / Kimi / 智谱 / 硅基流动 / OpenRouter / Ollama / LM Studio）
 - [ ] 内置本地 Agent 探测（workbuddy / dsh / codex / claude），崩溃报告直接交给它分析
 
----
-
-## 开源许可
-
-本项目源码采用 **MIT License**，见 [LICENSE](LICENSE)。
-
-> 注意：MIT 只覆盖本仓库内的**源码**。Minecraft 游戏本体、游戏素材、第三方启动器/网盘服务、第三方库都不在授权范围内，各自遵循其原始许可（见下节）。
+欢迎在 [Issues](../../issues) 里投票或补充。
 
 ---
 
-## 第三方组件与致谢
+<a id="sec-contributing"></a>
 
-感谢以下项目与服务，本启动器才能工作。表中「许可」按其官方仓库/站点标注整理，**以各自最新声明为准**。
+## 🤝 参与贡献
 
-| 组件 / 服务 | 用途 | 许可 / 条款 | 链接 |
-| --- | --- | --- | --- |
-| [Avalonia](https://avaloniaui.net/) | UI 框架 | MIT | https://github.com/AvaloniaUI/Avalonia |
-| [.NET](https://dotnet.microsoft.com/) | 运行时 | MIT | https://github.com/dotnet/runtime |
-| [Microsoft WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) | 内嵌浏览器（网关管理页） | 微软 WebView2 运行时分发条款 | https://learn.microsoft.com/microsoft-edge/webview2/ |
-| [OpenList](https://github.com/OpenListTeam/OpenList) | 本地网盘网关（**运行时下载，不随仓库分发**） | AGPL-3.0 | https://github.com/OpenListTeam/OpenList |
-| [authlib-injector](https://github.com/yushijinhun/authlib-injector) | 皮肤站登录注入（**运行时下载**） | GPL-3.0 | https://github.com/yushijinhun/authlib-injector |
-| [Modrinth API](https://docs.modrinth.com/) | 资源检索与整合包规范（`.mrpack`） | Modrinth API 使用条款 | https://modrinth.com/ |
-| [CurseForge API](https://docs.curseforge.com/) | 资源检索 | CurseForge 第三方 API 条款 | https://www.curseforge.com/ |
-| [BMCLAPI](https://bmclapi2.bangbang93.com/) | 国内 Minecraft 资源镜像 | 由镜像方提供，遵守其使用说明 | https://bmclapi2.bangbang93.com/ |
-| [LittleSkin](https://littleskin.cn/) 等皮肤站 | 皮肤站账户与皮肤（Yggdrasil 协议） | 由各站点条款约束 | https://littleskin.cn/ |
-| [Inter](https://rsms.me/inter/) | UI 字体 | SIL Open Font License 1.1 | https://rsms.me/inter/ |
+1. Fork 本仓库，从 `main` 切分支（`feat/xxx`、`fix/xxx`）；
+2. 提交前请确保 `dotnet build CmcAvalonia.sln -c Debug` **0 error**；
+3. PR 描述里写清：改了什么、为什么、怎么验证（截图/日志）；
+4. 涉及 UI 的改动请附截图（注意打码账户信息）。
 
-**特别说明**：OpenList 与 authlib-injector 采用 **AGPL-3.0 / GPL-3.0**，本项目**不修改、不内联、不随源码仓库分发**它们，只在用户点击时从官方/镜像地址下载可执行文件并在本机运行，通过 HTTP 接口调用。如果你再分发包含它们的安装包，需要自行遵守其许可（提供对应源码等）。
+发现 bug 请提供：系统版本、启动器版本、日志 `CMC/logs/latest.log` 片段（**请脱敏**，不要贴 token/密码）。
 
 ---
 
-## 素材、商标与侵权说明
+<a id="sec-license"></a>
 
-### 1. 商标与游戏本体
-- **Minecraft** 是 Microsoft Corporation / Mojang Studios 的注册商标与作品；
-- 本项目是**第三方非官方启动器**，与 Mojang、Microsoft、PCL、HMCL、OpenList 官方**均无隶属或背书关系**；
-- 本仓库**不包含**任何 Minecraft 游戏本体、客户端 jar、资源/音效/语言文件、Mod、整合包、皮肤包；这些内容一律由用户在本地提供，或从官方/第三方服务按其条款获取；
+## 📄 开源许可
+
+本仓库源码采用 **MIT License**，见 [LICENSE](LICENSE)。
+
+> MIT 只覆盖本仓库**源码**。Minecraft 游戏本体与素材、第三方启动器/网盘服务、第三方库各遵循其原始许可（见下）。
+
+---
+
+<a id="sec-credits"></a>
+
+## 🙏 致谢与第三方许可
+
+| 组件 / 服务 | 用途 | 许可 / 条款 |
+| :-- | :-- | :-- |
+| [Avalonia](https://avaloniaui.net/) | UI 框架 | MIT |
+| [.NET](https://dotnet.microsoft.com/) | 运行时 | MIT |
+| [Microsoft WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) | 内嵌浏览器 | 微软 WebView2 分发条款 |
+| [OpenList](https://github.com/OpenListTeam/OpenList) | 本机网盘网关（**运行时下载，不随仓库分发**） | **AGPL-3.0** |
+| [authlib-injector](https://github.com/yushijinhun/authlib-injector) | 皮肤站登录注入（**运行时下载**） | **GPL-3.0** |
+| [Modrinth API](https://docs.modrinth.com/) | 资源检索、`.mrpack` 规范 | Modrinth API 条款 |
+| [CurseForge API](https://docs.curseforge.com/) | 资源检索 | CurseForge 第三方 API 条款 |
+| [BMCLAPI](https://bmclapi2.bangbang93.com/) | 国内镜像 | 镜像方使用说明 |
+| [LittleSkin](https://littleskin.cn/) 等皮肤站 | 皮肤站账户/皮肤 | 各站点条款 |
+| [Inter](https://rsms.me/inter/) | UI 字体 | SIL OFL 1.1 |
+
+> ⚖️ **AGPL / GPL 提醒**：OpenList(AGPL-3.0) 与 authlib-injector(GPL-3.0) **不内联、不随本仓库分发**，仅在用户点击时下载到本机运行、通过 HTTP 调用。若你要分发**包含**它们的安装包，请自行履行对应许可义务（提供源码、许可文本、修改说明等）。
+
+**特别感谢**：[PCL2](https://github.com/Hex-Dragon/PCL2)（龙腾猫跃）、[HMCL](https://github.com/HMCL-dev/HMCL) 的交互与工程实践；[OpenList](https://github.com/OpenListTeam/OpenList) / Alist 社区；[Modrinth](https://modrinth.com/)、[CurseForge](https://www.curseforge.com/)、[BMCLAPI](https://bmclapi2.bangbang93.com/) 的开放接口；以及所有 Mod / 整合包 / 皮肤作者。
+
+---
+
+<a id="sec-disclaimer"></a>
+
+## ⚠️ 免责声明
+
+### 商标与游戏本体
+
+- **Minecraft** 是 Microsoft Corporation / Mojang Studios 的注册商标与作品；本项目是**第三方非官方启动器**，与 Mojang、Microsoft、PCL、HMCL、OpenList 官方**均无隶属或背书关系**；
+- 本仓库**不包含**任何 Minecraft 游戏本体、客户端 jar、资源/音效/语言文件、Mod、整合包、皮肤包；这些内容由用户本地提供或从官方/第三方按其条款获取；
 - 使用原版登录与多人游戏需要**正版账号**；离线模式仅供个人测试与自建服务器使用，请遵守 [Minecraft 使用条款](https://www.minecraft.net/eula)。
 
-### 2. 内置占位素材
-- `Core/Theming/BuiltinSkins.cs` 内含 **Steve / Alex 的 64×64 默认皮肤**（Mojang 默认皮肤），仅作为「离线账户无自定义皮肤」时的**占位渲染**，不含任何付费或第三方作者素材；如权利人要求，可立即移除或改为纯色占位；
-- UI 图标/配色为自制，未使用 PCL、HMCL 等启动器的图标与界面素材。
+### 内置占位素材
 
-### 3. 不随仓库分发的素材
-- 旧 Electron 版曾使用的**背景壁纸、整合包封面、Mod 图标**等（多为第三方版权作品）**未**进入本仓库；本仓库的 README 也不使用这类图片；
-- 用户在本机设置的背景图、皮肤、截图、存档，均只存在于用户自己的数据目录，不进版本库。
+- `Core/Theming/BuiltinSkins.cs` 内含 **Steve / Alex 默认皮肤**（Mojang 默认皮肤），仅作离线账户的**占位头像**；如权利人要求，可立即移除或改为纯色占位；
+- UI 图标与配色为自制，未使用 PCL、HMCL 等启动器的图标与界面素材；
+- 旧版曾用到的壁纸、整合包封面、Mod 图标等第三方素材**未**进入本仓库，本 README 也不使用这类图片。
 
-### 4. 侵权处理
-如果你是本仓库中某项素材/代码/名称的权利人，认为使用不当：
-1. 请在 Issues 中提出（或邮件联系仓库维护者），说明**具体文件/位置 + 权利证明 + 期望处理方式**；
-2. 我们会在**核实后 72 小时内**删除、替换或补充授权说明；
-3. 对明显侵权的素材，采取「先下架、再沟通」的原则。
+### 侵权处理
 
-### 5. 免责声明
-本项目按 **“AS IS”** 提供，不附带任何明示或暗示担保。使用本软件造成的**存档损坏、账号被风控/封禁、数据丢失、违反第三方服务条款**等后果，由使用者自行承担；请务必先备份 `saves/` 与账户配置。
+如认为本仓库内容侵犯你的权利，请通过 Issues（或邮件）提供**具体文件路径 + 权利证明 + 期望处理方式**，我们核实后 **72 小时内**下架、替换或补充授权说明；明显侵权内容采取「先下架、再沟通」。
+
+### 使用风险
+
+本项目按 **“AS IS”** 提供，不附带任何明示或暗示担保。使用本软件造成的**存档损坏、账号被风控/封禁、数据丢失、违反第三方服务条款**等后果由使用者自行承担；请务必先备份 `saves/` 与账户配置。
 
 ---
 
-## 文档
+<div align="center">
 
-- [微软正版登录（Azure 客户端 ID）配置教程](docs/微软正版登录教程.md)
-- [网盘网关模块设计](docs/网盘网关模块设计.md)（内嵌 WebView2、自动登录、Cookie 抓取与自动挂载）
-- [云存档重做规格](docs/云存档重做-规格.md)（远端布局、勾选打包、还原策略）
+**如果这个项目对你有帮助，欢迎点个 ⭐ Star**
 
----
+Made with ❤️ for Minecraft Java Edition · 非官方项目
 
-## 致谢
-
-- 思路与交互大量参考 [PCL2](https://github.com/Hex-Dragon/PCL2)（作者 龙腾猫跃）与 [HMCL](https://github.com/HMCL-dev/HMCL)，向这些长期维护的开源启动器致敬；
-- 感谢 [OpenList](https://github.com/OpenListTeam/OpenList) / Alist 社区提供的网关能力，让个人网盘同步成为可能；
-- 感谢 [Modrinth](https://modrinth.com/)、[CurseForge](https://www.curseforge.com/)、[BMCLAPI](https://bmclapi2.bangbang93.com/) 提供的公开接口与镜像；
-- 感谢所有 Mod / 整合包 / 皮肤作者——没有他们的作品，启动器毫无意义。
-
----
-
-<p align="center">Made with ❤️ for Minecraft Java Edition · 非官方项目</p>
+</div>
