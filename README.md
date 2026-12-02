@@ -11,7 +11,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.0-FF7FA6?style=flat-square)](../../commits/main)
 [![Stars](https://img.shields.io/github/stars/yellowanchor/cmc-launcher?style=flat-square&color=FFD166)](../../stargazers)
 
-[功能](#sec-features) · [下载](#sec-download) · [构建](#sec-build) · [文档](#sec-docs) · [FAQ](#sec-faq) · [路线图](#sec-roadmap) · [致谢](#sec-credits) · [免责](#sec-disclaimer)
+[预览](#sec-shots) · [功能](#sec-features) · [下载](#sec-download) · [构建](#sec-build) · [文档](#sec-docs) · [FAQ](#sec-faq) · [路线图](#sec-roadmap) · [致谢](#sec-credits) · [免责](#sec-disclaimer)
 
 </div>
 
@@ -25,8 +25,29 @@
 
 ---
 
+<a id="sec-shots"></a>
+
+## 🖼️ 界面预览
+
+<div align="center">
+
+| 下载与安装 | 主题与背景 |
+| :--: | :--: |
+| <img src="docs/screenshots/download.png" width="440" alt="下载页"> | <img src="docs/screenshots/themes.png" width="440" alt="主题"> |
+
+| 云存档（内置网关 + WebDAV） |
+| :--: |
+| <img src="docs/screenshots/cloud.png" width="620" alt="云存档"> |
+
+<sub>截图为本机实拍并遮蔽了磁盘路径；不含任何账号令牌或第三方素材。[说明](docs/screenshots/README.md)</sub>
+
+</div>
+
+---
+
 ## 📖 目录
 
+- [🖼️ 界面预览](#sec-shots)
 - [✨ 功能特性](#sec-features)
 - [🎯 为什么又造一个启动器](#sec-why)
 - [💻 系统要求](#sec-requirements)
