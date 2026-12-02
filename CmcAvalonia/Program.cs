@@ -33,6 +33,23 @@ internal static class Program
         // 抢占规则（SetForegroundWindow 只对前台进程/刚收到输入者生效）经常把它吃掉，
         // 结果是「点了图标什么都没发生」。成本高于收益，宁可在第二个窗口里说清楚。
         var paths = CmcPaths.Resolve(args);
+
+        // 调试用：`CmcAvalonia.exe --scan-java` 把扫描到的 Java 打到控制台就退出。
+        // 存在的意义是「不打开界面也能核对扫描结果」——Java 扫描的坑（哪些发行商目录没覆盖）
+        // 只有拿真机输出比对才看得出来。
+        if (Array.Exists(args, a => string.Equals(a, "--scan-java", StringComparison.OrdinalIgnoreCase)))
+        {
+            var current = string.Empty;
+            try { current = CmcSettings.Load(paths).JavaPath ?? string.Empty; } catch { /* 忽略 */ }
+
+            foreach (var item in JavaScanner.Scan(paths, current))
+            {
+                Console.WriteLine($"{item.Source}\t{item.Path}");
+            }
+
+            return;
+        }
+
         Mutex? singleInstance = TryAcquireSingleInstance();
         if (singleInstance is null)
         {

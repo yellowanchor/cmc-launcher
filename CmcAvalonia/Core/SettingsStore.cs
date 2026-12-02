@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -193,131 +193,11 @@ public sealed class SettingsStore
     /// 扫常见安装位置里的 java.exe，供设置页「扫描」按钮列出。
     /// 只返回真实存在的文件，去重且保持顺序；任何目录没权限都只是跳过，不抛异常。
     /// </summary>
-    public static List<JavaCandidate> ScanJava(CmcPaths paths, string current)
-    {
-        var results = new List<JavaCandidate>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void Add(string? path, string source)
-        {
-            if (string.IsNullOrWhiteSpace(path)) return;
-            string full;
-            try
-            {
-                full = Path.GetFullPath(path.Trim().Trim('"'));
-            }
-            catch
-            {
-                return;
-            }
-
-            try
-            {
-                if (!File.Exists(full)) return;
-            }
-            catch
-            {
-                return;
-            }
-
-            if (!seen.Add(full)) return;
-            results.Add(new JavaCandidate(full, source));
-        }
-
-        foreach (var item in JavaHomes(paths, current))
-        {
-            Add(item.Path, item.Source);
-        }
-
-        return results;
-    }
-
-    private static IEnumerable<(string Path, string Source)> JavaHomes(CmcPaths paths, string current)
-    {
-        // 1) 当前设置里的路径优先列出，方便用户确认「我现在用的是这个」
-        if (!string.IsNullOrWhiteSpace(current))
-        {
-            yield return (ExpandJavaPath(current), "当前设置");
-        }
-
-        // 2) 环境变量 JAVA_HOME
-        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
-        if (!string.IsNullOrWhiteSpace(javaHome))
-        {
-            yield return (Path.Combine(javaHome, "bin", "java.exe"), "JAVA_HOME");
-        }
-
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-        foreach (var home in EnumerateJavaHomes(programFiles, "Java", "Program Files\\Java"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "Program Files\\Java");
-        }
-
-        foreach (var home in EnumerateJavaHomes(programFiles, "Eclipse Adoptium", "Eclipse Adoptium"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "Eclipse Adoptium");
-        }
-
-        foreach (var home in EnumerateJavaHomes(programFiles, "Eclipse Foundation", "Eclipse Foundation"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "Eclipse Foundation");
-        }
-
-        foreach (var home in EnumerateJavaHomes(programFiles, "Microsoft", "Program Files\\Microsoft"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "Microsoft OpenJDK");
-        }
-
-        foreach (var home in EnumerateJavaHomes(programFilesX86, "Java", "Program Files (x86)\\Java"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "Program Files (x86)\\Java");
-        }
-
-        foreach (var home in EnumerateJavaHomes(Path.Combine(localAppData, "Programs", "Eclipse Adoptium"), "Eclipse Adoptium", "用户目录\\Eclipse Adoptium"))
-        {
-            yield return (Path.Combine(home, "bin", "java.exe"), "用户目录\\Eclipse Adoptium");
-        }
-
-        // 3) 两个可能的 .minecraft\runtime（旧版在 %APPDATA%，便携版在数据根）
-        foreach (var gameDir in new[] { Path.Combine(appData, ".minecraft"), paths.GameDir })
-        {
-            foreach (var home in EnumerateRuntimeHomes(gameDir))
-            {
-                yield return (Path.Combine(home, "bin", "java.exe"), ".minecraft\\runtime");
-            }
-        }
-    }
-
-    /// <summary>枚举 <paramref name="parent"/> 下的 JDK 目录（如 Java\jdk-17、Eclipse Adoptium\jdk-17.0.9.9-hotspot）。</summary>
-    private static IEnumerable<string> EnumerateJavaHomes(string parent, string child, string source)
-    {
-        var root = Path.Combine(parent, child);
-        foreach (var dir in SafeDirectories(root))
-        {
-            yield return dir;
-        }
-
-        // Microsoft 的目录名就是 jdk-17.0.9.5，没有中间那层；上面已经覆盖
-        _ = source;
-    }
-
-    /// <summary>runtime 下有两层结构：runtime\&lt;组件&gt;\&lt;平台&gt;\bin\java.exe，两种层级都试。</summary>
-    private static IEnumerable<string> EnumerateRuntimeHomes(string gameDir)
-    {
-        var runtime = Path.Combine(gameDir, "runtime");
-        foreach (var first in SafeDirectories(runtime))
-        {
-            if (File.Exists(Path.Combine(first, "bin", "java.exe"))) yield return first;
-            foreach (var second in SafeDirectories(first))
-            {
-                if (File.Exists(Path.Combine(second, "bin", "java.exe"))) yield return second;
-            }
-        }
-    }
+    /// <summary>
+    /// 扫描本机 Java。真正的多来源枚举在 <see cref="JavaScanner"/>（JAVA_HOME / PATH / 各发行商目录 /
+    /// .jdks / scoop / .minecraft\runtime / 注册表）；这里保留原签名，避免调用方到处改。
+    /// </summary>
+    public static List<JavaCandidate> ScanJava(CmcPaths paths, string current) => JavaScanner.Scan(paths, current);
 
     /// <summary>安全地列子目录：无权限 / 不存在都返回空集合，不抛异常。</summary>
     private static IEnumerable<string> SafeDirectories(string path)

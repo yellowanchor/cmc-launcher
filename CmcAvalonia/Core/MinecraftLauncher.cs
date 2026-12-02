@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CmcAvalonia.Core.Ai;
+using CmcAvalonia.Core.Install;
 
 namespace CmcAvalonia.Core;
 
@@ -712,32 +713,11 @@ public sealed class MinecraftLauncher
         }
     }
 
-    private static bool Allowed(JsonArray? rules)
-    {
-        if (rules is null || rules.Count == 0) return true;
-        var allowed = false;
-        foreach (var rule in rules.OfType<JsonObject>())
-        {
-            var action = rule["action"]?.GetValue<string>() ?? "allow";
-            var os = rule["os"] as JsonObject;
-            if (os is null)
-            {
-                allowed = action == "allow";
-                continue;
-            }
-
-            var osName = os["name"]?.GetValue<string>();
-            var matches = osName switch
-            {
-                null => true,
-                "osx" => false,
-                _ => string.Equals(osName, OS, StringComparison.OrdinalIgnoreCase)
-            };
-
-            if (matches) allowed = action == "allow";
-        }
-        return allowed;
-    }
+    // 规则判定统一走 Core/Install/Maven.cs 的 RuleMatcher：那条实现会处理 os.arch / os.version 和
+    // features（我们从不开启 has_custom_resolution、is_demo_user 这些特性）。
+    // 旧实现只看 os.name、无视 features，于是版本 json 里「feature 允许才传」的 --demo 被当成普通参数
+    // 传给游戏——这就是「离线启动进去显示试玩版」的根因。
+    private static bool Allowed(JsonArray? rules) => RuleMatcher.Allowed(rules);
 
     private static string OS =>
         OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "osx" : "linux";
