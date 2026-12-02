@@ -36,7 +36,6 @@
           <Button x:Name="NavVersion" Classes="nav" Content="版本" Click="OnNavVersion" />
           <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
           <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
-          <Button x:Name="NavResource" Classes="nav" Content="资源" Click="OnNavResource" />
           <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
           <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
         </StackPanel>

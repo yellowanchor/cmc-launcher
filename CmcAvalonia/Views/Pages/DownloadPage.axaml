@@ -2,147 +2,134 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CmcAvalonia.Views.Pages.DownloadPage"
              x:CompileBindings="False">
-  <Grid RowDefinitions="Auto,*">
-    <!-- 标题 + 顶部状态行 -->
-    <StackPanel Grid.Row="0" Spacing="4" Margin="4,0,4,12">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- 标题 + 顶部状态行 + 原版/资源 分段按钮 -->
+    <StackPanel Grid.Row="0" Spacing="8" Margin="4,0,4,10">
       <TextBlock Classes="section" FontSize="16" Text="下载" />
       <TextBlock x:Name="StatusLine" Classes="muted" TextWrapping="Wrap"
                  Text="Java：检查中… · 下载源：镜像 · 并发 4 · 限速 无" />
+      <Border Background="#0B1018" BorderBrush="#1D2937" BorderThickness="1"
+              CornerRadius="9" Padding="3" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button x:Name="PageTabVanilla" Classes="tab active" Content="原版" Click="OnPageTabVanillaClicked" />
+          <Button x:Name="PageTabResource" Classes="tab" Content="资源" Click="OnPageTabResourceClicked" />
+        </StackPanel>
+      </Border>
     </StackPanel>
 
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-      <StackPanel Spacing="12">
+    <!-- 内容区：原版 tab（版本列表 + 安装卡）/ 资源 tab（内嵌资源中心） -->
+    <Grid Grid.Row="1">
+      <ScrollViewer x:Name="VanillaPane" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+        <StackPanel Spacing="10">
 
-        <!-- ==================== 原版 ==================== -->
-        <Border Classes="card">
-          <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Classes="section" Text="Minecraft 原版" />
-              <TextBlock Grid.Column="1" x:Name="ManifestInfo" Classes="muted" VerticalAlignment="Center"
-                         Text="正在读取版本清单…" />
-            </Grid>
-
-            <!-- 最新正式版 / 最新预览版 快捷卡 -->
-            <Grid ColumnDefinitions="*,*">
-              <Button Grid.Column="0" x:Name="QuickReleaseButton" Classes="quick" Click="OnQuickReleaseClicked">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="muted" Text="最新正式版" />
-                  <TextBlock x:Name="QuickReleaseVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
-                  <TextBlock x:Name="QuickReleaseDate" Classes="tiny" Text="" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Column="1" x:Name="QuickSnapshotButton" Classes="quick" Margin="10,0,0,0" Click="OnQuickSnapshotClicked">
-                <StackPanel Spacing="2">
-                  <TextBlock Classes="muted" Text="最新预览版" />
-                  <TextBlock x:Name="QuickSnapshotVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
-                  <TextBlock x:Name="QuickSnapshotDate" Classes="tiny" Text="" />
-                </StackPanel>
-              </Button>
-            </Grid>
-
-            <!-- 类型切换 + 搜索 -->
-            <Grid ColumnDefinitions="Auto,*">
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                <Button x:Name="TabRelease" Classes="tab active" Content="正式版" Click="OnTypeReleaseClicked" />
-                <Button x:Name="TabSnapshot" Classes="tab" Content="快照" Click="OnTypeSnapshotClicked" />
-                <Button x:Name="TabOld" Classes="tab" Content="远古版本" Click="OnTypeOldClicked" />
-                <Button x:Name="TabAll" Classes="tab" Content="全部" Click="OnTypeAllClicked" />
-              </StackPanel>
-              <TextBox Grid.Column="1" x:Name="SearchBox" Classes="field" Margin="10,0,0,0" VerticalAlignment="Center"
-                       Watermark="搜索版本号…" TextChanged="OnSearchTextChanged" />
-            </Grid>
-
-            <ListBox x:Name="VersionList" Classes="versions" MaxHeight="230" MinHeight="120"
-                     SelectionChanged="OnVersionSelectionChanged" />
-
-            <!-- 选中后的安装卡 -->
-            <Border x:Name="VanillaInstallCard" IsVisible="False" Background="#0E1620"
-                    BorderBrush="#1D2937" BorderThickness="1" CornerRadius="10" Padding="12">
+          <!-- ==================== 原版 / 加载器安装 ==================== -->
+          <Border Classes="card" Padding="16,12">
+            <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Spacing="7">
-                  <TextBlock x:Name="VanillaPickText" FontSize="13" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
-                  <TextBox x:Name="VanillaNameBox" Classes="field" Watermark="版本名（默认与版本号相同）" />
-                  <TextBlock x:Name="VanillaPathText" Classes="muted" TextWrapping="Wrap" Text="将写入 versions/…" />
-                  <CheckBox x:Name="VanillaAssetsCheck">
-                    <TextBlock TextWrapping="Wrap" FontSize="12"
-                               Text="同时下载资源文件（约 300 MB；不下载也能进游戏，但方块与音效会缺失，首次安装建议勾选）" />
-                  </CheckBox>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="6" Margin="14,0,0,0" VerticalAlignment="Center">
-                  <Button x:Name="VanillaInstallButton" Classes="primary" Content="开始安装" Click="OnVanillaInstallClicked" />
-                  <TextBlock x:Name="VanillaHint" Classes="tiny" MaxWidth="150" TextWrapping="Wrap" Text="" />
-                </StackPanel>
+                <TextBlock Grid.Column="0" Classes="section" Text="Minecraft 安装" />
+                <TextBlock Grid.Column="1" x:Name="ManifestInfo" Classes="muted" VerticalAlignment="Center"
+                           Text="正在读取版本清单…" />
               </Grid>
-            </Border>
-          </StackPanel>
-        </Border>
 
-        <!-- ==================== 加载器 ==================== -->
-        <Border Classes="card">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="section" Text="加载器" />
-            <TextBlock x:Name="LoaderBaseText" Classes="muted" TextWrapping="Wrap"
-                       Text="先在上方选一个原版版本，再选加载器与加载器版本。" />
+              <!-- 最新正式版 / 最新预览版 快捷卡 -->
+              <Grid ColumnDefinitions="*,*">
+                <Button Grid.Column="0" x:Name="QuickReleaseButton" Classes="quick" Click="OnQuickReleaseClicked">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="muted" Text="最新正式版" />
+                    <TextBlock x:Name="QuickReleaseVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
+                    <TextBlock x:Name="QuickReleaseDate" Classes="tiny" Text="" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" x:Name="QuickSnapshotButton" Classes="quick" Margin="10,0,0,0" Click="OnQuickSnapshotClicked">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="muted" Text="最新预览版" />
+                    <TextBlock x:Name="QuickSnapshotVersion" FontSize="17" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
+                    <TextBlock x:Name="QuickSnapshotDate" Classes="tiny" Text="" />
+                  </StackPanel>
+                </Button>
+              </Grid>
 
-            <Grid ColumnDefinitions="150,220,*">
-              <ComboBox Grid.Column="0" x:Name="LoaderKindBox" Classes="field" HorizontalAlignment="Stretch"
-                        SelectionChanged="OnLoaderKindChanged" />
-              <ComboBox Grid.Column="1" x:Name="LoaderVersionBox" Classes="field" Margin="10,0,0,0" HorizontalAlignment="Stretch"
-                        SelectionChanged="OnLoaderVersionChanged" />
-              <TextBlock Grid.Column="2" x:Name="LoaderStatusText" Classes="muted" Margin="10,0,0,0" VerticalAlignment="Center"
-                         TextWrapping="Wrap" Text="" />
-            </Grid>
+              <!-- 类型切换 + 搜索 -->
+              <Grid ColumnDefinitions="Auto,*">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                  <Button x:Name="TabRelease" Classes="tab active" Content="正式版" Click="OnTypeReleaseClicked" />
+                  <Button x:Name="TabSnapshot" Classes="tab" Content="快照" Click="OnTypeSnapshotClicked" />
+                  <Button x:Name="TabOld" Classes="tab" Content="远古版本" Click="OnTypeOldClicked" />
+                  <Button x:Name="TabAll" Classes="tab" Content="全部" Click="OnTypeAllClicked" />
+                </StackPanel>
+                <TextBox Grid.Column="1" x:Name="SearchBox" Classes="field" Margin="10,0,0,0" VerticalAlignment="Center"
+                         Watermark="搜索版本号…" TextChanged="OnSearchTextChanged" />
+              </Grid>
 
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Grid.Column="0" Spacing="7">
-                <TextBox x:Name="LoaderNameBox" Classes="field" Watermark="版本名（默认自动生成）" />
-                <TextBlock x:Name="LoaderPathText" Classes="muted" TextWrapping="Wrap" Text="将写入 versions/…" />
-                <CheckBox x:Name="LoaderAssetsCheck">
-                  <TextBlock TextWrapping="Wrap" FontSize="12" Text="同时下载资源文件（约 300 MB）" />
-                </CheckBox>
-              </StackPanel>
-              <Button Grid.Column="1" x:Name="LoaderInstallButton" Classes="primary" Margin="14,0,0,0" Content="安装加载器"
-                      VerticalAlignment="Center" Click="OnLoaderInstallClicked" />
-            </Grid>
-          </StackPanel>
-        </Border>
+              <!-- 左：版本列表；右：安装卡（加载器只是原版安装卡里的选项） -->
+              <Grid ColumnDefinitions="*,Auto">
+                <ListBox Grid.Column="0" x:Name="VersionList" Classes="versions" MaxHeight="300" MinHeight="220"
+                         VerticalAlignment="Top" SelectionChanged="OnVersionSelectionChanged" />
 
-        <!-- ==================== 任务 ==================== -->
-        <Border Classes="card">
-          <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Classes="section" Text="任务" />
-              <Button Grid.Column="1" Classes="ghost tiny" Content="清空已完成" Click="OnClearFinishedClicked" />
-            </Grid>
+                <Border Grid.Column="1" x:Name="InstallCard" Width="560" Margin="12,0,0,0"
+                        VerticalAlignment="Top" IsVisible="False" Background="#0E1620"
+                        BorderBrush="#1D2937" BorderThickness="1" CornerRadius="10" Padding="12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                      <TextBlock x:Name="PickText" FontSize="13" FontWeight="SemiBold" Foreground="#E6EDF6" Text="—" />
 
-            <ProgressBar x:Name="TotalBar" Minimum="0" Maximum="1" Value="0" Height="6"
-                         Background="#1D2937" Foreground="#3DD68C" />
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" x:Name="TotalText" Classes="muted" Text="暂无任务" />
-              <TextBlock Grid.Column="1" x:Name="TotalSpeedText" Classes="muted" Text="" />
-            </Grid>
+                      <Grid ColumnDefinitions="*,*">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                          <TextBlock Classes="muted" Text="加载器" />
+                          <ComboBox x:Name="LoaderKindBox" Classes="field" HorizontalAlignment="Stretch"
+                                    SelectionChanged="OnLoaderKindChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="4">
+                          <TextBlock Classes="muted" Text="加载器版本" />
+                          <ComboBox x:Name="LoaderVersionBox" Classes="field" HorizontalAlignment="Stretch"
+                                    SelectionChanged="OnLoaderVersionChanged" />
+                        </StackPanel>
+                      </Grid>
 
-            <StackPanel x:Name="TaskList" Spacing="8" />
-          </StackPanel>
-        </Border>
-
-        <!-- ==================== 社区资源 ==================== -->
-        <Border Classes="card" Background="#0A1119">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="4">
-              <TextBlock Classes="section" Text="社区资源" />
-              <TextBlock Classes="muted" TextWrapping="Wrap"
-                         Text="Modrinth / CurseForge 的 Mod、整合包、资源包、光影、数据包：搜索 + 一键安装到指定实例。" />
+                      <TextBox x:Name="NameBox" Classes="field"
+                               Watermark="版本名（原版默认与版本号相同，加载器默认自动生成）" />
+                      <TextBlock x:Name="PathText" Classes="muted" TextWrapping="Wrap" Text="将写入 versions/…" />
+                      <TextBlock x:Name="LoaderStatusText" Classes="tiny" TextWrapping="Wrap" Text="" />
+                      <CheckBox x:Name="AssetsCheck">
+                        <TextBlock TextWrapping="Wrap" FontSize="12"
+                                   Text="同时下载资源文件（约 300 MB；不下载也能进游戏，但方块与音效会缺失，首次安装建议勾选）" />
+                      </CheckBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6" Margin="14,0,0,0" VerticalAlignment="Center">
+                      <Button x:Name="InstallButton" Classes="primary" Content="安装原版" Click="OnInstallClicked" />
+                      <TextBlock x:Name="InstallHint" Classes="tiny" MaxWidth="150" TextWrapping="Wrap" Text="" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Button x:Name="ImportPackButton" Classes="ghost" Content="导入整合包" Click="OnImportPackClicked" />
-              <Button x:Name="OpenResourceButton" Classes="primary" Content="打开资源中心" Click="OnOpenResourceClicked" />
-            </StackPanel>
-          </Grid>
-        </Border>
+          </Border>
 
-        <Border Height="8" Background="Transparent" />
-      </StackPanel>
-    </ScrollViewer>
+        </StackPanel>
+      </ScrollViewer>
+
+      <ContentControl x:Name="ResourceHost" IsVisible="False" />
+    </Grid>
+
+    <!-- ==================== 任务中心：常驻底部，两个 tab 都能看到 ==================== -->
+    <Border Grid.Row="2" x:Name="TaskCard" Classes="card" Padding="14,10" Margin="0,10,0,0" MaxHeight="210">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0" Classes="section" FontSize="13" Text="任务" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="ghost tiny" Content="清空已完成" Click="OnClearFinishedClicked" />
+        </Grid>
+
+        <ProgressBar Grid.Row="1" x:Name="TotalBar" Minimum="0" Maximum="1" Value="0" Height="6" Margin="0,8,0,0"
+                     Background="#1D2937" Foreground="#3DD68C" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+          <TextBlock Grid.Column="0" x:Name="TotalText" Classes="muted" Text="暂无任务" />
+          <TextBlock Grid.Column="1" x:Name="TotalSpeedText" Classes="muted" Text="" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="3" MaxHeight="110" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="TaskList" Spacing="8" />
+        </ScrollViewer>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

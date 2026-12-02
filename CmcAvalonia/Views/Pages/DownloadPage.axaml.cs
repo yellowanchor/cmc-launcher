@@ -18,8 +18,9 @@ using TaskStatus = CmcAvalonia.Core.Tasks.TaskStatus;
 namespace CmcAvalonia.Views.Pages;
 
 /// <summary>
-/// 下载页（旧版 P5 任务中心 + P6 下载流程）：
-/// 原版安装卡（版本清单 + 快捷卡 + 安装选项）、加载器卡（Fabric/Quilt/Forge/NeoForge）、任务卡（总进度 + 逐任务进度）。
+/// 下载页（原版/资源两个 tab）：
+/// 原版 tab = 版本清单 + 统一的安装卡（加载器下拉里「原版 / Fabric / Quilt / Forge / NeoForge」）；
+/// 资源 tab = 内嵌现有 <see cref="ResourcePage"/>（懒创建一次，之后保留状态）；任务中心常驻底部。
 /// </summary>
 public partial class DownloadPage : UserControl, ILauncherPage
 {
@@ -54,8 +55,6 @@ public partial class DownloadPage : UserControl, ILauncherPage
     private readonly CmcPaths _paths;
     private readonly Action<string> _log;
     private readonly Action? _onVersionsChanged;
-    private readonly Action? _onOpenResource;
-    private readonly Action? _onImportPack;
 
     private CmcSettings _settings;
     private SettingsStore _store;
@@ -76,27 +75,26 @@ public partial class DownloadPage : UserControl, ILauncherPage
     private readonly List<LoaderVersionInfo> _loaderVersions = new();
     private bool _loadingLoaders;
 
+    /// <summary>资源 tab 内嵌的资源中心：首次切过去才创建，之后复用（保留搜索 / 筛选 / 安装目标）。</summary>
+    private ResourcePage? _resourcePage;
+    private bool _resourceTab;
+
     /// <summary>XAML 加载器要求公共无参构造；运行时实际走带参构造。</summary>
     public DownloadPage()
         : this(
             CmcPaths.Resolve(Array.Empty<string>()),
             CmcSettings.Load(CmcPaths.Resolve(Array.Empty<string>())),
             _ => { },
-            null,
-            null,
             null)
     {
     }
 
-    public DownloadPage(CmcPaths paths, CmcSettings settings, Action<string> log, Action? onVersionsChanged,
-        Action? onOpenResource = null, Action? onImportPack = null)
+    public DownloadPage(CmcPaths paths, CmcSettings settings, Action<string> log, Action? onVersionsChanged)
     {
         _paths = paths;
         _settings = settings;
         _log = log ?? (_ => { });
         _onVersionsChanged = onVersionsChanged;
-        _onOpenResource = onOpenResource;
-        _onImportPack = onImportPack;
 
         InitializeComponent();
 
@@ -113,42 +111,53 @@ public partial class DownloadPage : UserControl, ILauncherPage
         LoaderKindBox.SelectedIndex = 0;
         LoaderVersionBox.ItemsSource = Array.Empty<string>();
 
-        VanillaNameBox.TextChanged += (_, _) => UpdateVanillaPath();
-        LoaderNameBox.TextChanged += (_, _) => UpdateLoaderPath();
+        NameBox.TextChanged += (_, _) => UpdatePath();
 
         _ready = true;
         RefreshTasks();
-        UpdateVanillaPath();
-        UpdateLoaderPath();
+        UpdatePath();
+        UpdateInstallButtonState();
     }
+
+    // ==================== 原版 / 资源 tab ====================
+
+    private void OnPageTabVanillaClicked(object? sender, RoutedEventArgs e) => ShowTab(false);
+
+    private void OnPageTabResourceClicked(object? sender, RoutedEventArgs e) => ShowTab(true);
+
+    /// <summary>切换下载页内的「原版 / 资源」tab；资源中心懒创建一次。</summary>
+    private void ShowTab(bool resource)
+    {
+        _resourceTab = resource;
+        PageTabVanilla.Classes.Set("active", !resource);
+        PageTabResource.Classes.Set("active", resource);
+        VanillaPane.IsVisible = !resource;
+        ResourceHost.IsVisible = resource;
+
+        if (!resource) return;
+
+        EnsureResourcePage();
+        _resourcePage!.OnActivated();
+    }
+
+    private void EnsureResourcePage()
+    {
+        if (_resourcePage is not null) return;
+
+        // 复用现有资源中心控件本身，不复制它的搜索 / 安装 / 导入逻辑
+        _resourcePage = new ResourcePage(_paths, _log, _onVersionsChanged);
+        ResourceHost.Content = _resourcePage;
+    }
+
+    /// <summary>版本设置页的「下载新 Mod/资源包/光影/数据包」：切到资源 tab 并按版本预填。</summary>
+    public void OpenResourceTab(string kind, string mcVersion, string loader)
+    {
+        ShowTab(true);
+        _resourcePage!.Prefill(mcVersion, loader, kind);
+    }
+
 
     // ==================== 生命周期 ====================
-
-    /// <summary>社区资源卡的「打开资源中心」：交给 MainWindow 切页。</summary>
-    private void OnOpenResourceClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_onOpenResource is null)
-        {
-            AppendHint("资源中心入口没有接线（OnOpenResource 为空）。");
-            return;
-        }
-
-        _onOpenResource();
-    }
-
-    /// <summary>社区资源卡的「导入整合包」：切到资源页并弹导入对话框。</summary>
-    private void OnImportPackClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_onImportPack is null)
-        {
-            AppendHint("整合包导入入口没有接线（OnImportPack 为空）。");
-            return;
-        }
-
-        _onImportPack();
-    }
-
-    private void AppendHint(string text) => _log("下载页：" + text);
 
     public void OnActivated()
     {
@@ -180,6 +189,9 @@ public partial class DownloadPage : UserControl, ILauncherPage
         {
             ApplyQuickCards();
         }
+
+        // 停在资源 tab 时回来也要刷新实例列表（可能刚装完新版本）
+        if (_resourceTab) _resourcePage?.OnActivated();
     }
 
     private async Task RefreshStatusAsync()
@@ -311,16 +323,20 @@ public partial class DownloadPage : UserControl, ILauncherPage
             VersionList.Items.Add(item);
         }
 
-        // 尽量保持原来的选中项
+        // 尽量保持原来的选中项；首次进入默认选最新版本，安装卡直接可用（加载器默认「原版」）
         var index = keepId is null ? -1 : _visible.FindIndex(v => v.Id == keepId);
         if (index >= 0)
         {
             VersionList.SelectedIndex = index;
         }
+        else if (_selected is null && _visible.Count > 0)
+        {
+            VersionList.SelectedIndex = 0;
+        }
         else if (_visible.Count == 0)
         {
             _selected = null;
-            VanillaInstallCard.IsVisible = false;
+            InstallCard.IsVisible = false;
         }
     }
 
@@ -332,20 +348,19 @@ public partial class DownloadPage : UserControl, ILauncherPage
         if (index < 0 || index >= _visible.Count)
         {
             _selected = null;
-            VanillaInstallCard.IsVisible = false;
+            InstallCard.IsVisible = false;
             return;
         }
 
         _selected = _visible[index];
-        VanillaInstallCard.IsVisible = true;
-        VanillaPickText.Text = $"{_selected.Id} · {_selected.TypeLabel} · {_selected.ReleaseAt:yyyy-MM-dd}";
-        VanillaNameBox.Text = _selected.Id;
-        VanillaHint.Text = string.Empty;
-        UpdateVanillaPath();
+        InstallCard.IsVisible = true;
+        PickText.Text = $"{_selected.Id} · {_selected.TypeLabel} · {_selected.ReleaseAt:yyyy-MM-dd}";
+        NameBox.Text = _selected.Id;
+        InstallHint.Text = string.Empty;
+        UpdatePath();
 
-        LoaderBaseText.Text = $"基于 {_selected.Id} 安装加载器（需要原版已装或本次一并安装）。";
-        UpdateLoaderPath();
         _ = ReloadLoaderVersionsAsync();
+        UpdateInstallButtonState();
     }
 
     private void OnQuickReleaseClicked(object? sender, RoutedEventArgs e) => SelectVersion(_manifest?.LatestRelease);
@@ -368,53 +383,112 @@ public partial class DownloadPage : UserControl, ILauncherPage
         VersionList.ScrollIntoView(index);
     }
 
-    // ==================== 原版安装 ====================
+    // ==================== 安装（原版 / 加载器共用一张卡） ====================
 
-    private void UpdateVanillaPath()
+    /// <summary>没手填版本名时的建议名：原版用版本号，加载器用 版本号-加载器-id。</summary>
+    private string SuggestedName()
     {
-        var raw = VanillaNameBox.Text;
-        var desired = string.IsNullOrWhiteSpace(raw) ? _selected?.Id ?? string.Empty : raw.Trim();
+        if (_selected is null) return string.Empty;
+
+        var kind = CurrentKind;
+        if (kind == LoaderKind.Vanilla) return _selected.Id;
+
+        var version = CurrentLoaderVersion?.DisplayText;
+        if (string.IsNullOrWhiteSpace(version)) return string.Empty;
+
+        return $"{_selected.Id}-{LoaderKinds.Id(kind)}-{version}";
+    }
+
+    private void UpdatePath()
+    {
+        if (!_ready) return;
+
+        var raw = NameBox.Text?.Trim() ?? string.Empty;
+        var desired = raw.Length > 0 ? raw : SuggestedName();
         if (desired.Length == 0)
         {
-            VanillaPathText.Text = "将写入 versions/<版本名>";
+            PathText.Text = "将写入 versions/<版本名>";
             return;
         }
 
         var safe = Fs.SanitizeName(desired);
         var exists = System.IO.Directory.Exists(System.IO.Path.Combine(_paths.VersionsDir, safe));
-        VanillaPathText.Text = $"将写入 versions/{safe}" + (exists ? "（已存在，将复用并补齐文件）" : string.Empty);
+        PathText.Text = $"将写入 versions/{safe}" + (exists ? "（已存在，将复用并补齐文件）" : string.Empty);
     }
 
-    private async void OnVanillaInstallClicked(object? sender, RoutedEventArgs e)
+    /// <summary>按钮文案与可用性随「原版 / 加载器」切换：原版=安装原版，加载器=安装 Fabric…</summary>
+    private void UpdateInstallButtonState()
+    {
+        if (!_ready) return;
+
+        var kind = CurrentKind;
+        var ready = _selected is not null
+                    && !_busy
+                    && (kind == LoaderKind.Vanilla || CurrentLoaderVersion is not null);
+
+        InstallButton.IsEnabled = ready;
+        InstallButton.Content = kind == LoaderKind.Vanilla ? "安装原版" : $"安装 {LoaderKinds.Label(kind)}";
+    }
+
+    private async void OnInstallClicked(object? sender, RoutedEventArgs e)
     {
         if (_selected is null || _busy) return;
 
-        var entry = _selected;
-        var raw = VanillaNameBox.Text?.Trim();
-        var desired = string.IsNullOrWhiteSpace(raw) ? entry.Id : raw!;
-        var id = Fs.UniqueVersionId(_paths, desired);
+        var kind = CurrentKind;
+        var loaderVersion = CurrentLoaderVersion;
+        if (kind != LoaderKind.Vanilla && loaderVersion is null) return;
 
-        var request = new InstallRequest
-        {
-            VersionId = id,
-            SourceVersion = entry.Id,
-            McVersion = entry.Id,
-            DisplayName = desired,
-            DownloadAssets = VanillaAssetsCheck.IsChecked == true,
-        };
+        var entry = _selected;
+        var mc = entry.Id;
+        var raw = NameBox.Text?.Trim();
+        var desired = string.IsNullOrWhiteSpace(raw) ? SuggestedName() : raw!;
+        if (desired.Length == 0) desired = mc;
+
+        var id = Fs.UniqueVersionId(_paths, desired);
+        var label = LoaderKinds.Label(kind);
+        var assets = AssetsCheck.IsChecked == true;
 
         _busy = true;
-        VanillaInstallButton.IsEnabled = false;
-        VanillaHint.Text = "安装中…";
+        InstallButton.IsEnabled = false;
+        InstallHint.Text = "安装中…";
 
-        _log($"开始安装 Minecraft {entry.Id} → versions/{id}"
-             + (request.DownloadAssets ? "（含资源文件）" : "（不下载资源文件）"));
+        LauncherTask task;
+        if (kind == LoaderKind.Vanilla)
+        {
+            var request = new InstallRequest
+            {
+                VersionId = id,
+                SourceVersion = mc,
+                McVersion = mc,
+                DisplayName = desired,
+                DownloadAssets = assets,
+            };
 
-        var task = _tasks.Enqueue(
-            $"Minecraft {entry.Id}",
-            "install",
-            VanillaSteps,
-            (t, ct) => _vanilla.InstallAsync(request, progress => _tasks.Report(t, progress), ct));
+            _log($"开始安装 Minecraft {mc} → versions/{id}"
+                 + (assets ? "（含资源文件）" : "（不下载资源文件）"));
+
+            task = _tasks.Enqueue(
+                $"Minecraft {mc}",
+                "install",
+                VanillaSteps,
+                (t, ct) => _vanilla.InstallAsync(request, progress => _tasks.Report(t, progress), ct));
+        }
+        else
+        {
+            var version = loaderVersion!.Version;
+            var display = loaderVersion.DisplayText;
+
+            _log($"开始安装 {label} {display}（Minecraft {mc}）→ versions/{id}");
+
+            task = _tasks.Enqueue(
+                $"{label} {display}",
+                "loader",
+                LoaderSteps,
+                (t, ct) => _loaders.InstallAsync(
+                    kind, mc, version!, desired, assets,
+                    progress => _tasks.Report(t, progress),
+                    ct));
+        }
 
         try
         {
@@ -423,21 +497,24 @@ public partial class DownloadPage : UserControl, ILauncherPage
         finally
         {
             _busy = false;
-            VanillaInstallButton.IsEnabled = true;
         }
 
         if (task.Status == TaskStatus.Done)
         {
-            VanillaHint.Text = "安装完成";
+            InstallHint.Text = kind == LoaderKind.Vanilla ? "安装完成" : $"{label} 安装完成";
             _onVersionsChanged?.Invoke();
         }
         else
         {
-            VanillaHint.Text = task.Status == TaskStatus.Canceled ? "已取消" : "失败：" + task.Error;
+            InstallHint.Text = task.Status == TaskStatus.Canceled
+                ? "已取消"
+                : $"安装失败：{task.Error}";
         }
+
+        UpdateInstallButtonState();
     }
 
-    // ==================== 加载器 ====================
+    // ==================== 加载器选项 ====================
 
     private LoaderKind CurrentKind =>
         LoaderKindBox.SelectedIndex >= 0 && LoaderKindBox.SelectedIndex < LoaderKinds.All.Length
@@ -452,13 +529,22 @@ public partial class DownloadPage : UserControl, ILauncherPage
     private async void OnLoaderKindChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_ready) return;
+
+        // 版本名默认等于原版版本号，只对「原版」有意义；切到加载器时清掉，让建议名生效
+        if (CurrentKind != LoaderKind.Vanilla && NameBox.Text == _selected?.Id)
+        {
+            NameBox.Text = string.Empty;
+        }
+
+        UpdatePath();
         await ReloadLoaderVersionsAsync().ConfigureAwait(true);
     }
 
     private void OnLoaderVersionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_ready) return;
-        UpdateLoaderPath();
+        UpdatePath();
+        UpdateInstallButtonState();
     }
 
     private async Task ReloadLoaderVersionsAsync()
@@ -468,20 +554,22 @@ public partial class DownloadPage : UserControl, ILauncherPage
         var kind = CurrentKind;
         _loaderVersions.Clear();
         LoaderVersionBox.ItemsSource = Array.Empty<string>();
+        LoaderVersionBox.SelectedIndex = -1;
         LoaderVersionBox.IsEnabled = false;
-        LoaderInstallButton.IsEnabled = false;
 
         if (kind == LoaderKind.Vanilla)
         {
-            LoaderStatusText.Text = "原版不需要加载器版本，直接用上方的原版安装卡。";
-            UpdateLoaderPath();
+            LoaderStatusText.Text = "原版：不需要加载器版本。";
+            UpdatePath();
+            UpdateInstallButtonState();
             return;
         }
 
         if (_selected is null)
         {
             LoaderStatusText.Text = "先在上方选一个原版版本。";
-            UpdateLoaderPath();
+            UpdatePath();
+            UpdateInstallButtonState();
             return;
         }
 
@@ -499,7 +587,6 @@ public partial class DownloadPage : UserControl, ILauncherPage
             {
                 LoaderVersionBox.SelectedIndex = 0;
                 LoaderVersionBox.IsEnabled = true;
-                LoaderInstallButton.IsEnabled = true;
                 LoaderStatusText.Text = $"{LoaderKinds.Label(kind)} 共 {_loaderVersions.Count} 个版本（{_selected.Id}）";
             }
             else
@@ -524,116 +611,8 @@ public partial class DownloadPage : UserControl, ILauncherPage
         finally
         {
             _loadingLoaders = false;
-            UpdateLoaderPath();
-        }
-    }
-
-    private void UpdateLoaderPath()
-    {
-        var kind = CurrentKind;
-        if (kind == LoaderKind.Vanilla)
-        {
-            LoaderPathText.Text = string.Empty;
-            return;
-        }
-
-        var raw = LoaderNameBox.Text?.Trim() ?? string.Empty;
-        if (raw.Length > 0)
-        {
-            LoaderPathText.Text = $"将写入 versions/{Fs.SanitizeName(raw)}";
-            return;
-        }
-
-        if (_selected is null)
-        {
-            LoaderPathText.Text = "将写入 versions/<版本名>";
-            return;
-        }
-
-        var version = CurrentLoaderVersion?.DisplayText;
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            LoaderPathText.Text = "将写入 versions/<版本名>";
-            return;
-        }
-
-        var suggested = $"{_selected.Id}-{LoaderKinds.Id(kind)}-{version}";
-
-        LoaderPathText.Text = $"将写入 versions/{Fs.SanitizeName(suggested)}";
-    }
-
-    private async void OnLoaderInstallClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_busy) return;
-
-        var kind = CurrentKind;
-        if (kind == LoaderKind.Vanilla)
-        {
-            LoaderStatusText.Text = "原版请用上方的原版安装卡。";
-            return;
-        }
-
-        if (_selected is null)
-        {
-            LoaderStatusText.Text = "先在上方选一个原版版本。";
-            return;
-        }
-
-        var loaderVersion = CurrentLoaderVersion?.Version;
-        if (string.IsNullOrWhiteSpace(loaderVersion))
-        {
-            LoaderStatusText.Text = "先选一个加载器版本。";
-            return;
-        }
-
-        // 展示用版本号（NeoForge 1.20.1 的 maven 版本带 mc 前缀，展示时要去掉）
-        var displayVersion = CurrentLoaderVersion!.DisplayText;
-
-        var mc = _selected.Id;
-        var label = LoaderKinds.Label(kind);
-        var raw = LoaderNameBox.Text?.Trim();
-        var name = string.IsNullOrWhiteSpace(raw) ? null : raw;
-
-        _busy = true;
-        LoaderInstallButton.IsEnabled = false;
-        LoaderStatusText.Text = $"安装 {label} {displayVersion}…";
-
-        _log($"开始安装 {label} {displayVersion}（Minecraft {mc}）");
-
-        // 注意：任务体在线程池线程执行，任何控件属性都必须在 UI 线程先取好（否则 Avalonia 抛
-        // “Call from invalid thread”）。
-        var loaderAssets = LoaderAssetsCheck.IsChecked == true;
-
-        var task = _tasks.Enqueue(
-            $"{label} {displayVersion}",
-            "loader",
-            LoaderSteps,
-            (t, ct) => _loaders.InstallAsync(
-                kind, mc, loaderVersion!, name,
-                loaderAssets,
-                progress => _tasks.Report(t, progress),
-                ct));
-
-        try
-        {
-            await task.Completion.ConfigureAwait(true);
-        }
-        finally
-        {
-            _busy = false;
-            LoaderInstallButton.IsEnabled = true;
-        }
-
-        if (task.Status == TaskStatus.Done)
-        {
-            LoaderStatusText.Text = $"{label} 安装完成";
-            _onVersionsChanged?.Invoke();
-        }
-        else
-        {
-            LoaderStatusText.Text = task.Status == TaskStatus.Canceled
-                ? "已取消"
-                : $"安装失败：{task.Error}";
+            UpdatePath();
+            UpdateInstallButtonState();
         }
     }
 

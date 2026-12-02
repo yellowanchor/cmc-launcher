@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         Closing += OnWindowClosing;
 
         // 侧栏导航的 hover 变色按「设置 → 动画」的时长走（UiOptions 在 Program.Main 里已加载）
-        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavResource, NavSettings, NavMore })
+        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavSettings, NavMore })
             UiOptions.AttachHover(nav);
     }
 
@@ -485,8 +485,6 @@ public partial class MainWindow : Window
 
     private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
 
-    private void OnNavResource(object? sender, RoutedEventArgs e) => ShowPage("resource");
-
     private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
 
     private void OnNavMore(object? sender, RoutedEventArgs e) => ShowPage("more");
@@ -524,7 +522,6 @@ public partial class MainWindow : Window
         NavVersion.Classes.Set("active", page == "instance");
         NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
-        NavResource.Classes.Set("active", page == "resource");
         NavSettings.Classes.Set("active", page == "settings");
         NavMore.Classes.Set("active", page == "more");
 
@@ -539,23 +536,13 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 版本页「下载新的 Mod / 资源包 / 光影 / 数据包」的入口：
-    /// 切到资源页并按当前版本的 mc 版本 + 加载器预填筛选（对应旧版 openResource）。
+    /// 切到下载页的资源 tab（内嵌资源中心），按当前版本的 mc 版本 + 加载器预填筛选。
     /// </summary>
     public void OpenResource(string kind, string mcVersion, string loader)
     {
-        ShowPage("resource");
-        if (GetPage("resource") is Pages.ResourcePage resourcePage)
-            resourcePage.Prefill(mcVersion, loader, kind);
-    }
-
-    /// <summary>下载页的「打开资源中心」：切到资源页（保留已有筛选状态）。</summary>
-    private void OpenResourcePage() => ShowPage("resource");
-
-    /// <summary>下载页快捷卡的「导入整合包」：切到资源页并直接弹导入对话框。</summary>
-    private void ImportPackFromResourcePage()
-    {
-        ShowPage("resource");
-        if (GetPage("resource") is Pages.ResourcePage page) _ = page.ImportLocalPackAsync();
+        ShowPage("download");
+        if (GetPage("download") is Pages.DownloadPage downloadPage)
+            downloadPage.OpenResourceTab(kind, mcVersion, loader);
     }
 
     /// <summary>
@@ -594,7 +581,7 @@ public partial class MainWindow : Window
         {
             "accounts" => new Pages.AccountsPage(_paths, AppendLog, OnAccountsChanged),
             "settings" => new Pages.SettingsPage(_paths, _settings, AppendLog, OnSettingsSaved),
-            "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions(), OpenResourcePage, ImportPackFromResourcePage),
+            "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions()),
             "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
             "more" => new Pages.MorePage(_paths, AppendLog, ApplyLogPanelVisibility),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
