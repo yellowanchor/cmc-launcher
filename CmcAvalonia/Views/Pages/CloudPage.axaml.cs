@@ -201,28 +201,37 @@ public partial class CloudPage : UserControl, ILauncherPage
     {
         if (_gateway is null) return;
         var url = _gateway.AdminUrl;
+
+        // 首选：内置浏览器（独立的小工具进程 CmcGatewayBrowser.exe，内嵌 WebView2），不依赖系统浏览器。
+        if (GatewayBrowserHost.TryOpen(url, DataRoot(), out var hostError))
+        {
+            // 注意：这里不要往剪贴板写「地址 + 账号 + 密码」，WebView2 的自动填充会把剪贴板内容
+            // 塞进用户名字段（实测把「管理页 http://…」填进了账号框）。要复制请用卡片上的「复制账号密码」。
+            var message = "已打开内置浏览器窗口：" + url + "（账号 admin，密码见上方卡片，可点「显示密码」）";
+            _log(message);
+            StatusLine.Text = message;
+            return;
+        }
+
+        // 兜底：内置浏览器不可用时退回系统浏览器，并复制地址与凭据。
         var how = ArchiveUrl(url);
-
         var copied = await TryCopyAsync(url);
-        var message = how == "shell"
-            ? "已请求用默认浏览器打开管理页"
-            : how == "process"
-                ? "已用备用方式请求打开管理页"
-                : how == "rundll32"
-                    ? "已用 rundll32 打开管理页"
-                    : "浏览器没能自动打开（当前会话可能没有 shell 权限）";
-        message += "：" + url + (copied ? "（地址已复制，没弹出来就粘贴到浏览器）" : string.Empty);
-        _log(message);
-        StatusLine.Text = message;
-
-        // 顺手把凭据也复制一份，用户粘贴到登录框即可（账号 admin + 密码）。
-        var pwd = _gateway.AdminPassword;
-        if (!string.IsNullOrEmpty(pwd)) await TryCopyAsync("admin\n" + pwd);
+        var fallback = how switch
+        {
+            "shell" => "已请求用默认浏览器打开管理页",
+            "process" => "已用备用方式请求打开管理页",
+            "rundll32" => "已用 rundll32 打开管理页",
+            _ => "浏览器没能打开（当前会话可能没有 shell 权限）",
+        };
+        fallback += "：" + url + (copied ? "（地址已复制，没弹出来就粘贴到浏览器）" : string.Empty);
+        if (!string.IsNullOrWhiteSpace(hostError)) fallback += "；内置浏览器不可用：" + hostError;
+        _log(fallback);
+        StatusLine.Text = fallback;
     }
 
     /// <summary>
-    /// 逐级尝试打开网址：ShellExecute（默认浏览器）→ Process.Start → rundll32 url.dll。
-    /// 低权限/无浏览器关联的机器上前两级会「成功返回但不弹窗」，所以最后一级 + 复制链接兜底。
+    /// 兜底打开网址：ShellExecute（默认浏览器）→ rundll32 url.dll。
+    /// 低权限/无浏览器关联时前两级会「返回成功但不弹窗」，所以返回值只用于措辞，真正的兜底是复制链接。
     /// </summary>
     private static string ArchiveUrl(string url)
     {
@@ -234,7 +243,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
         catch
         {
-            // ignore, try next
+            // 继续尝试下一级
         }
 
         try
@@ -251,6 +260,20 @@ public partial class CloudPage : UserControl, ILauncherPage
         catch
         {
             return "failed";
+        }
+    }
+
+    /// <summary>启动器数据根（CMC 的上一级，例如 G:\mc启动器\CMC）：WebView2 用户数据放它的 tmp 下。</summary>
+    private string DataRoot()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(_gateway!.GatewayDir);   // <root>/CMC/gateway
+            return dir.Parent?.Parent?.FullName ?? AppContext.BaseDirectory;
+        }
+        catch
+        {
+            return AppContext.BaseDirectory;
         }
     }
 
