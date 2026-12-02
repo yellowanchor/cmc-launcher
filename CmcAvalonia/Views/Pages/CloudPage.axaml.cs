@@ -151,6 +151,11 @@ public partial class CloudPage : UserControl, ILauncherPage
                 _log("远端备份列表暂时没刷新出来（不影响网关使用）：" + remoteError.Message);
             }
             _log($"内置网关已就绪：管理页 http://127.0.0.1:{port}/ ，WebDAV {_gateway.WebDavUrl}");
+            StatusLine.Text = $"网关已启动。管理页 {_gateway.AdminUrl}（账号 admin，密码见上方卡片，可点「显示密码」）。";
+            var opened = ArchiveUrl(_gateway.AdminUrl);
+            _log(opened == "failed"
+                ? "没能自动打开管理页，请手动访问：" + _gateway.AdminUrl
+                : "已尝试打开管理页：" + _gateway.AdminUrl);
         }
         catch (Exception ex)
         {
@@ -190,32 +195,87 @@ public partial class CloudPage : UserControl, ILauncherPage
         }
     }
 
+    private bool _pwdVisible;
+
     private async void OnGatewayOpen(object? sender, RoutedEventArgs e)
     {
         if (_gateway is null) return;
         var url = _gateway.AdminUrl;
-        var opened = Shell.OpenWithShell(url);
+        var how = ArchiveUrl(url);
 
-        // 低权限会话里 Process.Start 可能「成功返回但浏览器没弹出来」，所以顺手把链接放剪贴板。
         var copied = await TryCopyAsync(url);
+        var message = how == "shell"
+            ? "已请求用默认浏览器打开管理页"
+            : how == "process"
+                ? "已用备用方式请求打开管理页"
+                : how == "rundll32"
+                    ? "已用 rundll32 打开管理页"
+                    : "浏览器没能自动打开（当前会话可能没有 shell 权限）";
+        message += "：" + url + (copied ? "（地址已复制，没弹出来就粘贴到浏览器）" : string.Empty);
+        _log(message);
+        StatusLine.Text = message;
 
-        if (opened)
+        // 顺手把凭据也复制一份，用户粘贴到登录框即可（账号 admin + 密码）。
+        var pwd = _gateway.AdminPassword;
+        if (!string.IsNullOrEmpty(pwd)) await TryCopyAsync("admin\n" + pwd);
+    }
+
+    /// <summary>
+    /// 逐级尝试打开网址：ShellExecute（默认浏览器）→ Process.Start → rundll32 url.dll。
+    /// 低权限/无浏览器关联的机器上前两级会「成功返回但不弹窗」，所以最后一级 + 复制链接兜底。
+    /// </summary>
+    private static string ArchiveUrl(string url)
+    {
+        try
         {
-            _log("已请求用默认浏览器打开 OpenList 管理页：" + url +
-                 (copied ? "（地址同时复制到了剪贴板，没弹出来就手动粘贴）" : string.Empty));
-            StatusLine.Text = "已请求打开管理页：" + url + (copied ? "（地址已复制到剪贴板）" : string.Empty);
+            var psi = new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true };
+            System.Diagnostics.Process.Start(psi);
+            return "shell";
+        }
+        catch
+        {
+            // ignore, try next
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "rundll32.exe",
+                Arguments = "url.dll,FileProtocolHandler " + url,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            return "rundll32";
+        }
+        catch
+        {
+            return "failed";
+        }
+    }
+
+    private void OnGatewayTogglePassword(object? sender, RoutedEventArgs e)
+    {
+        _pwdVisible = !_pwdVisible;
+        if (sender is Button button) button.Content = _pwdVisible ? "隐藏密码" : "显示密码";
+        if (_gateway is not null) RenderGateway(_gateway.State);
+    }
+
+    private async void OnGatewayCopyCredentials(object? sender, RoutedEventArgs e)
+    {
+        if (_gateway is null) return;
+        var pwd = _gateway.AdminPassword;
+        if (string.IsNullOrEmpty(pwd))
+        {
+            StatusLine.Text = "还没有管理密码，请先点「一键启用」。";
             return;
         }
 
-        if (copied)
+        var text = "管理页 " + _gateway.AdminUrl + "\n账号 admin\n密码 " + pwd;
+        if (await TryCopyAsync(text))
         {
-            _log("浏览器没能自动打开（可能受权限限制），已把管理页地址复制到剪贴板：" + url);
-            StatusLine.Text = "管理页地址已复制：" + url;
-        }
-        else
-        {
-            _log("浏览器没能自动打开，请手动访问管理页：" + url);
-            StatusLine.Text = "请手动访问管理页：" + url;
+            _log("已复制网关管理页地址与账号密码（账号 admin）。");
+            StatusLine.Text = "已复制：管理页地址 + 账号 admin + 密码。";
         }
     }
 
@@ -317,6 +377,15 @@ public partial class CloudPage : UserControl, ILauncherPage
         GwDetailText.Foreground = error
             ? ThemeStore.Brush("DangerBrush", "#F87171")
             : ThemeStore.Brush("MutedBrush", "#8A99AC");
+
+        // 管理页入口与登录凭据：OpenList 开箱没有默认密码，用户不看到这行就登不进去后台。
+        GwCredPanel.IsVisible = running;
+        GwAdminUrlText.Text = _gateway.AdminUrl;
+        GwUserText.Text = "admin";
+        var password = _gateway.AdminPassword;
+        GwPasswordText.Text = string.IsNullOrEmpty(password)
+            ? "（未生成，请重新点一键启用）"
+            : _pwdVisible ? password : new string('•', 8);
 
         GwStopButton.IsEnabled = running || state.Status == GatewayStatus.Starting;
         GwOpenButton.IsEnabled = running;

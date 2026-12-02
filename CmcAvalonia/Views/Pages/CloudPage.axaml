@@ -59,6 +59,30 @@
                       AutomationProperties.AutomationId="gw-log" />
             </StackPanel>
 
+            <!-- 管理页入口 + 登录凭据：没有这块用户根本进不去 OpenList 后台（它开箱不带默认密码） -->
+            <Border x:Name="GwCredPanel" IsVisible="False" Background="{DynamicResource Ink850Brush}"
+                    BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="tiny" Text="管理页（网页后台，不是 /dav；/dav 是给云存档用的 WebDAV 地址，用浏览器打开只会弹登录框）" />
+                <SelectableTextBlock Grid.Row="1" Grid.Column="0" x:Name="GwAdminUrlText" FontSize="12.5"
+                                     Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,2,10,0" />
+                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="0,6,10,0">
+                  <TextBlock Classes="tiny" Text="账号" VerticalAlignment="Center" />
+                  <SelectableTextBlock x:Name="GwUserText" FontSize="12.5" Foreground="{DynamicResource TextBrush}"
+                                       VerticalAlignment="Center" Text="admin" />
+                  <TextBlock Classes="tiny" Text="密码" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <SelectableTextBlock x:Name="GwPasswordText" FontSize="12.5" Foreground="{DynamicResource AccentBrush}"
+                                       VerticalAlignment="Center" Text="••••••••" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                  <Button Classes="ghost tiny" Content="显示密码" Click="OnGatewayTogglePassword"
+                          AutomationProperties.AutomationId="gw-showpwd" />
+                  <Button Classes="ghost tiny" Content="复制账号密码" Click="OnGatewayCopyCredentials"
+                          AutomationProperties.AutomationId="gw-copycred" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
             <Border Background="{DynamicResource Ink900Brush}" CornerRadius="8" Padding="10,8">
               <StackPanel Spacing="4">
                 <TextBlock Classes="tiny" TextWrapping="Wrap"
