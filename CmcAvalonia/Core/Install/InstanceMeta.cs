@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json.Nodes;
+using CmcAvalonia.Core.Data;
 
 namespace CmcAvalonia.Core.Install;
 

@@ -8,8 +8,10 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Modpack;
+using CmcAvalonia.Core.Theming;
+using CmcAvalonia.Views.Dialogs;
 using CmcAvalonia.Views.Pages.Instance;
 
 namespace CmcAvalonia.Views.Pages;

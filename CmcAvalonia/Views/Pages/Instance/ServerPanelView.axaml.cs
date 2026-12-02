@@ -10,7 +10,8 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Views.Pages.Instance;
 

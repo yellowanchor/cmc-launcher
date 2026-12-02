@@ -5,8 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
 
-namespace CmcAvalonia.Core;
+namespace CmcAvalonia.Core.Ai;
 
 /// <summary>
 /// 一次崩溃判定结果（由 <see cref="MinecraftLauncher"/> 在原有判定之后回调出来，

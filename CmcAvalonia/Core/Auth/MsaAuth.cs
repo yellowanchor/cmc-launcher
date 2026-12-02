@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using CmcAvalonia.Core.Data;
 
 namespace CmcAvalonia.Core.Auth;
 

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
+using CmcAvalonia.Core.Launcher;
 using Microsoft.Web.WebView2.Core;
 
 namespace CmcAvalonia.Core.Gateway.Browser;

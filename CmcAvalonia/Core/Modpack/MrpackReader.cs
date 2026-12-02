@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using CmcAvalonia.Core.Content;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Modpack;
 

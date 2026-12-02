@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Tasks;
 
 namespace CmcAvalonia.Core.Cloud;

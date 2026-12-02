@@ -4,6 +4,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Ai;
 

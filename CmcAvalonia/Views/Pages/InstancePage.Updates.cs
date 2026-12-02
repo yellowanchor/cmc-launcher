@@ -4,8 +4,9 @@ using System.Threading.Tasks;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Tasks;
+using CmcAvalonia.Core.Theming;
 using CmcAvalonia.Core.Updates;
 using TaskStatus = CmcAvalonia.Core.Tasks.TaskStatus;
 

@@ -3,7 +3,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia;
 

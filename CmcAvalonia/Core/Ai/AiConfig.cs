@@ -5,6 +5,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Ai;
 

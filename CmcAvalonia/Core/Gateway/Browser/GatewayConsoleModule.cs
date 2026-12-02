@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using CmcAvalonia.Core.Gateway;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Gateway.Browser;
 

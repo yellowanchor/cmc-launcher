@@ -13,12 +13,14 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using CmcAvalonia.Core;
 using CmcAvalonia.Core.Content;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Install;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Modpack;
 using CmcAvalonia.Core.Net;
 using CmcAvalonia.Core.Tasks;
+using CmcAvalonia.Core.Theming;
 using TaskStatus = CmcAvalonia.Core.Tasks.TaskStatus;
 
 namespace CmcAvalonia.Views.Pages;

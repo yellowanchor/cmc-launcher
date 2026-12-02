@@ -13,6 +13,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using CmcAvalonia.Core.Cloud;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Tasks;
 
 namespace CmcAvalonia.Core.Gateway;
 

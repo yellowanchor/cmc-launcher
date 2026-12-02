@@ -12,7 +12,11 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Mods;
+using CmcAvalonia.Core.Theming;
+using CmcAvalonia.Views.Dialogs;
 using CmcAvalonia.Views.Pages.Instance;
 
 namespace CmcAvalonia.Views.Pages;

@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Install;
 

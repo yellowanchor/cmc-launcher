@@ -1,0 +1,204 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Dialogs.CookieCaptureWindow"
+        Title="Cookie 抓取"
+        Width="640"
+        Height="360"
+        CanResize="False"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        ShowInTaskbar="False">
+
+  <!-- 风险对话框的外观约束（2026-12 用户反馈「外面有一圈黑边」）：
+       窗口本身透明、无系统装饰、不可缩放，所有可见内容都画在下面这一个红色 Border 里，
+       不再叠 WindowFrame / WindowOutline 之类的深色描边。 -->
+  <Window.Resources>
+    <SolidColorBrush x:Key="RiskBgBrush" Color="#1A0E10" />
+    <SolidColorBrush x:Key="RiskBorderBrush" Color="#E5484D" />
+    <SolidColorBrush x:Key="RiskBorderSoftBrush" Color="#5C2A2E" />
+    <SolidColorBrush x:Key="RiskTitleBrush" Color="#FF7B7B" />
+    <SolidColorBrush x:Key="RiskBodyBrush" Color="#EFD9D9" />
+    <SolidColorBrush x:Key="RiskMutedBrush" Color="#C9A7AA" />
+    <SolidColorBrush x:Key="RiskHoverBrush" Color="#F2555A" />
+    <SolidColorBrush x:Key="RiskBadgeBgBrush" Color="#33E5484D" />
+    <SolidColorBrush x:Key="RiskOkBrush" Color="#7ADB8F" />
+    <SolidColorBrush x:Key="RiskWarnBrush" Color="#F6C177" />
+  </Window.Resources>
+
+  <Window.Styles>
+    <!-- 中性灰（取消 / 兜底动作） -->
+    <Style Selector="Button.riskGhost">
+      <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button.riskGhost:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Ink700Brush}" />
+    </Style>
+
+    <!-- 红色主按钮：底 #E5484D，hover #F2555A，文字白 -->
+    <Style Selector="Button.riskPrimary">
+      <Setter Property="Background" Value="{DynamicResource RiskBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RiskBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16,8" />
+    </Style>
+    <Style Selector="Button.riskPrimary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RiskHoverBrush}" />
+    </Style>
+    <Style Selector="Button.riskPrimary:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource RiskHoverBrush}" />
+    </Style>
+
+    <Style Selector="TextBox.riskField">
+      <Setter Property="Background" Value="#12080A" />
+      <Setter Property="Foreground" Value="{DynamicResource RiskBodyBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RiskBorderSoftBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="9,6" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+  </Window.Styles>
+
+  <Border x:Name="RiskBorder"
+          Background="{DynamicResource RiskBgBrush}"
+          BorderBrush="{DynamicResource RiskBorderBrush}"
+          BorderThickness="1.5"
+          CornerRadius="12"
+          Padding="20">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="BodyPanel" Spacing="14" Width="592">
+      <!-- 标题行：24px 圆形警示图标 + 红色标题；按住这里可以拖动窗口 -->
+      <Grid x:Name="TitleRow" ColumnDefinitions="Auto,*" Background="Transparent"
+            PointerPressed="OnTitleRowPressed">
+        <Border Width="24" Height="24" CornerRadius="12"
+                Background="{DynamicResource RiskBadgeBgBrush}"
+                BorderBrush="{DynamicResource RiskBorderBrush}" BorderThickness="1"
+                VerticalAlignment="Center">
+          <TextBlock Text="⚠" FontSize="13" Foreground="#FFB4B4"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock x:Name="TitleText" Grid.Column="1" Margin="10,0,0,0"
+                   Text="Cookie 抓取：先看清风险"
+                   FontSize="18" FontWeight="SemiBold"
+                   Foreground="{DynamicResource RiskTitleBrush}"
+                   TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+
+      <!-- 警告态 -->
+      <StackPanel x:Name="WarningPanel" Spacing="10">
+        <TextBlock x:Name="WarningIntroText"
+                   Text="接下来会让你在启动器内登录网盘，然后读取浏览器 Cookie。继续前请确认你理解下面几点："
+                   Foreground="{DynamicResource RiskBodyBrush}" FontSize="13"
+                   TextWrapping="Wrap" />
+        <StackPanel Spacing="7" Margin="34,0,0,0">
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource RiskBodyBrush}">
+            <Run Text="• " /><Run Text="Cookie 等同于该网盘的" /><Run Text="登录凭证" FontWeight="SemiBold" /><Run Text="——拿到 Cookie 就能读写你的网盘。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource RiskBodyBrush}">
+            <Run Text="• " /><Run Text="只在本机内存 / 剪贴板里流转，不写入仓库、不上传任何服务器。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource RiskBodyBrush}">
+            <Run Text="• " /><Run Text="仅用于挂载你自己的账号，不要拿去分享或代挂别人的账号。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource RiskBodyBrush}">
+            <Run Text="• " /><Run Text="这类第三方驱动可能违反网盘用户协议，被风控 / 封号的风险自担。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource RiskBodyBrush}">
+            <Run Text="• " /><Run Text="Cookie 会过期，失效后需要回来重新抓。" />
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 结果态：脱敏 Cookie + 自动挂载结果（完整串只走剪贴板，不落盘、不上屏） -->
+      <StackPanel x:Name="ResultPanel" Spacing="10" IsVisible="False">
+        <TextBlock x:Name="ResultSummaryText" Foreground="{DynamicResource RiskBodyBrush}"
+                   FontSize="12.5" TextWrapping="Wrap" />
+
+        <Border Background="#12080A" BorderBrush="{DynamicResource RiskBorderSoftBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="12">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="MountHeadlineText" FontSize="13.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource RiskBodyBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="MountDetailText" FontSize="11.5"
+                       Foreground="{DynamicResource RiskMutedBrush}" TextWrapping="Wrap"
+                       IsVisible="False" />
+            <TextBox x:Name="MountRawText" Classes="riskField"
+                     FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI"
+                     FontSize="11" Height="86" IsReadOnly="True"
+                     AcceptsReturn="True" TextWrapping="Wrap"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     IsVisible="False" />
+            <Grid x:Name="MountPathRow" ColumnDefinitions="Auto,*,Auto" IsVisible="False">
+              <TextBlock Text="挂载路径" FontSize="12" VerticalAlignment="Center"
+                         Foreground="{DynamicResource RiskBodyBrush}" />
+              <TextBox x:Name="MountPathBox" Grid.Column="1" Classes="riskField" Margin="8,0" />
+              <Button x:Name="MountRetryButton" Grid.Column="2" Classes="riskGhost tiny"
+                      Content="按此路径重新挂载" Click="OnRetryMount" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Background="#12080A" BorderBrush="{DynamicResource RiskBorderSoftBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="10">
+          <TextBox x:Name="CookieTextBox" Classes="riskField"
+                   FontFamily="Cascadia Mono, Consolas, Microsoft YaHei UI"
+                   Height="180" IsReadOnly="True"
+                   AcceptsReturn="True" TextWrapping="NoWrap"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   Watermark="（没有读到 Cookie）" />
+        </Border>
+        <TextBlock Text="提示：完整 Cookie 只在点按钮时写入剪贴板；上面的脱敏内容每个值只露前 8 个字符。"
+                   FontSize="11.5" Foreground="{DynamicResource RiskMutedBrush}" TextWrapping="Wrap" />
+        <TextBlock x:Name="ResultStatusText" FontSize="11.5"
+                   Foreground="{DynamicResource RiskMutedBrush}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- 按钮区：警告态两个，结果态四个，按模式切换可见性。 -->
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="WarningCancelButton"
+                Content="取消"
+                Classes="riskGhost"
+                IsCancel="True"
+                IsDefault="True"
+                Click="OnCancel" />
+        <Button x:Name="WarningContinueButton"
+                Content="我了解风险，继续"
+                Classes="riskPrimary"
+                Click="OnContinue" />
+
+        <Button x:Name="ResultCopyHeaderButton"
+                Content="复制整串 Cookie"
+                Classes="riskPrimary"
+                IsVisible="False"
+                Click="OnCopyHeader" />
+        <Button x:Name="ResultManualButton"
+                Content="在添加页手动填写"
+                Classes="riskGhost"
+                IsVisible="False"
+                Click="OnManualFill" />
+        <Button x:Name="ResultBackButton"
+                Content="返回管理页"
+                Classes="riskGhost"
+                IsVisible="False"
+                Click="OnBackToAdmin" />
+        <Button x:Name="ResultCloseButton"
+                Content="关闭"
+                Classes="riskGhost"
+                IsVisible="False"
+                Click="OnCancel" />
+      </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+  </Border>
+</Window>

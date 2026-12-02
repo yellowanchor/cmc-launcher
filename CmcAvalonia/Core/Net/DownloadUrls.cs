@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using CmcAvalonia.Core.Install;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Net;
 

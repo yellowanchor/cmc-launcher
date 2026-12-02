@@ -9,10 +9,12 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Install;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Net;
 using CmcAvalonia.Core.Tasks;
+using CmcAvalonia.Core.Theming;
 using TaskStatus = CmcAvalonia.Core.Tasks.TaskStatus;
 
 namespace CmcAvalonia.Views.Pages;

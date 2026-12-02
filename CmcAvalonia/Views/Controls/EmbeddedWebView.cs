@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.VisualTree;
 using CmcAvalonia.Core.Gateway.Browser;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Views.Controls;
 

@@ -2,8 +2,8 @@ using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using CmcAvalonia.Core;
 using CmcAvalonia.Core.Ai;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Views.Pages;
 

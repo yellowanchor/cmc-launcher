@@ -12,12 +12,15 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CmcAvalonia.Core;
 using CmcAvalonia.Core.Cloud;
-using CmcAvalonia.Core.Gateway;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Gateway.Browser;
+using CmcAvalonia.Core.Gateway;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Tasks;
+using CmcAvalonia.Core.Theming;
 using CmcAvalonia.Views.Controls;
+using CmcAvalonia.Views.Dialogs;
 
 namespace CmcAvalonia.Views.Pages;
 

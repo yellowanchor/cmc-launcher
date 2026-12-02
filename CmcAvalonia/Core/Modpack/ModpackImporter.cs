@@ -7,7 +7,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CmcAvalonia.Core.Content;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Install;
+using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Net;
 using CmcAvalonia.Core.Tasks;
 

@@ -14,12 +14,16 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
-using CmcAvalonia.Views.Pages;
-using Avalonia.Threading;
-using CmcAvalonia.Core;
-using CmcAvalonia.Core.Auth;
 using CmcAvalonia.Core.Ai;
+using Avalonia.Threading;
+using CmcAvalonia.Core.Auth;
+using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Gateway;
+using CmcAvalonia.Core.Install;
+using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Theming;
+using CmcAvalonia.Views.Dialogs;
+using CmcAvalonia.Views.Pages;
 
 namespace CmcAvalonia.Views;
 

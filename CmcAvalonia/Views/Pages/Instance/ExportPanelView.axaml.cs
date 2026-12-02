@@ -6,7 +6,10 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Modpack;
+using CmcAvalonia.Views.Dialogs;
 
 namespace CmcAvalonia.Views.Pages.Instance;
 

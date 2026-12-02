@@ -11,7 +11,9 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Theming;
 
 namespace CmcAvalonia.Views.Pages;
 

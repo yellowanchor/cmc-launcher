@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using CmcAvalonia.Core.Launcher;
 
 namespace CmcAvalonia.Core.Cloud;
 

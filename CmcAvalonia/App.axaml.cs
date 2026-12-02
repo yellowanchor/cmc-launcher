@@ -3,7 +3,8 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using CmcAvalonia.Core;
+using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Theming;
 using CmcAvalonia.Views;
 
 namespace CmcAvalonia;
