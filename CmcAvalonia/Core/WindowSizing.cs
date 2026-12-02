@@ -132,7 +132,10 @@ public static class WindowSizing
                     return new WindowSize(mode, false, ClampSize(last.Width), ClampSize(last.Height),
                         $"上次窗口 {last.Width}×{last.Height}");
                 }
-                return Default with { Source = "记住上次（无记录，回退默认）" };
+                // 没有记录时也保留 Remember 模式：写端（GameWindowMemory）要靠 Mode 判断该不该记尺寸，
+                // 退回 Default 会让「第一次用记住模式」永远记不上，形成死循环。
+                return new WindowSize(WindowMode.Remember, false, DefaultWidth, DefaultHeight,
+                    "记住上次（无记录，回退默认 854×480）");
             }
 
             default:

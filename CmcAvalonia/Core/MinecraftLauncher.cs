@@ -380,6 +380,9 @@ public sealed class MinecraftLauncher
         ProcessPriority.Apply(process, options.ProcessPriority, _log);
         _log($"进程优先级: {ProcessPriority.Label(options.ProcessPriority)}（PID {process.Id}）");
 
+        // 「记住上次窗口大小」的写端：只在 remember 模式下按 PID 找游戏窗口、退出时落盘。
+        GameWindowMemory.StartTracking(process, instance, options.Window, _log);
+
         // 可见性等「启动后动作」由主窗口接管（延迟 900ms 执行）
         onStarted?.Invoke();
 

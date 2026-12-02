@@ -657,52 +657,6 @@ public partial class MainWindow : Window
 
     // ---------- helpers ----------
 
-    private async Task<bool> ConfirmAsync(string title, string message)
-    {
-        var result = false;
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 420,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            SystemDecorations = SystemDecorations.BorderOnly,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#0B1018")),
-            ShowInTaskbar = false
-        };
-
-        var confirmButton = new Button { Content = "确定", Classes = { "primary" } };
-        var cancelButton = new Button { Content = "取消", Classes = { "ghost" } };
-        confirmButton.Click += (_, _) => { result = true; dialog.Close(); };
-        cancelButton.Click += (_, _) => dialog.Close();
-
-        dialog.Content = new StackPanel
-        {
-            Margin = new Thickness(20),
-            Spacing = 16,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = message,
-                    TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.Parse("#C7D3E2"))
-                },
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Spacing = 8,
-                    Children = { cancelButton, confirmButton }
-                }
-            }
-        };
-
-        await dialog.ShowDialog(this);
-        return result;
-    }
-
     private void AppendLog(string line)
     {
         // 1) 先落盘：GameLog 内部有锁，任何线程都能直接写，界面忙时日志文件不会落后。
