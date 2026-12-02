@@ -14,6 +14,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Product>CMC 启动器</Product>
+    <AssemblyTitle>CMC — Cloud Minecraft Launcher</AssemblyTitle>
+    <Company>yellowanchor</Company>
+    <Copyright>Copyright (c) 2026 yellowanchor · MIT License</Copyright>
+    <RepositoryUrl>https://github.com/yellowanchor/cmc-launcher</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <!--
       WebView2 包在 Windows TFM 下会无条件引用它的 WinForms/WPF 适配 dll（我们一个都不用），
       于是 MSB3277 报 WindowsBase 4.0/5.0 引用冲突；这里把它降成消息，保持构建输出干净。

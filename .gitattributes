@@ -1,0 +1,5 @@
+* text=auto
+*.sln text eol=crlf
+*.axaml text
+*.cs text
+*.ps1 text eol=crlf
