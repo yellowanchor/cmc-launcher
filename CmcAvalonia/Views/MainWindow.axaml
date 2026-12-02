@@ -21,9 +21,11 @@
         <Border x:Name="BackgroundScrim" Background="#CC070B10" IsVisible="False" />
 
         <Grid RowDefinitions="Auto,*,Auto">
-        <!-- 自绘顶栏（高度 44）：左边品牌，右边依次 刷新版本 / 打开游戏目录 / 最小化 / 关闭。
+        <!-- 自绘顶栏（高度 44）：左边品牌，右边是一整组操作 ——
+               刷新版本 / 打开游戏目录 ─ 分隔线 ─ 版本设置 / 打开版本文件夹 / 打开 mods ─ 最小化 / 关闭。
+             五颗按钮同高、同边距、同字号，两个分组用 1px 竖线隔开（见 AppStyles 的 Button.bar）。
              空白处按住左键可拖动窗口，双击最大化/还原（OnTitleBarPressed）。 -->
-        <Border Grid.Row="0" x:Name="TitleBar" Height="44" Padding="18,0"
+        <Border Grid.Row="0" x:Name="TitleBar" Height="44" Padding="16,0"
                 Background="#0B1018" BorderBrush="#1D2937" BorderThickness="0,0,0,1"
                 PointerPressed="OnTitleBarPressed">
           <Grid ColumnDefinitions="Auto,*,Auto">
@@ -31,19 +33,41 @@
               <TextBlock Text="CMC" FontSize="18" FontWeight="Bold" Foreground="#3DD68C" />
               <TextBlock Text="Avalonia 预览版" FontSize="11" Foreground="#6F7F94" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <Button Classes="ghost" Content="刷新版本" Click="OnRefresh" />
-              <Button Classes="ghost" Content="打开游戏目录" Click="OnOpenGameDir" Margin="0,0,6,0" />
-              <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
-                      AutomationProperties.Name="最小化" Click="OnMinimizeClick">
-                <Path Width="10" Height="10" Stretch="None" Data="M1,5 L9,5"
-                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
-              </Button>
-              <Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="关闭"
-                      AutomationProperties.Name="关闭" Click="OnCloseClick">
-                <Path Width="10" Height="10" Stretch="None" Data="M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"
-                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
-              </Button>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <!-- 全局操作：随时可用 -->
+              <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Classes="bar primary" Content="刷新版本" Click="OnRefresh"
+                        ToolTip.Tip="重新扫描 .minecraft/versions" AutomationProperties.Name="刷新版本" />
+                <Button Classes="bar primary" Content="打开游戏目录" Click="OnOpenGameDir"
+                        ToolTip.Tip="打开 .minecraft 目录" AutomationProperties.Name="打开游戏目录" />
+              </StackPanel>
+
+              <Border Width="1" Height="18" Background="#263545" VerticalAlignment="Center" />
+
+              <!-- 当前版本相关：没选中实例时置灰（不隐藏，顶栏宽度不跳） -->
+              <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button x:Name="InstanceSettingsButton" Classes="bar" Content="版本设置" Click="OnOpenInstanceSettings"
+                        IsEnabled="False" ToolTip.Tip="打开当前版本的设置页" AutomationProperties.Name="版本设置" />
+                <Button x:Name="OpenFolderButton" Classes="bar" Content="打开版本文件夹" Click="OnOpenInstanceDir"
+                        IsEnabled="False" ToolTip.Tip="打开 versions/&lt;版本&gt; 目录" AutomationProperties.Name="打开版本文件夹" />
+                <Button x:Name="OpenModsButton" Classes="bar" Content="打开 mods" Click="OnOpenModsDir"
+                        IsEnabled="False" ToolTip.Tip="打开该版本的 mods 目录" AutomationProperties.Name="打开 mods" />
+              </StackPanel>
+
+              <Border Width="1" Height="18" Background="#263545" VerticalAlignment="Center" />
+
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="最小化"
+                        AutomationProperties.Name="最小化" Click="OnMinimizeClick">
+                  <Path Width="10" Height="10" Stretch="None" Data="M1,5 L9,5"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+                </Button>
+                <Button x:Name="CloseButton" Classes="caption close" ToolTip.Tip="关闭"
+                        AutomationProperties.Name="关闭" Click="OnCloseClick">
+                  <Path Width="10" Height="10" Stretch="None" Data="M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" StrokeLineCap="Round" />
+                </Button>
+              </StackPanel>
             </StackPanel>
           </Grid>
         </Border>
@@ -73,10 +97,23 @@
               <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected" DoubleTapped="OnVersionDoubleTapped">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Name}" FontSize="13" Foreground="#E6EDF6" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Summary}" Classes="muted" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <!-- 两行式：版本名（稍大） + MC 版本 · 加载器（小字）；选中行左侧亮条 + 右侧圆点 -->
+                    <Grid ColumnDefinitions="12,*">
+                      <Border Grid.Column="0" Width="3" Height="26" CornerRadius="2" Background="#3DD68C"
+                              HorizontalAlignment="Left" VerticalAlignment="Center"
+                              IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                      <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6EDF6"
+                                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                          <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="#8A99AC" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Meta}" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Width="7" Height="7" CornerRadius="4" Background="#3DD68C"
+                                VerticalAlignment="Center" Margin="8,0,2,0"
+                                IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                      </Grid>
+                    </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -89,36 +126,64 @@
               <!-- overview -->
               <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
                 <Border Classes="card">
-                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,*">
-                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                  <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                    <!-- 版本名 + 副标题。操作按钮已全部收拢到顶栏，这里只放标识信息。 -->
+                    <StackPanel Grid.Row="0" Spacing="4">
                       <TextBlock x:Name="VersionName" Classes="section" Text="未选择版本" />
-                      <TextBlock x:Name="VersionMeta" Classes="muted" Text="" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Button x:Name="InstanceSettingsButton" Classes="ghost" Content="版本设置" Click="OnOpenInstanceSettings" />
-                      <Button x:Name="OpenFolderButton" Classes="ghost" Content="打开版本文件夹" Click="OnOpenInstanceDir" />
-                      <Button Classes="ghost" Content="打开 mods" Click="OnOpenModsDir" />
+                      <TextBlock x:Name="VersionMeta" Classes="muted" Text="" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
-                    <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,14,0,0" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto">
-                      <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,6" />
-                      <TextBlock Grid.Row="0" Grid.Column="1" x:Name="GameDirText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-                      <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted" Text="Java" Margin="0,0,10,6" />
-                      <TextBlock Grid.Row="1" Grid.Column="1" x:Name="JavaText" FontSize="12" Foreground="#C7D3E2" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-                      <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted" Text="内存" Margin="0,0,10,6" />
-                      <TextBlock Grid.Row="2" Grid.Column="1" x:Name="MemoryText" FontSize="12" Foreground="#C7D3E2" Margin="0,0,0,6" />
-                      <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted" Text="账户" Margin="0,0,10,0" />
-                      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="AccountText" FontSize="12" Foreground="#C7D3E2" />
+                    <!-- 指标网格：2×2 四张等高小卡片（圆角 8 / 内边距 12 / 标题 11px / 值 13px） -->
+                    <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
+                      <Border Grid.Row="0" Grid.Column="0" Classes="metric" Margin="0,0,6,6">
+                        <StackPanel Spacing="5">
+                          <TextBlock Classes="metric-label" Text="游戏目录" />
+                          <TextBlock x:Name="GameDirText" Classes="metric-value" />
+                        </StackPanel>
+                      </Border>
+
+                      <Border Grid.Row="0" Grid.Column="1" Classes="metric" Margin="6,0,0,6">
+                        <StackPanel Spacing="5">
+                          <TextBlock Classes="metric-label" Text="Java" />
+                          <TextBlock x:Name="JavaText" Classes="metric-value" />
+                        </StackPanel>
+                      </Border>
+
+                      <Border Grid.Row="1" Grid.Column="0" Classes="metric" Margin="0,0,6,0">
+                        <StackPanel Spacing="5">
+                          <TextBlock Classes="metric-label" Text="内存" />
+                          <TextBlock x:Name="MemoryText" Classes="metric-value" />
+                        </StackPanel>
+                      </Border>
+
+                      <!-- 账户卡：左侧 30×30 皮肤头像（与账户面板 / 账户页同一套 SkinCache），右侧名称 · 类型 -->
+                      <Border Grid.Row="1" Grid.Column="1" Classes="metric" Margin="6,0,0,0">
+                        <Grid ColumnDefinitions="Auto,*">
+                          <Border Width="30" Height="30" CornerRadius="8" Background="#111B26" ClipToBounds="True"
+                                  Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Grid>
+                              <Image x:Name="AccountHeadImage" Width="30" Height="30" Stretch="Fill" IsVisible="False"
+                                     RenderOptions.BitmapInterpolationMode="None" />
+                              <TextBlock x:Name="AccountHeadInitial" Text="?" FontSize="13" FontWeight="Bold"
+                                         Foreground="#6F7F94" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                            <TextBlock Classes="metric-label" Text="账户" />
+                            <TextBlock x:Name="AccountText" Classes="metric-value" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
                     </Grid>
 
-                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10" Margin="0,18,0,0">
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
                       <Button x:Name="LaunchButton" Classes="primary" Content="启动游戏" Click="OnLaunch" IsEnabled="False" />
                       <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" Text="选择左侧版本后即可启动" />
                     </StackPanel>
 
                     <!-- 账户切换：列出 accounts.json 里「正版 / 离线 / 皮肤站」三类账户，
                          每行是 32×32 皮肤头像 + 名字 + 类型，点一行即切换当前账户（Row3 吃掉概览卡剩余高度）。 -->
-                    <Border Grid.Row="3" Grid.ColumnSpan="2" x:Name="AccountPanel" Margin="0,18,0,0" MinHeight="190"
+                    <Border Grid.Row="3" x:Name="AccountPanel" Margin="0,16,0,0" MinHeight="190"
                             Background="#080E16" BorderBrush="#16212D" BorderThickness="1" CornerRadius="10" Padding="12,10">
                       <Grid RowDefinitions="Auto,Auto,*">
                         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">

@@ -237,12 +237,14 @@ public partial class MainWindow : Window
     private void LoadVersions()
     {
         var list = VersionScanner.Scan(_paths);
-        VersionList.ItemsSource = list;
+        VersionList.ItemsSource = list.Select(item => new VersionRow(item)).ToList();
         AppendLog($"发现 {list.Count} 个版本（{_paths.VersionsDir}）");
         NavVersion.IsEnabled = list.Count > 0;
         if (list.Count > 0) VersionList.SelectedIndex = 0;
         else
         {
+            _selected = null;
+            UpdateInstanceActions();
             VersionName.Text = "没有找到版本";
             StatusText.Text = $"请把整合包放进 {_paths.VersionsDir}，或先用原启动器下载一个版本";
         }
@@ -250,17 +252,30 @@ public partial class MainWindow : Window
 
     private void OnRefresh(object? sender, RoutedEventArgs e) => LoadVersions();
 
+    /// <summary>顶栏三颗「版本相关」按钮（版本设置 / 打开版本文件夹 / 打开 mods）的可用态。</summary>
+    private void UpdateInstanceActions()
+    {
+        var has = _selected is not null;
+        InstanceSettingsButton.IsEnabled = has;
+        OpenFolderButton.IsEnabled = has;
+        OpenModsButton.IsEnabled = has;
+    }
+
     private void OnVersionSelected(object? sender, SelectionChangedEventArgs e)
     {
-        _selected = VersionList.SelectedItem as InstanceInfo;
+        _selected = (VersionList.SelectedItem as VersionRow)?.Instance;
+        UpdateInstanceActions();
         if (_selected is null) return;
 
         VersionName.Text = _selected.Name;
         VersionMeta.Text = string.IsNullOrWhiteSpace(_selected.Summary) ? _selected.Id : $"{_selected.Summary} · {_selected.Id}";
         GameDirText.Text = _selected.GameDir(_paths);
+        ToolTip.SetTip(GameDirText, GameDirText.Text);
         var java = _launcher.FindJava(_selected, _settings);
         JavaText.Text = java ?? "未找到（请在版本设置里指定 java.exe）";
+        ToolTip.SetTip(JavaText, JavaText.Text);
         MemoryText.Text = $"{LaunchOptions.Load(_paths, _selected).MemoryMb} MB";
+        ToolTip.SetTip(MemoryText, MemoryText.Text);
 
         RefreshAccountDisplay();
 
@@ -623,16 +638,59 @@ public partial class MainWindow : Window
         return created;
     }
 
-    /// <summary>刷新概览卡里的「账户」行（名称 · 类型中文名），顺带重建概览页的账户切换面板。</summary>
+    /// <summary>刷新概览卡里的「账户」指标（名称 · 类型中文名 + 皮肤头像），顺带重建账户切换面板。</summary>
     private void RefreshAccountDisplay()
     {
         var account = _accounts.Current;
-        AccountText.Text = account is null
+        var text = account is null
             ? "未登录（离线名将用 Player）"
             : $"{account.DisplayName} · {AccountTypes.Label(account.Type)}";
+        AccountText.Text = text;
+        ToolTip.SetTip(AccountText, text);
+
+        UpdateOverviewAccountHead(account);
 
         // 同一个数据源、同一条刷新链路：顶部账户行与账户面板不会各说各话
         RefreshAccountList();
+
+        // 正版 / 皮肤站账号：后台拉一次头像。24h 内命中缓存时 EnsureRemoteSkinAsync 直接返回 false，
+        // 所以这里可以放心在每次刷新时调用（离线账号根本不发请求）。
+        _ = WarmAccountSkinsAsync();
+    }
+
+    /// <summary>概览账户卡里的 30×30 头像：与账户面板 / 账户页共用 <see cref="SkinCache"/> 的同一份缓存。</summary>
+    private void UpdateOverviewAccountHead(AccountEntry? account)
+    {
+        if (account is null)
+        {
+            AccountHeadImage.Source = null;
+            AccountHeadImage.IsVisible = false;
+            AccountHeadInitial.Text = "?";
+            return;
+        }
+
+        var head = SkinCache.Head(_paths, account);
+        AccountHeadImage.Source = head;
+        AccountHeadImage.IsVisible = head is not null;
+        AccountHeadInitial.Text = head is null ? InitialOf(account.DisplayName) : string.Empty;
+    }
+
+    /// <summary>把所有账户的皮肤预热一遍；真有账号下到新皮肤时刷新账户行与概览头像（不重启即生效）。</summary>
+    private async Task WarmAccountSkinsAsync()
+    {
+        try
+        {
+            var entries = _accounts.Snapshot().All;
+            var fetched = await Task.Run(() => SkinCache.WarmAsync(_paths, entries, AppendLog));
+            if (fetched <= 0) return;
+
+            // 第二轮通常就命中 24h 缓存（fetched = 0）自然收敛，不会无限循环
+            await Dispatcher.UIThread.InvokeAsync(RefreshAccountDisplay);
+        }
+        catch (Exception error)
+        {
+            AppendLog("皮肤预热失败：" + error.Message);
+        }
     }
 
     /// <summary>
@@ -649,7 +707,7 @@ public partial class MainWindow : Window
     {
         var currentId = _selected?.Id;
         var list = VersionScanner.Scan(_paths);
-        VersionList.ItemsSource = list;
+        VersionList.ItemsSource = list.Select(item => new VersionRow(item)).ToList();
         NavVersion.IsEnabled = list.Count > 0;
 
         var index = -1;
@@ -663,7 +721,13 @@ public partial class MainWindow : Window
         }
 
         if (index >= 0) VersionList.SelectedIndex = index;
-        else if (list.Count == 0) VersionName.Text = "没有找到版本";
+        else if (list.Count > 0) VersionList.SelectedIndex = 0;
+        else
+        {
+            _selected = null;
+            UpdateInstanceActions();
+            VersionName.Text = "没有找到版本";
+        }
     }
 
     /// <summary>账户页改动了 accounts.json：重新打开存储并同步概览卡。</summary>
@@ -884,4 +948,35 @@ public partial class MainWindow : Window
             AnalyzeCrashButton.IsEnabled = true;
         }
     }
+}
+
+/// <summary>
+/// 版本列表的展示行：左侧「本地游戏」列表要显示两行（版本名 + MC 版本 · 加载器），
+/// 选中判定仍绑在 ListBoxItem 上，所以这里只做展示，不改动 <see cref="InstanceInfo"/>。
+/// </summary>
+public sealed class VersionRow
+{
+    public VersionRow(InstanceInfo instance) => Instance = instance;
+
+    public InstanceInfo Instance { get; }
+
+    public string Name => Instance.Name;
+
+    /// <summary>第二行小字：<c>MC 1.20.1 · Fabric 0.15.7</c>；读不到时退回实例 id。</summary>
+    public string Meta
+    {
+        get
+        {
+            var detail = string.IsNullOrWhiteSpace(Instance.Summary) ? Instance.McVersion : Instance.Summary;
+            if (!string.IsNullOrWhiteSpace(detail))
+                return detail.StartsWith("MC ", StringComparison.OrdinalIgnoreCase) ? detail : "MC " + detail;
+
+            // 纯原版实例的 versions/<id> 一般就叫 1.21.4 这类版本号，补一个 MC 前缀更清楚
+            var id = Instance.Id;
+            return id.Length > 0 && char.IsDigit(id[0]) && id.Contains('.') ? "MC " + id : id;
+        }
+    }
+
+    /// <summary>UIA / 调试器里显示版本名，而不是类型全名。</summary>
+    public override string ToString() => Name;
 }

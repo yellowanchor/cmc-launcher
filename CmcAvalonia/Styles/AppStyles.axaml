@@ -368,4 +368,73 @@
   <Style Selector="Panel.bg-photo Border.card">
     <Setter Property="Background" Value="#330B1018" />
   </Style>
+
+  <!-- ===================================================================
+       顶栏操作按钮（刷新版本 / 打开游戏目录 | 版本设置 / 打开版本文件夹 / 打开 mods）
+       统一成一组：同一高度、同一边距、无边框、透明底，hover 才浮出底色。
+       =================================================================== -->
+  <Style Selector="Button.bar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="#9FB0C4" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.bar.primary">
+    <Setter Property="Foreground" Value="#E6EDF6" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.bar:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#16202C" />
+    <Setter Property="TextBlock.Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.bar:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1B2838" />
+  </Style>
+
+  <!-- 没选中实例时三个版本相关按钮置灰（不隐藏，避免顶栏宽度跳动）；
+       Fluent 主题给 disabled 的 ContentPresenter 铺了一层底色，这里一起抹平，保持和启用态一样的扁平 -->
+  <Style Selector="Button.bar:disabled">
+    <Setter Property="Opacity" Value="0.38" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="Button.bar:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <!-- ===================================================================
+       概览卡「指标网格」：游戏目录 / Java / 内存 / 账户 各一张小卡片
+       =================================================================== -->
+  <Style Selector="Border.metric">
+    <Setter Property="Background" Value="#0C131C" />
+    <Setter Property="BorderBrush" Value="#16212D" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.metric-label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="#6F7F94" />
+  </Style>
+
+  <Style Selector="TextBlock.metric-value">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="#C7D3E2" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- 版本列表行：悬停时整行浮出一点底色（选中态由 ListBoxItem:selected 负责） -->
+  <Style Selector="ListBox.versions ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#0F1823" />
+  </Style>
 </Styles>

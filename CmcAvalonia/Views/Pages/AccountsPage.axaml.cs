@@ -9,6 +9,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CmcAvalonia.Core;
 using CmcAvalonia.Core.Auth;
 
@@ -64,6 +66,25 @@ public partial class AccountsPage : UserControl, ILauncherPage
             var current = _store.Current;
             ShowTab(current is null ? AccountTypes.Offline : current.Type);
         }
+
+        // 头像可能还没拉过（或已过 24h 缓存），进页面时后台补一次；拉完再刷新列表
+        _ = WarmSkinsAsync();
+    }
+
+    /// <summary>后台拉取皮肤站 / 正版头像；内部有 24h 缓存与 8s 超时，失败只记日志不打扰用户。</summary>
+    private async Task WarmSkinsAsync()
+    {
+        try
+        {
+            var entries = _store.Snapshot().All;
+            var fetched = await Task.Run(() => SkinCache.WarmAsync(_paths, entries, _log));
+            if (fetched <= 0) return;
+            await Dispatcher.UIThread.InvokeAsync(ReloadAccounts);
+        }
+        catch (Exception error)
+        {
+            _log("皮肤预热失败：" + error.Message);
+        }
     }
 
     // ---------------- 页签 ----------------
@@ -91,9 +112,9 @@ public partial class AccountsPage : UserControl, ILauncherPage
         var snapshot = _store.Snapshot();
         UpdateCurrentCard(snapshot.Current);
 
-        var offlineRows = snapshot.Offline.Select(a => new AccountRow(a)).ToList();
-        var msaRows = snapshot.Msa.Select(a => new AccountRow(a)).ToList();
-        var authlibRows = snapshot.Authlib.Select(a => new AccountRow(a)).ToList();
+        var offlineRows = snapshot.Offline.Select(a => new AccountRow(_paths, a)).ToList();
+        var msaRows = snapshot.Msa.Select(a => new AccountRow(_paths, a)).ToList();
+        var authlibRows = snapshot.Authlib.Select(a => new AccountRow(_paths, a)).ToList();
 
         OfflineList.ItemsSource = offlineRows;
         MsaList.ItemsSource = msaRows;
@@ -126,6 +147,8 @@ public partial class AccountsPage : UserControl, ILauncherPage
             CurrentTypeText.Foreground = MutedBrush;
             CurrentUuid.Text = "请先添加离线账户，或登录皮肤站 / 微软账户。";
             CurrentInitial.Text = "?";
+            CurrentAvatarImage.Source = null;
+            CurrentAvatarImage.IsVisible = false;
             CurrentAvatar.Background = new SolidColorBrush(Color.Parse("#263443"));
             SwitchCurrentButton.IsEnabled = false;
             return;
@@ -137,8 +160,22 @@ public partial class AccountsPage : UserControl, ILauncherPage
         CurrentUuid.Text = current.Type == AccountTypes.Authlib
             ? $"{current.ServerUrl} · UUID {current.Uuid}"
             : $"UUID {current.Uuid}";
-        CurrentInitial.Text = InitialOf(current.DisplayName);
-        CurrentAvatar.Background = BrushFor(current.Type);
+
+        // 64×64 头像：和概览卡 / 切换面板同一个 SkinCache，账号一切换立刻换图
+        var head = SkinCache.Head(_paths, current, 64);
+        CurrentAvatarImage.Source = head;
+        CurrentAvatarImage.IsVisible = head is not null;
+        if (head is not null)
+        {
+            CurrentInitial.Text = string.Empty;
+            CurrentAvatar.Background = new SolidColorBrush(Color.Parse("#111B26"));
+        }
+        else
+        {
+            CurrentInitial.Text = InitialOf(current.DisplayName);
+            CurrentAvatar.Background = BrushFor(current.Type);
+        }
+
         SwitchCurrentButton.IsEnabled = _store.Accounts.Count > 1;
     }
 
@@ -633,8 +670,11 @@ public partial class AccountsPage : UserControl, ILauncherPage
 /// <summary>账户列表绑定模型（只读，供 ItemsControl 使用）。</summary>
 public sealed class AccountRow
 {
-    public AccountRow(AccountEntry entry)
+    private readonly CmcPaths _paths;
+
+    public AccountRow(CmcPaths paths, AccountEntry entry)
     {
+        _paths = paths;
         Entry = entry;
     }
 
@@ -642,6 +682,10 @@ public sealed class AccountRow
     public string Name => Entry.DisplayName;
     public string Initial => AccountsPage.InitialOf(Entry.DisplayName);
     public IBrush AvatarBrush => AccountsPage.BrushFor(Entry.Type);
+
+    /// <summary>32×32 皮肤头像；没有皮肤文件时回退内置 Steve/Alex，与概览卡 / 切换面板同源。</summary>
+    public Bitmap? Head => SkinCache.Head(_paths, Entry);
+
     public bool IsCurrent => Entry.IsCurrent;
     public bool ShowSwitch => !IsCurrent;
     public bool ShowRename => Entry.Type == AccountTypes.Offline;

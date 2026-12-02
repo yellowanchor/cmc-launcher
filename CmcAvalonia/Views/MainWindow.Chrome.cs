@@ -33,7 +33,6 @@ public partial class MainWindow
     private const double ShellCornerRadius = 14;
 
     private readonly List<Border> _resizeHandles = new();
-    private readonly Dictionary<string, Bitmap?> _headCache = new();
     private string _accountTab = AccountTypes.Offline;
     private bool _accountTabChosen;
     private bool _chromeReady;
@@ -330,7 +329,7 @@ public partial class MainWindow
             ClipToBounds = true,
         };
 
-        var head = GetAccountHead(entry);
+        var head = SkinCache.Head(_paths, entry);
         if (head is not null)
         {
             var image = new Image
@@ -418,66 +417,7 @@ public partial class MainWindow
         return row;
     }
 
-    /// <summary>账号头像：皮肤文件变了（mtime 变了）就重新解码，否则复用缓存。</summary>
-    private Bitmap? GetAccountHead(AccountEntry entry)
-    {
-        var path = Skins.FileFor(_paths, entry.Id);
-        var stamp = 0L;
-        try
-        {
-            if (File.Exists(path)) stamp = File.GetLastWriteTimeUtc(path).Ticks;
-        }
-        catch (IOException)
-        {
-            // 拿不到 mtime 就当没变，最多用旧头像
-        }
-
-        var key = entry.Id + "|" + stamp;
-        if (_headCache.TryGetValue(key, out var cached)) return cached;
-
-        Bitmap? head = null;
-        try
-        {
-            var state = Skins.Read(_paths, entry.Id, entry.DisplayName);
-            var bytes = state.Bytes ?? BuiltinSkins.Bytes(
-                entry.Type == AccountTypes.Authlib ? BuiltinSkins.Alex : BuiltinSkins.Steve);
-            head = BuildHeadBitmap(bytes);
-        }
-        catch (Exception)
-        {
-            head = null;
-        }
-
-        _headCache[key] = head;
-        return head;
-    }
-
-    /// <summary>把 64×64 皮肤图里 (8,8,8,8) 的脸画到 32×32 的位图上。</summary>
-    private static Bitmap? BuildHeadBitmap(byte[]? png)
-    {
-        if (png is null || png.Length == 0) return null;
-
-        try
-        {
-            using var stream = new MemoryStream(png, writable: false);
-            using var source = new Bitmap(stream);
-            var target = new RenderTargetBitmap(new PixelSize(32, 32), new Vector(96, 96));
-            using (var context = target.CreateDrawingContext())
-            using (context.PushRenderOptions(new RenderOptions
-                   {
-                       BitmapInterpolationMode = BitmapInterpolationMode.None,
-                   }))
-            {
-                context.DrawImage(source, new Rect(8, 8, 8, 8), new Rect(0, 0, 32, 32));
-            }
-            return target;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
+    /// <summary>账号头像统一走 <see cref="SkinCache.Head"/>：账户页 / 概览卡 / 本面板共用同一份缓存与解码逻辑。</summary>
     private static string InitialOf(string name) =>
         string.IsNullOrWhiteSpace(name) ? "?" : name.Trim()[..1].ToUpperInvariant();
 
