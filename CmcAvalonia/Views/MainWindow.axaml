@@ -25,7 +25,7 @@
         </Grid>
         <Border x:Name="BackgroundScrim" Background="{DynamicResource ScrimBrush}" IsVisible="False" />
 
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,*">
         <!-- 自绘顶栏（高度 44）：左边品牌，右边只有最小化 / 关闭。
                业务操作（刷新版本、打开游戏目录、版本设置）已下移到概览页的「快捷操作」卡，
                顶栏不再堆按钮（见下方 MetricsGrid 第 4 格）。
@@ -236,12 +236,7 @@
           </Grid>
         </Grid>
 
-        <Border Grid.Row="2" Padding="20,8" Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,1,0,0">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="RootText" Classes="muted" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center" Text="C# · .NET 8 · Avalonia 11" />
-          </Grid>
-        </Border>
+
         </Grid>
       </Panel>
     </Border>

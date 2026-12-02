@@ -240,7 +240,6 @@ public partial class InstancePage : UserControl, ILauncherPage
             : DescribeWindow(view.WindowMode, view.WindowWidth, view.WindowHeight);
         OverviewIdText.Text = _instance.Id;
 
-        LoadModpackSourceInfo(view);
 
         OverviewStatusText.Text = view.HasFile ? string.Empty : "这个实例还没有 instance.json，保存后会创建";
         OverviewStatusText.Foreground = OkBrush;

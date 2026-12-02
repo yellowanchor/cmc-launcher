@@ -53,7 +53,6 @@ public partial class MainWindow : Window
         _gameLog = GameLog.For(_paths);
         _launcher = new MinecraftLauncher(_paths, AppendLog);
         _launcher.CrashDetected += OnCrashDetected;
-        RootText.Text = $"数据目录：{_paths.Root}";
         AppendLog("进程上下文：" + ProcessContext.Describe());
         RefreshAccountDisplay();
         LoadVersions();

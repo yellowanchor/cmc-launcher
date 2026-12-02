@@ -51,7 +51,7 @@
             <StackPanel Spacing="12">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBox x:Name="OverviewNameBox" Classes="field" FontSize="19" FontWeight="SemiBold" MinHeight="42"
+                  <TextBox x:Name="OverviewNameBox" Classes="field" FontSize="19" FontWeight="SemiBold" MinHeight="42" MaxWidth="420" HorizontalAlignment="Left"
                            Watermark="版本名称" />
                   <TextBlock x:Name="OverviewMetaText" Classes="muted" Text="" />
                 </StackPanel>
@@ -63,7 +63,7 @@
 
               <StackPanel Spacing="4">
                 <TextBlock Text="版本描述" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
-                <TextBox x:Name="OverviewDescBox" Classes="field" Height="86" AcceptsReturn="True"
+                <TextBox x:Name="OverviewDescBox" Classes="field" Height="58" AcceptsReturn="True"
                          TextWrapping="Wrap" VerticalContentAlignment="Top" Watermark="这个整合包是做什么的（可留空）" />
               </StackPanel>
 
@@ -75,7 +75,7 @@
           </Border>
 
           <Border Classes="card">
-            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
               <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted" Text="游戏目录" Margin="0,0,10,8" />
               <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OverviewGameDirText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
@@ -90,22 +90,6 @@
               <TextBlock Grid.Row="4" Grid.Column="1" x:Name="OverviewIdText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
                          TextTrimming="CharacterEllipsis" Margin="0,0,0,10" />
 
-              <!-- 整合包级更新检查（逻辑见 InstancePage.Modpack.cs） -->
-              <TextBlock Grid.Row="5" Grid.Column="0" Classes="muted" Text="整合包更新" />
-              <StackPanel Grid.Row="5" Grid.Column="1" Spacing="6">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                  <TextBlock Grid.Column="0" x:Name="OverviewModpackSourceText" Classes="muted" Text=""
-                             TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
-                  <Button Grid.Column="1" x:Name="ModpackCheckButton" Classes="ghost tiny" Content="检查更新"
-                          Click="OnCheckModpackUpdate" IsEnabled="False" />
-                  <Button Grid.Column="2" x:Name="ModpackCopyLinkButton" Classes="ghost tiny" Content="复制页面链接"
-                          Click="OnCopyModpackLink" IsEnabled="False" IsVisible="False" Margin="6,0,0,0" />
-                  <Button Grid.Column="3" x:Name="ModpackDownloadButton" Classes="ghost tiny" Content="下载新版本"
-                          Click="OnDownloadModpackUpdate" IsEnabled="False" IsVisible="False" Margin="6,0,0,0" />
-                </Grid>
-                <TextBlock x:Name="OverviewModpackUpdateText" FontSize="12" Foreground="{DynamicResource TextSoftBrush}"
-                           TextWrapping="Wrap" IsVisible="False" Text="" />
-              </StackPanel>
             </Grid>
           </Border>
         </StackPanel>
