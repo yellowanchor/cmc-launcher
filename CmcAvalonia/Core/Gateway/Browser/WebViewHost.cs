@@ -369,10 +369,10 @@ public sealed class WebViewHost : IDisposable
     {
         if (_disposed) return;
         _scale = scale <= 0 ? 1.0 : scale;
-        // CoreWebView2Controller.Bounds 的单位是 DIP（不是物理像素），
-        // 之前乘了 RenderScaling，控制器尺寸比宿主窗口还大 → 子系统把它裁到 1×1，
-        // 表现就是「页面全白」。这里按 DIP 原值设置，DPI 交给 RasterizationScale。
-        _width = Math.Max(1, (int)Math.Round(widthDip));
+        // 实测（枚举子窗口）：CoreWebView2Controller.Bounds 按**物理像素**生效，
+        // 传 DIP 会得到比宿主小的 WebView 窗口（网页缩在左上角、右侧留白）。
+        // 传像素 + RasterizationScale 才既铺满又清晰。
+        _width = Math.Max(1, (int)Math.Round(widthDip * _scale));
         _height = Math.Max(1, (int)Math.Round(heightDip));
         ApplyBounds();
     }
@@ -392,10 +392,9 @@ public sealed class WebViewHost : IDisposable
         {
             if (!NativeMethods.GetClientRect(_parentHwnd, out var rect)) return false;
             if (rect.Right <= 4 || rect.Bottom <= 4) return false;
-            // 客户区是物理像素，Bounds 要 DIP。
-            var dip = _scale <= 0.1 ? 1.0 : _scale;
-            var w = Math.Max(1, (int)Math.Round(rect.Right / dip));
-            var h = Math.Max(1, (int)Math.Round(rect.Bottom / dip));
+            // 客户区本身就是物理像素，与 Bounds 同一单位，直接用。
+            var w = Math.Max(1, rect.Right);
+            var h = Math.Max(1, rect.Bottom);
             if (w == _width && h == _height) return false;
             _width = w;
             _height = h;
