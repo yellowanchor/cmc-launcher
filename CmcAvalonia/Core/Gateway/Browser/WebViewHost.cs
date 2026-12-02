@@ -30,6 +30,8 @@ public sealed class WebViewHost : IDisposable
     private CoreWebView2? _core;
     private string? _pendingUri;
     private string? _pendingLoginScript;
+    private string? _pendingUiScript;
+    private bool _uiScriptAdded;
     private double _scale = 1.0;
     private int _width;
     private int _height;
@@ -150,6 +152,12 @@ public sealed class WebViewHost : IDisposable
             _pendingLoginScript = null;
             await InjectLoginScriptAsync(script).ConfigureAwait(true);
         }
+        if (_pendingUiScript is not null)
+        {
+            var script = _pendingUiScript;
+            _pendingUiScript = null;
+            await AddUiScriptCoreAsync(script).ConfigureAwait(true);
+        }
         if (!string.IsNullOrWhiteSpace(_pendingUri))
         {
             var uri = _pendingUri;
@@ -210,6 +218,10 @@ public sealed class WebViewHost : IDisposable
         var script =
             "(function () {\n" +
             "  try {\n" +
+            // 只对本地网关写 token：同一个 WebView 还会打开夸克/百度等登录页，
+            // 不能把管理员 token 塞进第三方页面的 localStorage（可能撞掉对方同名键）。
+            "    var h = location.hostname;\n" +
+            "    if (h !== '127.0.0.1' && h !== 'localhost' && h !== '::1') return;\n" +
             "    localStorage.setItem('token', " + literal + ");\n" +
             "    window.__CMC_GATEWAY_TOKEN__ = " + literal + ";\n" +
             "  } catch (e) {\n" +
@@ -219,14 +231,14 @@ public sealed class WebViewHost : IDisposable
 
         if (!_ready || _core is null)
         {
-            _pendingLoginScript = script;
+            _pendingLoginScript = token;   // 存 token 本身，初始化完成后按正常流程重新拼脚本
             return;
         }
 
         try
         {
             await _core.AddScriptToExecuteOnDocumentCreatedAsync(script).ConfigureAwait(true);
-            _log?.Invoke("WebView2：已注入自动登录脚本（文档创建前执行，localStorage.token）");
+            _log?.Invoke("WebView2：已注入自动登录脚本（文档创建前执行，仅本地网关域）");
         }
         catch (Exception ex)
         {
@@ -234,6 +246,44 @@ public sealed class WebViewHost : IDisposable
             _log?.Invoke(LastError);
         }
     }
+
+    /// <summary>
+    /// 注入「界面汉化」脚本：把 OpenList 管理页里的英文驱动名换成中文。
+    /// 和自动登录脚本一样用 <c>AddScriptToExecuteOnDocumentCreatedAsync</c>，
+    /// 之后每个新文档（SPA 刷新、重新导航）都会自动执行；脚本内部用
+    /// MutationObserver + 800ms 轮询兜底动态节点，且只改文本、不动 value/data-*。
+    /// </summary>
+    public async Task InjectUiLocalizationAsync()
+    {
+        if (_disposed) return;
+        var script = DriverNames.BuildScript();
+        if (!_ready || _core is null)
+        {
+            _pendingUiScript = script;
+            return;
+        }
+        if (_uiScriptAdded) return;
+        await AddUiScriptCoreAsync(script).ConfigureAwait(true);
+    }
+
+    private async Task AddUiScriptCoreAsync(string script)
+    {
+        if (_core is null) return;
+        try
+        {
+            await _core.AddScriptToExecuteOnDocumentCreatedAsync(script).ConfigureAwait(true);
+            _uiScriptAdded = true;
+            _log?.Invoke("WebView2：已注入界面汉化脚本（文档创建前执行，驱动名中文）");
+        }
+        catch (Exception ex)
+        {
+            LastError = "注入界面汉化脚本失败：" + ex.Message;
+            _log?.Invoke(LastError);
+        }
+    }
+
+    /// <summary>供 Cookie 抓取读取当前页面的 CoreWebView2（未就绪时为 null）。</summary>
+    internal CoreWebView2? Core => _core;
 
     /// <summary>导航（未就绪时只记下来，初始化完自动补上）。</summary>
     public void Navigate(string url)

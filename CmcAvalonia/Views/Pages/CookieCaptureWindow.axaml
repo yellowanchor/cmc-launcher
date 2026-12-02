@@ -1,0 +1,110 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Pages.CookieCaptureWindow"
+        Title="Cookie 抓取"
+        Width="640"
+        SizeToContent="Height"
+        CanResize="False"
+        SystemDecorations="BorderOnly"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Ink950Brush}"
+        ShowInTaskbar="False">
+  <!-- 自绘对话框：系统 MessageBox 在无边框启动器里视觉割裂，也没有「默认焦点在取消」这种控制。 -->
+  <Border Background="{DynamicResource Ink900Brush}"
+          BorderBrush="{DynamicResource Ink700Brush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          Margin="12"
+          Padding="20">
+    <StackPanel Spacing="14">
+      <TextBlock x:Name="TitleText"
+                 Text="Cookie 抓取：先看清风险"
+                 FontSize="16"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextBrush}" />
+
+      <!-- 警告态 -->
+      <StackPanel x:Name="WarningPanel" Spacing="10">
+        <TextBlock Text="接下来会让你在启动器内登录网盘，然后读取浏览器 Cookie。继续前请确认你理解下面几点："
+                   Classes="muted"
+                   TextWrapping="Wrap" />
+        <StackPanel Spacing="7">
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="• " /><Run Text="Cookie 等同于该网盘的" /><Run Text="登录凭证" FontWeight="SemiBold" /><Run Text="——拿到 Cookie 就能读写你的网盘。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="• " /><Run Text="只在本机内存 / 剪贴板里流转，不写入仓库、不上传任何服务器。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="• " /><Run Text="仅用于挂载你自己的账号，不要拿去分享或代挂别人的账号。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="• " /><Run Text="这类第三方驱动可能违反网盘用户协议，被风控 / 封号的风险自担。" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="• " /><Run Text="Cookie 会过期，失效后需要回来重新抓。" />
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 结果态：只显示脱敏文本，完整串靠按钮写剪贴板（不落盘、不上屏）。 -->
+      <StackPanel x:Name="ResultPanel" Spacing="10" IsVisible="False">
+        <TextBlock x:Name="ResultSummaryText" Classes="muted" TextWrapping="Wrap" />
+        <Border Background="{DynamicResource TerminalBgBrush}"
+                BorderBrush="{DynamicResource Ink700Brush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10">
+          <TextBox x:Name="CookieTextBox"
+                   Classes="log"
+                   Height="260"
+                   IsReadOnly="True"
+                   AcceptsReturn="True"
+                   TextWrapping="NoWrap"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   Watermark="（没有读到 Cookie）" />
+        </Border>
+        <TextBlock Text="提示：去 OpenList 的「存储 → 添加」→ 选对应驱动 → 把 Cookie 粘到 cookies 字段。"
+                   Classes="muted"
+                   TextWrapping="Wrap" />
+        <TextBlock x:Name="ResultStatusText" Classes="muted" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- 按钮区：警告态两个，结果态四个，按模式切换可见性。 -->
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="WarningCancelButton"
+                Content="取消"
+                Classes="ghost"
+                IsCancel="True"
+                IsDefault="True"
+                Click="OnCancel" />
+        <Button x:Name="WarningContinueButton"
+                Content="我了解风险，继续"
+                Classes="primary"
+                Click="OnContinue" />
+
+        <Button x:Name="ResultCopyHeaderButton"
+                Content="复制整串 Cookie"
+                Classes="primary"
+                IsVisible="False"
+                Click="OnCopyHeader" />
+        <Button x:Name="ResultCopyFieldButton"
+                Content="复制为 OpenList 字段值"
+                Classes="ghost"
+                IsVisible="False"
+                Click="OnCopyField" />
+        <Button x:Name="ResultBackButton"
+                Content="返回管理页"
+                Classes="ghost"
+                IsVisible="False"
+                Click="OnBackToAdmin" />
+        <Button x:Name="ResultCloseButton"
+                Content="关闭"
+                Classes="ghost"
+                IsVisible="False"
+                Click="OnCancel" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

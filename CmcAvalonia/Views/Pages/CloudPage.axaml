@@ -202,9 +202,9 @@
   </DockPanel>
 
   <!-- 网关控制台：工具条 + 内嵌 OpenList 管理页。没有独立窗口，整个视图就在本页里。 -->
-  <Grid x:Name="ConsoleView" IsVisible="False" RowDefinitions="Auto,Auto,*">
+  <Grid x:Name="ConsoleView" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*">
     <Border Classes="card" Padding="10,8">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
         <Button Grid.Column="0" Classes="ghost tiny" Content="← 返回" Click="OnConsoleBack"
                 ToolTip.Tip="回到云存档卡片列表（控制台保持运行）"
                 AutomationProperties.AutomationId="console-back" />
@@ -216,18 +216,38 @@
           <SelectableTextBlock x:Name="ConsoleUrlText" Classes="tiny" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" AutomationProperties.AutomationId="console-url" />
         </Border>
-        <Button Grid.Column="3" Classes="ghost tiny" Content="在系统浏览器打开" Click="OnConsoleSystemBrowser"
+        <Button Grid.Column="3" Classes="ghost tiny" Content="抓取 Cookie" Click="OnConsoleCookie"
+                ToolTip.Tip="从夸克 / 百度 / 迅雷的登录页读取 Cookie，用于挂载到 OpenList"
+                AutomationProperties.AutomationId="console-cookie" />
+        <Button Grid.Column="4" Classes="ghost tiny" Content="在系统浏览器打开" Click="OnConsoleSystemBrowser" Margin="8,0,0,0"
                 ToolTip.Tip="内嵌页面不可用时的兜底：用默认浏览器打开管理页"
                 AutomationProperties.AutomationId="console-external" />
-        <Button Grid.Column="4" Classes="ghost tiny" Content="关闭控制台" Click="OnConsoleClose" Margin="8,0,0,0"
+        <Button Grid.Column="5" Classes="ghost tiny" Content="关闭控制台" Click="OnConsoleClose" Margin="8,0,0,0"
                 ToolTip.Tip="关闭内嵌浏览器并回到卡片列表"
                 AutomationProperties.AutomationId="console-close" />
       </Grid>
     </Border>
     <TextBlock Grid.Row="1" x:Name="ConsoleStatusText" Classes="tiny" Margin="2,6,2,8"
                TextTrimming="CharacterEllipsis" Text="正在准备…" />
+    <!-- Cookie 抓取工具条：确认风险后出现；切换网盘即把内嵌浏览器导航到对应登录页。 -->
+    <Border Grid.Row="2" x:Name="CookieBar" Classes="card" Padding="10,8" Margin="0,0,0,8" IsVisible="False">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="网盘" Classes="tiny" VerticalAlignment="Center" />
+        <ComboBox x:Name="CookieDriveBox" Classes="field" Width="180" VerticalAlignment="Center"
+                  SelectionChanged="OnCookieDriveChanged"
+                  AutomationProperties.AutomationId="cookie-drive" />
+        <Button x:Name="CookieGrabButton" Classes="primary tiny" Content="抓取" Click="OnCookieGrab"
+                ToolTip.Tip="登录完成后点这里读取 Cookie"
+                AutomationProperties.AutomationId="cookie-grab" />
+        <Button Classes="ghost tiny" Content="取消" Click="OnCookieCancel"
+                AutomationProperties.AutomationId="cookie-cancel" />
+        <TextBlock x:Name="CookieHintText" Classes="tiny" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Text="登录完成后点『抓取』" />
+      </StackPanel>
+    </Border>
     <!-- 深色底 + 圆角：WebView2 初始化瞬间会闪白，底色和主题一致就看不出来。 -->
-    <Border Grid.Row="2" Background="#FF070B10" CornerRadius="10" ClipToBounds="True"
+    <Border Grid.Row="3" Background="#FF070B10" CornerRadius="10" ClipToBounds="True"
             BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1">
       <controls:EmbeddedWebView x:Name="ConsoleWebView" />
     </Border>

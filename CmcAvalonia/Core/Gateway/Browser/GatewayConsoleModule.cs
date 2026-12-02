@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 
@@ -173,6 +174,9 @@ public sealed class GatewayConsoleModule : IDisposable
             SetStatus("自动登录失败，请在页面里手动登录（账号 admin）。");
         }
 
+        // 界面汉化与自动登录共用「文档创建前脚本」机制；失败只记日志，不影响管理页使用。
+        await webView.InjectUiLocalizationAsync().ConfigureAwait(true);
+
         webView.Navigate(_navUri ?? AdminUrl);
         _webViewPrepared = true;
     }
@@ -263,6 +267,8 @@ public sealed class GatewayConsoleModule : IDisposable
     private void OnNativeHandleDestroying()
     {
         // 句柄消失后控制器就悬空了，必须主动释放；下次句柄创建时再重建。
+        // 同时清掉「页面已准备」标记，否则切回来时不会重新注入脚本/导航。
+        _webViewPrepared = false;
         DisposeWebView();
     }
 
@@ -281,6 +287,95 @@ public sealed class GatewayConsoleModule : IDisposable
         }
         _webView.Reload();
         SetStatus("已刷新");
+    }
+
+    /// <summary>最近一次导航到的地址（页面还没加载时可能为空）。</summary>
+    public string? CurrentUrl => _webView?.CurrentUrl;
+
+    /// <summary>
+    /// 在内嵌 WebView 里打开 Cookie 抓取用的登录页。只导航，不自动登录、不模拟点击，
+    /// 避免触发网盘的风控。成功返回 true（失败原因在 <see cref="LastError"/>）。
+    /// </summary>
+    public async Task<bool> OpenCapturePageAsync(string url)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(url)) return false;
+        _navUri = url;
+        _webViewPrepared = true;
+        var webView = await EnsureWebViewAsync().ConfigureAwait(true);
+        if (webView is null)
+        {
+            _webViewPrepared = false;
+            return false;
+        }
+        await webView.InjectUiLocalizationAsync().ConfigureAwait(true);
+        webView.Navigate(url);
+        SetStatus("请在页面里手动登录，登录完成后点「抓取」");
+        return true;
+    }
+
+    /// <summary>
+    /// 读取 Cookie。只返回内存中的快照；日志仅记录条数与域，绝不打印 Cookie 值。
+    /// </summary>
+    public async Task<CookieSnapshot> CaptureCookiesAsync(CookieDrive drive)
+    {
+        var webView = _webView;
+        if (webView?.Core is null)
+        {
+            throw new InvalidOperationException("内嵌浏览器还没就绪，无法读取 Cookie。");
+        }
+
+        // 自测页（OpenList 管理页）用 localStorage 存 token，本身不写 Cookie。为了验证
+        // GetCookiesAsync 的读取链路，仅在自测模式下临时放一条 127.0.0.1 测试 Cookie，
+        // 读完立刻删除；它不是任何网盘的登录凭证。
+        Microsoft.Web.WebView2.Core.CoreWebView2Cookie? testCookie = null;
+        if (drive.UseCurrentPage)
+        {
+            try
+            {
+                testCookie = webView.Core.CookieManager.CreateCookie("cmc_cookie_selftest", "ok", "127.0.0.1", "/");
+                webView.Core.CookieManager.AddOrUpdateCookie(testCookie);
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke("自测 Cookie 写入失败（不影响其它功能）：" + ex.Message);
+                testCookie = null;
+            }
+        }
+
+        CookieSnapshot snapshot;
+        try
+        {
+            snapshot = await CookieCapture.ReadAsync(webView.Core, drive, webView.CurrentUrl).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (testCookie is not null)
+            {
+                try { webView.Core.CookieManager.DeleteCookie(testCookie); } catch { /* 清理失败不影响结果 */ }
+            }
+        }
+
+        _log?.Invoke(snapshot.SafeSummary);
+        if (snapshot.Errors.Count > 0)
+        {
+            _log?.Invoke("Cookie 抓取有 " + snapshot.Errors.Count + " 个地址读取失败（详情不写 Cookie）：" +
+                         string.Join("；", snapshot.Errors.Select(e => e.Split('：')[0])));
+        }
+        return snapshot;
+    }
+
+    /// <summary>抓取结束/取消后回到管理页。</summary>
+    public void ReturnToAdmin()
+    {
+        _navUri = AdminUrl.TrimEnd('/') + "/@manage";
+        _webViewPrepared = true;
+        if (_webView is null)
+        {
+            _ = RestoreAsync();
+            return;
+        }
+        _webView.Navigate(_navUri);
+        SetStatus("已返回管理页");
     }
 
     /// <summary>关闭控制台并释放 WebView2（宿主保留，可再次 <see cref="OpenAsync"/>）。</summary>

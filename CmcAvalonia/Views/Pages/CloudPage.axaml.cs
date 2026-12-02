@@ -53,6 +53,9 @@ public partial class CloudPage : UserControl, ILauncherPage
     private GatewayConsoleModule? _console;
     private bool _consoleOpening;
 
+    /// <summary>Cookie 抓取工具条是否展开（展开时切换网盘会自动导航到登录页）。</summary>
+    private bool _cookieCaptureActive;
+
     /// <summary>Avalonia XAML 加载器要求根类型有公开无参构造（与其它页面一致），真实使用时走下面那个。</summary>
     public CloudPage()
     {
@@ -60,6 +63,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         _paths = null!;
         _log = _ => { };
         _tasks = new TaskCenter(1, _ => { });
+        InitCookieDrives();
         RenderTasks();
     }
 
@@ -297,9 +301,146 @@ public partial class CloudPage : UserControl, ILauncherPage
     /// <summary>关闭控制台：释放 WebView2（子进程随之退出）并回到卡片列表；之后可以再打开。</summary>
     private void OnConsoleClose(object? sender, RoutedEventArgs e)
     {
+        EndCookieCapture(returnToAdmin: false);
         _console?.Close();
         ShowConsoleView(false);
         StatusLine.Text = "网关控制台已关闭。";
+    }
+
+    // ---------- Cookie 抓取（夸克 / 百度 / 迅雷） ----------
+
+    private void InitCookieDrives()
+    {
+        CookieDriveBox.Items.Clear();
+        foreach (var drive in CookieCapture.Drives)
+        {
+            CookieDriveBox.Items.Add(new ComboBoxItem { Content = drive.Name, Tag = drive.Id });
+        }
+
+        // 自测入口默认隐藏：验证 GetCookiesAsync 能读到当前页（127.0.0.1）的 Cookie。
+        if (Environment.GetEnvironmentVariable("CMC_COOKIE_SELFTEST") == "1")
+        {
+            CookieDriveBox.Items.Add(new ComboBoxItem
+            {
+                Content = CookieCapture.CurrentPageDrive.Name,
+                Tag = CookieCapture.CurrentPageDrive.Id,
+            });
+        }
+        CookieDriveBox.SelectedIndex = 0;
+    }
+
+    private CookieDrive? SelectedCookieDrive()
+    {
+        if (CookieDriveBox.SelectedItem is not ComboBoxItem item || item.Tag is not string id) return null;
+        if (string.Equals(id, CookieCapture.CurrentPageDrive.Id, StringComparison.Ordinal))
+        {
+            return CookieCapture.CurrentPageDrive;
+        }
+        return CookieCapture.Find(id);
+    }
+
+    /// <summary>点「抓取 Cookie」：先弹风险警告（默认焦点在取消），确认后才进入登录/抓取流程。</summary>
+    private async void OnConsoleCookie(object? sender, RoutedEventArgs e)
+    {
+        if (_console is null || _cookieCaptureActive) return;
+
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+
+        var warning = new CookieCaptureWindow();
+        var proceed = await warning.ShowDialog<bool>(owner);
+        if (!proceed)
+        {
+            _log("已取消 Cookie 抓取（未读取任何 Cookie）");
+            ConsoleStatusText.Text = "已取消 Cookie 抓取。";
+            return;
+        }
+
+        _cookieCaptureActive = true;
+        CookieBar.IsVisible = true;
+        CookieGrabButton.IsEnabled = true;
+        _log("已打开 Cookie 抓取（不会自动登录，需要用户手动扫码/输入账号）");
+        await StartCookieLoginAsync(SelectedCookieDrive());
+    }
+
+    private async void OnCookieDriveChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_cookieCaptureActive) return;
+        await StartCookieLoginAsync(SelectedCookieDrive());
+    }
+
+    private async Task StartCookieLoginAsync(CookieDrive? drive)
+    {
+        if (drive is null || _console is null) return;
+
+        if (drive.UseCurrentPage)
+        {
+            // 自测项只用于验证读取链路：先回到本机管理页，避免停在刚打开的网盘登录页。
+            _console.ReturnToAdmin();
+            CookieHintText.Text = "自测模式：直接抓当前页面（" + (_console.CurrentUrl ?? "未知地址") + "）的 Cookie，点『抓取』。";
+            return;
+        }
+
+        CookieHintText.Text = "正在打开 " + drive.Name + " 登录页…";
+        var ok = await _console.OpenCapturePageAsync(drive.LoginUrl);
+        CookieHintText.Text = ok
+            ? "登录完成后点『抓取』（不会自动登录，也不会模拟点击）"
+            : "打开登录页失败：" + (_console.LastError ?? "未知原因");
+        if (ok)
+        {
+            _log("Cookie 抓取：已在内嵌浏览器打开 " + drive.Name + " 登录页 " + drive.LoginUrl);
+        }
+    }
+
+    private async void OnCookieGrab(object? sender, RoutedEventArgs e)
+    {
+        if (_console is null) return;
+        var drive = SelectedCookieDrive();
+        if (drive is null) return;
+
+        CookieGrabButton.IsEnabled = false;
+        CookieHintText.Text = "正在读取 Cookie…";
+        try
+        {
+            var snapshot = await _console.CaptureCookiesAsync(drive);
+            CookieHintText.Text = snapshot.IsEmpty
+                ? "没有读到 Cookie，可能还没登录或登录在别的域名。"
+                : snapshot.SafeSummary;
+            ConsoleStatusText.Text = snapshot.IsEmpty
+                ? "没有读到 Cookie，可能还没登录或登录在别的域名。"
+                : snapshot.SafeSummary;
+
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            var result = CookieCaptureWindow.ForResult(snapshot, drive.Name);
+            var back = owner is null || await result.ShowDialog<bool>(owner);
+            if (back)
+            {
+                EndCookieCapture(returnToAdmin: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            CookieHintText.Text = "读取 Cookie 失败：" + ex.Message;
+            _log("读取 Cookie 失败：" + ex.Message);
+        }
+        finally
+        {
+            CookieGrabButton.IsEnabled = true;
+        }
+    }
+
+    private void OnCookieCancel(object? sender, RoutedEventArgs e)
+    {
+        EndCookieCapture(returnToAdmin: true);
+    }
+
+    private void EndCookieCapture(bool returnToAdmin)
+    {
+        _cookieCaptureActive = false;
+        CookieBar.IsVisible = false;
+        CookieHintText.Text = "登录完成后点『抓取』";
+        CookieGrabButton.IsEnabled = true;
+        if (returnToAdmin) _console?.ReturnToAdmin();
     }
 
     /// <summary>
