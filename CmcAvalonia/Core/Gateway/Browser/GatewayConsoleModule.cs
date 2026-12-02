@@ -254,6 +254,7 @@ public sealed class GatewayConsoleModule : IDisposable
             webView.StatusChanged += OnWebViewStatus;
             webView.NavigationCompleted += OnWebViewNavigated;
             webView.Resize(w, h, host.RasterizationScale);
+            StartBoundsSync(webView);
             return webView;
         }
         catch (Exception ex)
@@ -263,6 +264,31 @@ public sealed class GatewayConsoleModule : IDisposable
             _log?.Invoke("WebView2 初始化失败：" + ex);
             return null;
         }
+    }
+
+    /// <summary>
+    /// 兜底修「第一次进管理页白屏」：Avalonia 首次 Arrange 可能给控件 1×1，
+    /// 之后不再触发尺寸变化事件，控制器就永远渲染在 1 像素里。
+    /// 这里连续几次按 Win32 客户区校正，拿到正常尺寸后自然停下（尺寸没变则不做事）。
+    /// </summary>
+    private void StartBoundsSync(WebViewHost webView)
+    {
+        _ = Task.Run(async () =>
+        {
+            for (var i = 0; i < 15; i++)
+            {
+                await Task.Delay(200).ConfigureAwait(false);
+                if (_disposed) return;
+                // WebView2 的控制器只能在 UI 线程访问（否则抛 "CoreWebView2 members can only be
+                // accessed from the UI thread"，而且会被 catch 吞掉 → 尺寸永远停在 1×1 → 白屏）。
+                var fixedSize = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (_disposed || !ReferenceEquals(_webView, webView)) return false;
+                    return webView.SyncBoundsFromNativeWindow();
+                });
+                if (fixedSize && i > 1) return;
+            }
+        });
     }
 
     private async Task<IntPtr> WaitForNativeHandleAsync(int timeoutMs)

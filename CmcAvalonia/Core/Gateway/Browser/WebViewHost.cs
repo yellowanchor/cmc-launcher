@@ -193,13 +193,14 @@ public sealed class WebViewHost : IDisposable
 
     private static async Task<CoreWebView2Environment> CreateEnvironmentCoreAsync(string userDataFolder)
     {
+        // 默认用 GPU 合成（实测禁 GPU 反而会「控制器正常、页面一片白」）；
+        // 只有默认参数确实起不来（无 GPU 的虚拟机/远程桌面）才退一档禁 GPU。
         try
         {
             return await CoreWebView2Environment.CreateAsync(null, userDataFolder).ConfigureAwait(false);
         }
         catch (Exception first)
         {
-            // 某些虚拟机 / 远程桌面 / 无 GPU 环境下默认参数起不来，退一档禁 GPU 再试。
             try
             {
                 var options = new CoreWebView2EnvironmentOptions
@@ -367,9 +368,44 @@ public sealed class WebViewHost : IDisposable
     {
         if (_disposed) return;
         _scale = scale <= 0 ? 1.0 : scale;
-        _width = Math.Max(1, (int)Math.Round(widthDip * _scale));
-        _height = Math.Max(1, (int)Math.Round(heightDip * _scale));
+        // CoreWebView2Controller.Bounds 的单位是 DIP（不是物理像素），
+        // 之前乘了 RenderScaling，控制器尺寸比宿主窗口还大 → 子系统把它裁到 1×1，
+        // 表现就是「页面全白」。这里按 DIP 原值设置，DPI 交给 RasterizationScale。
+        _width = Math.Max(1, (int)Math.Round(widthDip));
+        _height = Math.Max(1, (int)Math.Round(heightDip));
         ApplyBounds();
+    }
+
+    /// <summary>
+    /// 以「承载窗口的客户区」为准同步控制器尺寸。
+    ///
+    /// 为什么要这么做：控制器是建在原生子窗口上的，它的 Bounds 只认我们传进去的像素值；
+    /// 而 Avalonia 侧第一次 Arrange 可能给出 1×1（视图刚可见、布局还没跑完），
+    /// 之后就再没有 Bounds 变化事件 → 控制器永远停在 1×1，页面「白屏」（其实是渲染进 1 像素里）。
+    /// 直接问 Win32 要客户区大小，能绕开 Avalonia 的布局时序。
+    /// </summary>
+    public bool SyncBoundsFromNativeWindow()
+    {
+        if (_disposed || !_ready || _controller is null) return false;
+        try
+        {
+            if (!NativeMethods.GetClientRect(_parentHwnd, out var rect)) return false;
+            if (rect.Right <= 4 || rect.Bottom <= 4) return false;
+            // 客户区是物理像素，Bounds 要 DIP。
+            var dip = _scale <= 0.1 ? 1.0 : _scale;
+            var w = Math.Max(1, (int)Math.Round(rect.Right / dip));
+            var h = Math.Max(1, (int)Math.Round(rect.Bottom / dip));
+            if (w == _width && h == _height) return false;
+            _width = w;
+            _height = h;
+            ApplyBounds();
+            _log?.Invoke($"WebView2：按窗口客户区纠正尺寸 {_width}×{_height}");
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void ApplyBounds()
@@ -380,6 +416,8 @@ public sealed class WebViewHost : IDisposable
         {
             _controller.RasterizationScale = _scale;
             _controller.Bounds = new System.Drawing.Rectangle(0, 0, _width, _height);
+            if (Environment.GetEnvironmentVariable("CMC_WEBVIEW_TRACE") == "1")
+                _log?.Invoke($"WebView2[trace]：bounds {_width}x{_height} scale={_scale:0.##} visible={_controller.IsVisible}");
         }
         catch (Exception ex)
         {
@@ -412,4 +450,17 @@ internal static class NativeMethods
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     internal static extern bool IsWindow(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    internal static extern bool GetClientRect(IntPtr hWnd, out NativeRect lpRect);
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+internal struct NativeRect
+{
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
 }

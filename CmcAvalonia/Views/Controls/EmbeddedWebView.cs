@@ -79,7 +79,8 @@ public sealed class EmbeddedWebView : NativeControlHost, IGatewayNativeHost
         var hwnd = CreateWindowExW(
             0,
             "STATIC",
-            "CMC.WebView2Host",
+            // 标题留空：STATIC 会把自己的标题画成文字，渲染异常时会露出「CMC.WebView2Host」。
+            "",
             WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
             0, 0, 1, 1,
             parent.Handle,

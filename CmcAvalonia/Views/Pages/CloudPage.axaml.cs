@@ -97,6 +97,17 @@ public partial class CloudPage : UserControl, ILauncherPage
 
         _console = new GatewayConsoleModule(_gateway, log);
         _console.StatusChanged += status => Dispatcher.UIThread.Post(() => ConsoleStatusText.Text = status);
+        _console.NavigationFinished += (ok, url) => Dispatcher.UIThread.Post(() =>
+        {
+            if (ok)
+            {
+                HideConsoleLoading();
+                return;
+            }
+            ConsoleLoadingText.Text = "页面没加载出来";
+            ConsoleLoadingHint.Text = (_console?.LastError ?? "原因未知") +
+                                      "\n可点「刷新」重试，或右上「在系统浏览器打开」兜底。";
+        });
         _mounter = new StorageMounter(_gateway, force => _console!.GetAdminTokenAsync(force));
     }
 
@@ -279,6 +290,7 @@ public partial class CloudPage : UserControl, ILauncherPage
             ShowConsoleView(true);
             ConsoleUrlText.Text = _gateway.AdminUrl;
             ConsoleStatusText.Text = "正在恢复内嵌浏览器…";
+            ShowConsoleLoading("正在恢复内嵌浏览器…");
             var ownerBack = TopLevel.GetTopLevel(this) as Window;
             var restored = await _console.ReopenAsync(ownerBack);
             if (!restored) ConsoleStatusText.Text = _console.Status + "（可点右上「在系统浏览器打开」兜底）";
@@ -288,6 +300,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         ShowConsoleView(true);
         ConsoleUrlText.Text = _gateway.AdminUrl;
         ConsoleStatusText.Text = "正在准备内嵌浏览器…";
+        ShowConsoleLoading("正在启动内嵌浏览器…");
 
         // 每次打开都重新 Bind：控件可能因为切换页面被移出可视树（原生句柄随之重建）。
         _console.Bind(ConsoleWebView, WebViewDataFolder());
@@ -302,6 +315,51 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     /// <summary>WebView2 用户数据目录：放在数据根的 tmp 下，随启动器一起可清理。</summary>
     private string WebViewDataFolder() => Path.Combine(DataRoot(), "tmp", "webview2");
+
+    private LoadingSplashWindow? _splash;
+
+    /// <summary>顶层小窗形式的加载提示（原生 WebView2 子窗口盖不住页内覆盖层，只能另开窗口）。</summary>
+    private void ShowLoadingSplash(string text, string? hint = null)
+    {
+        try
+        {
+            if (_splash is null)
+            {
+                _splash = new LoadingSplashWindow();
+                if (TopLevel.GetTopLevel(this) is Window owner) _splash.Show(owner);
+                else _splash.Show();
+            }
+            _splash.SetText(text, hint);
+            _log("加载提示窗：显示「" + text + "」");
+        }
+        catch (Exception ex)
+        {
+            _log("加载提示窗显示失败：" + ex.Message);
+        }
+    }
+
+    private void CloseLoadingSplash()
+    {
+        var had = _splash is not null;
+        try { _splash?.Close(); } catch { /* 已经关掉就算了 */ }
+        _splash = null;
+        if (had) _log("加载提示窗：已关闭");
+    }
+
+    private void ShowConsoleLoading(string text, string? hint = null)
+    {
+        // 原生子窗口盖在 Avalonia 之上，页内覆盖层盖不住它；加载提示改用独立小窗（见 ShowLoadingSplash）。
+        ConsoleLoadingText.Text = text;
+        ConsoleLoadingHint.Text = hint ?? "首次进入需要创建 WebView2 会话，通常 1–3 秒；随后会加载 OpenList 管理页。";
+        ConsoleLoading.IsVisible = true;
+        ShowLoadingSplash(text, hint);
+    }
+
+    private void HideConsoleLoading()
+    {
+        ConsoleLoading.IsVisible = false;
+        CloseLoadingSplash();
+    }
 
     private void ShowConsoleView(bool console)
     {
@@ -321,6 +379,8 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private void OnConsoleReload(object? sender, RoutedEventArgs e)
     {
+        ShowLoadingSplash("正在重新加载管理页…", "页面没出来会一直停在这里；可再点「刷新」或右上「在系统浏览器打开」。");
+
         if (_console is null) return;
         _console.Reload();
         ConsoleStatusText.Text = "已请求刷新…";
@@ -348,6 +408,7 @@ public partial class CloudPage : UserControl, ILauncherPage
     {
         EndCookieCapture(returnToAdmin: false);
         _console?.Close();
+        ConsoleLoading.IsVisible = false;
         ShowConsoleView(false);
         StatusLine.Text = "网关控制台已关闭。";
     }

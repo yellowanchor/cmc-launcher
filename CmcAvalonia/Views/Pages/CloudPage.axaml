@@ -268,7 +268,22 @@
     <!-- 深色底 + 圆角：WebView2 初始化瞬间会闪白，底色和主题一致就看不出来。 -->
     <Border Grid.Row="3" Background="#FF070B10" CornerRadius="10" ClipToBounds="True"
             BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1">
-      <controls:EmbeddedWebView x:Name="ConsoleWebView" />
+      <Grid>
+        <controls:EmbeddedWebView x:Name="ConsoleWebView" />
+        <!-- 加载页：WebView2 首次建会话 + OpenList 首屏都要几秒，这层盖住白屏并给出进度文案 -->
+        <Border x:Name="ConsoleLoading" IsVisible="False" Background="#F2070B10">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" Width="360">
+            <ProgressBar IsIndeterminate="True" Height="4" Width="240"
+                         HorizontalAlignment="Center"
+                         Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock x:Name="ConsoleLoadingText" Classes="title" FontSize="15"
+                       HorizontalAlignment="Center" Text="正在启动内嵌浏览器…" />
+            <TextBlock x:Name="ConsoleLoadingHint" Classes="tiny"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       Text="首次进入需要创建 WebView2 会话，通常 1–3 秒；随后会加载 OpenList 管理页。" />
+          </StackPanel>
+        </Border>
+      </Grid>
     </Border>
   </Grid>
   </Grid>
