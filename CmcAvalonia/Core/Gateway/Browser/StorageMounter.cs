@@ -325,9 +325,8 @@ public sealed class StorageMounter
     /// <summary>网盘 id → OpenList 驱动候选名（按优先级）。以 driver/list 实际返回为准再确认一次。</summary>
     public static IReadOnlyList<string> CandidateDrivers(string driveId) => driveId switch
     {
+        // 只做夸克：百度要 refresh_token、迅雷要验证码，Cookie 方案都挂不上。
         "quark" => new[] { "Quark", "QuarkOpen", "QuarkTV" },
-        "baidu" => new[] { "BaiduNetdisk" },
-        "xunlei" => new[] { "Thunder", "ThunderExpert", "ThunderX" },
         _ => Array.Empty<string>(),
     };
 
@@ -336,8 +335,6 @@ public sealed class StorageMounter
     {
         if (string.IsNullOrWhiteSpace(driver)) return null;
         if (driver.StartsWith("Quark", StringComparison.Ordinal)) return "quark";
-        if (string.Equals(driver, "BaiduNetdisk", StringComparison.Ordinal)) return "baidu";
-        if (driver.StartsWith("Thunder", StringComparison.Ordinal)) return "xunlei";
         return null;
     }
 

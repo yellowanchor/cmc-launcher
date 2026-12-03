@@ -141,20 +141,13 @@ public sealed class CookieSnapshot
 /// </summary>
 public static class CookieCapture
 {
+    // 2026-12-03 起只支持夸克网盘：百度/迅雷的 OpenList 驱动要 refresh_token / 验证码，抓 Cookie 挂不上。
     public static readonly IReadOnlyList<CookieDrive> Drives = new[]
     {
         new CookieDrive(
             "quark", "夸克网盘", "https://pan.quark.cn/",
             new[] { "https://pan.quark.cn/", "https://drive.quark.cn/", "https://uop.quark.cn/" },
             new[] { "pan.quark.cn", "drive.quark.cn", "uop.quark.cn" }),
-        new CookieDrive(
-            "baidu", "百度网盘", "https://pan.baidu.com/",
-            new[] { "https://pan.baidu.com/", "https://passport.baidu.com/" },
-            new[] { "pan.baidu.com", "passport.baidu.com" }),
-        new CookieDrive(
-            "xunlei", "迅雷云盘", "https://pan.xunlei.com/",
-            new[] { "https://pan.xunlei.com/", "https://open-api-drive.xunlei.com/" },
-            new[] { "pan.xunlei.com", "open-api-drive.xunlei.com" }),
     };
 
     /// <summary>

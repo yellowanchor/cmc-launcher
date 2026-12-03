@@ -35,14 +35,14 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="12" Margin="0,0,4,0">
 
-        <!-- 内置网盘网关（OpenList）：一键下载 / 启动本地网关，把夸克、百度等网盘统一成 WebDAV -->
+        <!-- 内置网盘网关（OpenList）：一键下载 / 启动本地网关，把夸克网盘统一成 WebDAV（第三方网盘暂时只支持夸克） -->
         <Border Classes="card">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
                 <TextBlock Classes="section" Text="内置网盘网关（OpenList）" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="点「一键启用」，启动器会把 OpenList 下载到 CMC/gateway 并只在本机 127.0.0.1 上运行。在管理页里挂载网盘后，下面的云存档就能把备份直接存进夸克 / 百度 / 迅雷 / 115 / 123 等网盘。" />
+                           Text="点「一键启用」，启动器会把 OpenList 下载到 CMC/gateway 并只在本机 127.0.0.1 上运行。在管理页里挂载网盘后，下面的云存档就能把备份直接存进你的夸克网盘（百度 / 迅雷 / 115 / 123 的驱动要验证码或 refresh_token，暂时不支持）。" />
               </StackPanel>
               <Border Grid.Column="1" x:Name="GwBadge" Classes="badge" VerticalAlignment="Top">
                 <TextBlock x:Name="GwBadgeText" Classes="tiny" Text="未安装" />
@@ -93,7 +93,7 @@
             <Border Background="{DynamicResource Ink900Brush}" CornerRadius="8" Padding="10,8">
               <StackPanel Spacing="4">
                 <TextBlock Classes="tiny" TextWrapping="Wrap"
-                           Text="启用后：点「打开管理页」→ 存储 → 添加 → 选 夸克 / 百度 / 迅雷 / 115 / 123 → 按提示填 Cookie 或扫码 → 保存。保存完回到这一页点「测试连接」，云存档就能用了。" />
+                           Text="启用后：点「打开管理页」→ 存储 → 添加 → 选「夸克网盘」→ 按提示扫码或登录 → 点上方「抓取 Cookie」（抓完自动挂载）。保存完回到这一页点「测试连接」，云存档就能用了。" />
                 <TextBlock Classes="tiny" TextWrapping="Wrap"
                            Text="注意：这几家网盘没有公开的 WebDAV 接口，OpenList 只能通过 Cookie / 扫码的私有接口接入，属于实验性用法——Cookie 过期或网盘改接口都会让对应存储失效，请自行评估风险（不要把重要存档只存在一份云端）。" />
                 <TextBlock x:Name="GwPathText" Classes="tiny" TextTrimming="CharacterEllipsis" />
@@ -102,7 +102,7 @@
           </StackPanel>
         </Border>
 
-        <!-- 已挂载网盘（OpenList 存储）：只列夸克 / 百度 / 迅雷三类驱动，支持就地更新 Cookie -->
+        <!-- 已挂载网盘（OpenList 存储）：只列夸克网盘驱动，支持就地更新 Cookie -->
         <Border x:Name="MountedCard" Classes="card">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -260,7 +260,7 @@
                                VerticalAlignment="Center" AutomationProperties.AutomationId="console-url" />
         </Border>
         <Button Grid.Column="3" Classes="ghost tiny" Content="抓取 Cookie" Click="OnConsoleCookie"
-                ToolTip.Tip="从夸克 / 百度 / 迅雷的登录页读取 Cookie，用于挂载到 OpenList"
+                ToolTip.Tip="从夸克网盘登录页读取 Cookie，用于挂载到 OpenList"
                 AutomationProperties.AutomationId="console-cookie" />
         <Button Grid.Column="4" Classes="ghost tiny" Content="在系统浏览器打开" Click="OnConsoleSystemBrowser" Margin="8,0,0,0"
                 ToolTip.Tip="内嵌页面不可用时的兜底：用默认浏览器打开管理页"

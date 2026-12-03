@@ -442,7 +442,7 @@ public partial class CloudPage : UserControl, ILauncherPage
         StatusLine.Text = "网关控制台已关闭。";
     }
 
-    // ---------- Cookie 抓取（夸克 / 百度 / 迅雷） ----------
+    // ---------- Cookie 抓取（暂时只支持夸克） ----------
 
     private void InitCookieDrives()
     {
@@ -916,7 +916,7 @@ public partial class CloudPage : UserControl, ILauncherPage
             _mountedItems.Clear();
             MountedList.Children.Clear();
             MountedEmptyText.IsVisible = true;
-            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克 / 百度 / 迅雷。";
+            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克网盘。";
         }
     }
 
@@ -924,13 +924,13 @@ public partial class CloudPage : UserControl, ILauncherPage
 
     private async void OnRefreshMounted(object? sender, RoutedEventArgs e) => await RefreshMountedAsync();
 
-    /// <summary>读 storage/list，过滤出夸克 / 百度 / 迅雷三类驱动并重画列表。</summary>
+    /// <summary>读 storage/list，只保留夸克网盘驱动并重画列表。</summary>
     private async Task RefreshMountedAsync()
     {
         if (_mounter is null || _gateway is null) return;
         if (_gateway.State.Status != GatewayStatus.Running)
         {
-            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克 / 百度 / 迅雷。";
+            MountedHintText.Text = "网关未启动：点「一键启用」后会自动列出已挂载的夸克网盘。";
             return;
         }
         if (_mountedBusy) return;
@@ -952,7 +952,7 @@ public partial class CloudPage : UserControl, ILauncherPage
                 .ToList();
             RenderMounted();
             MountedHintText.Text = _mountedItems.Count == 0
-                ? "还没有挂载夸克 / 百度 / 迅雷 三类网盘。"
+                ? "还没有挂载夸克网盘。"
                 : "共 " + _mountedItems.Count + " 个挂载。Cookie 过期时点「更新 Cookie」重新抓一次，只改 cookie，不动挂载路径。";
             _mountedLoaded = true;
         }
