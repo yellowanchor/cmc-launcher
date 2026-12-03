@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -326,6 +326,13 @@ public sealed class MinecraftLauncher
         _log("游戏参数: " + string.Join(' ', gameArgs));
         _log("完整启动命令（classpath 中段已省略）: " + DescribeCommand(java, argList));
 
+        // ---- 游戏会话：本次启动单独落一个 CMC/logs/game/<实例id>-YYYYMMDD-HHmmss.log ----
+        // 之后 java 的 stdout/stderr 只写这个文件（+ latest.log + 界面），不再进 launcher-*.log。
+        AppLog.StartGameSession(instance.Id);
+        AppLog.Write(LogCategory.Game, "完整启动命令（classpath 中段已省略）: " + DescribeCommand(java, argList));
+        AppLog.Write(LogCategory.Game, "工作目录: " + gameDir);
+        AppLog.Write(LogCategory.Game, "主类: " + mainClass);
+
         // ---- spawn ------------------------------------------------------
         var startInfo = new ProcessStartInfo
         {
@@ -346,10 +353,18 @@ public sealed class MinecraftLauncher
         var tailGate = new object();
         var stopwatch = new Stopwatch();
 
+        // 游戏输出行：写「游戏」类日志（+ latest.log）+ 界面内存日志；不进启动器运行日志。
+        void GameLine(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            AppLog.Write(LogCategory.Game, text);
+            LogBus.Current.Append(text);
+        }
+
         void HandleLine(string? text)
         {
             if (text is null) return;
-            _log(text);
+            GameLine(text);
 
             if (Volatile.Read(ref sawStopping) == 0 &&
                 (text.Contains("Stopping!", StringComparison.Ordinal) ||
@@ -371,7 +386,7 @@ public sealed class MinecraftLauncher
                 {
                     Volatile.Write(ref loaderReported, 1);
                     var loader = text.Contains("NeoForge", StringComparison.OrdinalIgnoreCase) ? "NeoForge" : "Forge";
-                    _log($"已检测到 {loader} 加载器 {forge.Groups[1].Value}，游戏已进入 Mod 加载阶段");
+                    GameLine($"已检测到 {loader} 加载器 {forge.Groups[1].Value}，游戏已进入 Mod 加载阶段");
                     return;
                 }
 
@@ -379,7 +394,8 @@ public sealed class MinecraftLauncher
                 if (fabric.Success)
                 {
                     Volatile.Write(ref loaderReported, 1);
-                    _log($"已检测到 {fabric.Groups[2].Value} 加载器 {fabric.Groups[3].Value}，游戏已进入 Mod 加载阶段");
+                    var fabricLoader = fabric.Groups[2].Value;
+                    GameLine($"已检测到 {fabricLoader} 加载器 {fabric.Groups[3].Value}，游戏已进入 Mod 加载阶段");
                 }
             }
         }
@@ -389,9 +405,18 @@ public sealed class MinecraftLauncher
         process.ErrorDataReceived += (_, e) => HandleLine(e.Data);
 
         stopwatch.Start();
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        try
+        {
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
+        catch (Exception error)
+        {
+            // 进程没起来：补一条结束说明并关闭游戏日志，避免留下一个没结尾的会话文件
+            AppLog.EndGameSession("启动进程失败：" + error.Message);
+            throw;
+        }
 
         // 进程优先级：PCL 映射（high=AboveNormal / low=BelowNormal）
         ProcessPriority.Apply(process, options.ProcessPriority, _log);
@@ -414,26 +439,26 @@ public sealed class MinecraftLauncher
         lock (tailGate) recent = tail.ToArray();
         var hint = CrashHint(recent);
 
-        _log($"进程已退出，退出码 {exitCode}，运行 {seconds:0.0} 秒" +
-             $"（Stopping 标记：{(stopping ? "有" : "无")}）");
+        GameLine($"进程已退出，退出码 {exitCode}，运行 {seconds:0.0} 秒" +
+                 $"（Stopping 标记：{(stopping ? "有" : "无")}）");
 
         var crashed = exitCode != 0 || (!stopping && seconds < 15);
         string verdict;
         if (exitCode != 0)
         {
             verdict = $"检测到异常退出：退出码 {exitCode}（诊断：{hint ?? "游戏进程崩溃或被强制结束，详见上方日志"}）";
-            _log(verdict);
+            GameLine(verdict);
         }
         else if (!stopping && seconds < 15)
         {
             verdict = $"检测到异常退出：游戏在 {seconds:0.0} 秒内退出，日志里没有 Stopping 标记" +
                       $"（诊断：{hint ?? "可能启动未完成即被结束，或游戏异常终止"}）";
-            _log(verdict);
+            GameLine(verdict);
         }
         else
         {
             verdict = "游戏正常退出";
-            _log(verdict);
+            GameLine(verdict);
         }
 
         if (crashed)
@@ -456,6 +481,9 @@ public sealed class MinecraftLauncher
                 _log("崩溃回调失败：" + error.Message);
             }
         }
+
+        // 结束本次游戏日志会话：补一行「退出码 + 运行时长」，关闭文件句柄
+        AppLog.EndGameSession($"退出码 {exitCode}，运行 {seconds:0.0} 秒");
 
         return new LaunchResult
         {

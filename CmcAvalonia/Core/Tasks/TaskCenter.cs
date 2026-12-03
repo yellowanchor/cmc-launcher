@@ -138,7 +138,13 @@ public sealed class TaskCenter
     public TaskCenter(int concurrency, Action<string> log)
     {
         _concurrency = Math.Max(1, Math.Min(32, concurrency));
-        _log = log ?? (_ => { });
+        // 日志分流：任务行（创建 / 阶段切换 / 失败 / 完成 / 取消）落「下载日志」，同时保留 UI 回调。
+        var sink = log ?? (_ => { });
+        _log = message =>
+        {
+            AppLog.Write(LogCategory.Download, message);
+            sink(message);
+        };
     }
 
     public int Concurrency => _concurrency;

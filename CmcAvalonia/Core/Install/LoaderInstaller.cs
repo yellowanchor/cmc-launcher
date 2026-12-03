@@ -98,8 +98,15 @@ public sealed class LoaderInstaller
         _paths = paths;
         _downloader = downloader;
         _settings = settings;
-        _log = log ?? (_ => { });
-        _vanilla = new VanillaInstaller(paths, downloader, _log);
+        // 日志分流：加载器安装行落「下载日志」，同时保留 UI 回调。
+        var sink = log ?? (_ => { });
+        _log = message =>
+        {
+            AppLog.Write(LogCategory.Download, message);
+            sink(message);
+        };
+        // 传给 VanillaInstaller 的是「未包装」的 sink：它内部也会包一层下载日志，避免同一行写两份。
+        _vanilla = new VanillaInstaller(paths, downloader, sink);
     }
 
     // ===================== 列表 =====================

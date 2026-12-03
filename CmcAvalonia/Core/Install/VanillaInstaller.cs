@@ -61,7 +61,13 @@ public sealed class VanillaInstaller
     {
         _paths = paths;
         _downloader = downloader;
-        _log = log ?? (_ => { });
+        // 日志分流：安装/下载行同时落「下载日志」CMC/logs/download/YYYYMMDD.log，并保留 UI 回调。
+        var sink = log ?? (_ => { });
+        _log = message =>
+        {
+            AppLog.Write(LogCategory.Download, message);
+            sink(message);
+        };
     }
 
     public async Task<InstallResult> InstallAsync(

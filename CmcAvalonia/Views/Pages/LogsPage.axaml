@@ -4,57 +4,84 @@
              x:Class="CmcAvalonia.Views.Pages.LogsPage"
              x:CompileBindings="False">
   <!-- 「日志」页：底部小日志卡的完整版。
-       数据只来自 LogBus（单例环形缓冲，5000 行），本页和主窗口底部日志卡订阅同一份数据，
-       不存在两份互不同步的日志。落盘仍是 GameLog → CMC/logs/latest.log，格式不变。 -->
+       日志按类别分流落盘（见 Core/Launcher/AppLog.cs）：
+         全部   → 内存 LogBus（5000 行环形缓冲，实时）
+         启动器 → CMC/logs/launcher-YYYYMMDD.log
+         下载   → CMC/logs/download/YYYYMMDD.log
+         游戏   → CMC/logs/game/<实例id>-YYYYMMDD-HHmmss.log（每次启动一个，下拉选择）
+       汇总 CMC/logs/latest.log 仍由启动器持续写入，三类并集。 -->
   <Grid RowDefinitions="Auto,Auto,*" Margin="0,0,0,0">
-    <!-- 标题 + 会话/文件信息 -->
+    <!-- 标题 + 分类切换（样式与下载页的 tab 一致） -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,4,10">
       <StackPanel Spacing="3">
         <TextBlock Classes="section" FontSize="16" Text="运行日志" />
         <TextBlock x:Name="HeaderText" Classes="muted" TextWrapping="Wrap"
+                   AutomationProperties.Name="日志文件路径"
                    Text="正在读取本次会话的内存日志…" />
       </StackPanel>
-      <TextBlock Grid.Column="1" Classes="muted" FontSize="11" VerticalAlignment="Bottom"
-                 HorizontalAlignment="Right"
-                 Text="内存 5000 行上限 · 磁盘 CMC/logs/latest.log 由启动器持续写入" />
+      <Border Grid.Column="1" Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}"
+              BorderThickness="1" CornerRadius="9" Padding="3" VerticalAlignment="Bottom" Margin="12,0,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button x:Name="TabAll" Classes="tab active" Content="全部" Tag="all" Click="OnModeClicked"
+                  AutomationProperties.Name="日志分类-全部" />
+          <Button x:Name="TabLauncher" Classes="tab" Content="启动器" Tag="launcher" Click="OnModeClicked"
+                  AutomationProperties.Name="日志分类-启动器" />
+          <Button x:Name="TabDownload" Classes="tab" Content="下载" Tag="download" Click="OnModeClicked"
+                  AutomationProperties.Name="日志分类-下载" />
+          <Button x:Name="TabGame" Classes="tab" Content="游戏" Tag="game" Click="OnModeClicked"
+                  AutomationProperties.Name="日志分类-游戏" />
+        </StackPanel>
+      </Border>
     </Grid>
 
-    <!-- 工具栏：搜索 / 级别 / 自动滚动 / 复制全部 / 打开日志目录 / 清空 -->
+    <!-- 工具栏：搜索 / 游戏日志文件 / 级别 / 自动滚动 / 复制全部 / 打开日志目录 / 清空 -->
     <Border Grid.Row="1" Classes="card" Padding="10,8">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
         <TextBox x:Name="SearchBox" Grid.Column="0" Classes="search"
-                 Watermark="搜索日志（过滤当前会话的内存日志）"
+                 Watermark="搜索日志（按类别过滤当前显示的内容）"
                  TextChanged="OnSearchTextChanged" />
-        <ComboBox x:Name="LevelBox" Grid.Column="1" Classes="field" Width="122" Margin="8,0,0,0"
+        <StackPanel x:Name="GameFilePanel" Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                    Margin="8,0,0,0" IsVisible="False" VerticalAlignment="Center">
+          <TextBlock Text="日志文件" Classes="muted" VerticalAlignment="Center" />
+          <ComboBox x:Name="GameFileBox" Classes="field" Width="230" VerticalAlignment="Center"
+                    AutomationProperties.Name="游戏日志文件"
+                    SelectionChanged="OnGameFileChanged" />
+        </StackPanel>
+        <ComboBox x:Name="LevelBox" Grid.Column="2" Classes="field" Width="122" Margin="8,0,0,0"
                   SelectedIndex="0" SelectionChanged="OnLevelChanged">
           <ComboBoxItem Content="全部级别" Tag="all" />
           <ComboBoxItem Content="信息" Tag="info" />
           <ComboBoxItem Content="警告" Tag="warn" />
           <ComboBoxItem Content="错误" Tag="error" />
         </ComboBox>
-        <CheckBox x:Name="AutoScrollBox" Grid.Column="2" Content="自动滚动" IsChecked="True" Margin="8,0,0,0"
+        <CheckBox x:Name="AutoScrollBox" Grid.Column="3" Content="自动滚动" IsChecked="True" Margin="8,0,0,0"
                   VerticalAlignment="Center" />
-        <Button Grid.Column="3" Classes="ghost tiny" Content="复制全部" Click="OnCopyAll" Margin="8,0,0,0"
+        <Button x:Name="CopyAllButton" Grid.Column="4" Classes="ghost tiny" Content="复制全部" Click="OnCopyAll" Margin="8,0,0,0"
                 ToolTip.Tip="把当前筛选结果复制到剪贴板" />
-        <Button Grid.Column="4" Classes="ghost tiny" Content="打开日志目录" Click="OnOpenLogDir" Margin="8,0,0,0"
-                ToolTip.Tip="打开 CMC/logs（latest.log 所在目录）" />
-        <Button Grid.Column="5" Classes="ghost tiny" Content="清空" Click="OnClearLogs" Margin="8,0,0,0"
-                ToolTip.Tip="清空内存日志（不删除磁盘上的 latest.log）" />
+        <Button x:Name="OpenLogDirButton" Grid.Column="5" Classes="ghost tiny" Content="打开日志目录" Click="OnOpenLogDir" Margin="8,0,0,0"
+                ToolTip.Tip="打开当前分类对应的目录（统一在 CMC/logs 下）" />
+        <Button x:Name="ClearLogsButton" Grid.Column="6" Classes="ghost tiny" Content="清空" Click="OnClearLogs" Margin="8,0,0,0"
+                ToolTip.Tip="清空内存日志（磁盘文件不受影响）" />
       </Grid>
     </Border>
 
     <!-- 日志正文：等宽字体，错误行红、警告行黄（颜色取主题资源，见 AppStyles.axaml 末尾） -->
     <Border Grid.Row="2" Classes="card" Padding="0" Margin="0,10,0,0">
-      <ListBox x:Name="LogList" Classes="logList">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding Text}"
-                       Classes="logLine"
-                       Classes.error="{Binding IsError}"
-                       Classes.warn="{Binding IsWarn}" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+      <Grid>
+        <ListBox x:Name="LogList" Classes="logList">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Text}"
+                         Classes="logLine"
+                         Classes.error="{Binding IsError}"
+                         Classes.warn="{Binding IsWarn}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyText" Classes="muted" IsVisible="False" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                   Text="暂无日志" />
+      </Grid>
     </Border>
   </Grid>
 </UserControl>

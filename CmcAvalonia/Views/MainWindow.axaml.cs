@@ -38,7 +38,6 @@ public partial class MainWindow : Window
     private AccountStore _accounts;
     private InstanceInfo? _selected;
     private readonly MinecraftLauncher _launcher;
-    private readonly GameLog _gameLog;
     private bool _launching;
 
     /// <summary>主题/背景配置（CMC/theme.json）。App 启动时已经 Load+Apply，这里取同一个实例。</summary>
@@ -76,7 +75,8 @@ public partial class MainWindow : Window
         _theme.Apply();
         _settings = CmcSettings.Load(_paths);
         _accounts = AccountStore.Open(_paths, AppendLog);
-        _gameLog = GameLog.For(_paths);
+        // 日志分流初始化（幂等）：之后 AppLog.Write 才会按「启动器 / 游戏 / 下载」三类落盘并写 latest.log。
+        AppLog.Init(_paths);
         // 日志的唯一内存数据源：底部日志卡与「日志」页都订阅 LogBus，避免两份日志不同步
         LogBus.Current.LineAdded += OnLogLine;
         LogBus.Current.Cleared += OnLogCleared;
@@ -1321,8 +1321,9 @@ public partial class MainWindow : Window
 
     private void AppendLog(string line)
     {
-        // 1) 先落盘：GameLog 内部有锁，任何线程都能直接写，界面忙时日志文件不会落后。
-        _gameLog.Write(line);
+        // 1) 先落盘：AppLog 按类别分流（这里是「启动器运行日志」→ CMC/logs/launcher-YYYYMMDD.log），
+        //    同时继续写汇总 CMC/logs/latest.log，保持旧的排查习惯；内部有锁，任何线程都能直接写。
+        AppLog.Write(LogCategory.Launcher, line);
 
         // 2) 再进内存：LogBus 是唯一内存数据源（加时间戳 + 环形缓冲 5000 行）。
         //    底部日志卡和「日志」页都只订阅它，所以不会出现两份不同步的日志。

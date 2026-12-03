@@ -171,7 +171,14 @@ public sealed class Downloader : IDisposable
     public Downloader(DownloadSettings settings, Action<string> log)
     {
         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _log = log ?? (_ => { });
+        // 日志分流：下载行同时落「下载日志」CMC/logs/download/YYYYMMDD.log（+ latest.log），
+        // 并保留原来给 UI 的回调（不改公开签名，调用点无需改动）。
+        var sink = log ?? (_ => { });
+        _log = message =>
+        {
+            AppLog.Write(LogCategory.Download, message);
+            sink(message);
+        };
 
         var handler = new HttpClientHandler
         {
