@@ -476,6 +476,8 @@ public partial class ResourcePage : UserControl, ILauncherPage
             Margin = new Thickness(8),
         });
 
+        // 兜底超时：Modrinth 偶发长时间无响应时，界面不能永远停在「搜索中…」
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(18));
         try
         {
             var query = CurrentQuery(offset);
@@ -501,7 +503,7 @@ public partial class ResourcePage : UserControl, ILauncherPage
                 return;
             }
 
-            var parts = await Task.WhenAll(sources.Select(source => TrySearchAsync(source, query)));
+            var parts = await Task.WhenAll(sources.Select(source => TrySearchAsync(source, query, timeout.Token)));
             if (sequence != _searchSeq) return;
 
             var notices = new List<string>();
@@ -549,12 +551,11 @@ public partial class ResourcePage : UserControl, ILauncherPage
         }
         finally
         {
-            if (sequence == _searchSeq)
-            {
-                _searching = false;
-                SearchButton.IsEnabled = true;
-                SearchButton.Content = "搜索";
-            }
+            // _searching 是互斥闸门，能走到 finally 的调用一定是持有者：无条件恢复，
+            // 否则任何一次异常/超时都可能让按钮永久停在「搜索中…」
+            _searching = false;
+            SearchButton.IsEnabled = true;
+            SearchButton.Content = "搜索";
 
             if (_pendingOffset is { } next)
             {
@@ -564,12 +565,17 @@ public partial class ResourcePage : UserControl, ILauncherPage
         }
     }
 
-    private static async Task<(ContentSearchResult? Result, string? Error)> TrySearchAsync(IContentSource source, ContentQuery query)
+    private static async Task<(ContentSearchResult? Result, string? Error)> TrySearchAsync(
+        IContentSource source, ContentQuery query, CancellationToken token)
     {
         try
         {
-            var result = await source.SearchAsync(query, CancellationToken.None);
+            var result = await source.SearchAsync(query, token);
             return (result, null);
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, "请求超时（18 秒）");
         }
         catch (Exception error)
         {
