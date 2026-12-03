@@ -93,5 +93,17 @@
         <StackPanel x:Name="TaskList" Spacing="4" />
       </StackPanel>
     </Border>
+
+    <!-- 拖放高亮层：覆盖整个资源中心，只做视觉提示、不接收鼠标 -->
+    <Border x:Name="DropOverlay" Grid.RowSpan="4" Classes="dropzone" IsVisible="False"
+            IsHitTestVisible="False">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+        <TextBlock Text="松开即可导入：.mrpack / 整合包 zip / 模组 jar"
+                   FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource AccentBrush}" />
+        <TextBlock Classes="muted" HorizontalAlignment="Center"
+                   Text="会先探测格式；不认识的文件只提示，不会写磁盘。" />
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>

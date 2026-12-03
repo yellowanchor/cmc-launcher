@@ -5,16 +5,21 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Install;
 using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Modpack;
+using CmcAvalonia.Core.Mods;
 using CmcAvalonia.Core.Net;
 using CmcAvalonia.Core.Tasks;
 using CmcAvalonia.Core.Theming;
+using CmcAvalonia.Views.Dialogs;
 using TaskStatus = CmcAvalonia.Core.Tasks.TaskStatus;
 
 namespace CmcAvalonia.Views.Pages;
@@ -99,6 +104,7 @@ public partial class DownloadPage : UserControl, ILauncherPage
         _onVersionsChanged = onVersionsChanged;
 
         InitializeComponent();
+        EnableDropTarget();
 
         _store = SettingsStore.Open(paths);
         _downloadSettings = DownloadSettings.From(_store);
@@ -770,5 +776,197 @@ public partial class DownloadPage : UserControl, ILauncherPage
         {
             _tasks.Cancel(id);
         }
+    }
+
+    // ==================== 拖入文件安装 ====================
+
+    /// <summary>挂上拖放事件（构造函数里调用一次）。</summary>
+    private void EnableDropTarget()
+    {
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragEnterEvent, OnDropDragEnter);
+        AddHandler(DragDrop.DragOverEvent, OnDropDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, OnDropDragLeave);
+        AddHandler(DragDrop.DropEvent, OnDropFiles);
+    }
+
+    private void OnDropDragEnter(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        SetDropOverlay(ReadDroppedPaths(e.Data).Count > 0);
+    }
+
+    private void OnDropDragOver(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (ReadDroppedPaths(e.Data).Count == 0)
+        {
+            e.DragEffects = DragDropEffects.None;
+            SetDropOverlay(false);
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Copy;
+        SetDropOverlay(true);
+    }
+
+    private void OnDropDragLeave(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        // 事件从子控件冒上来时指针还在页面里，只有真离开边界才收起高亮
+        var point = e.GetPosition(this);
+        if (point.X < 0 || point.Y < 0 || point.X > Bounds.Width || point.Y > Bounds.Height)
+        {
+            SetDropOverlay(false);
+        }
+    }
+
+    private async void OnDropFiles(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        SetDropOverlay(false);
+        try
+        {
+            await HandleDroppedAsync(ReadDroppedPaths(e.Data));
+        }
+        catch (Exception error)
+        {
+            ShowDropNotice("拖放处理失败：" + error.Message, isError: true);
+            _log("拖放：处理失败 " + error.Message);
+        }
+    }
+
+    private void SetDropOverlay(bool visible) => DropOverlay.IsVisible = visible;
+
+    private void ShowDropNotice(string text, bool isError)
+    {
+        DropNotice.Text = text;
+        DropNotice.Foreground = isError ? FailBrush : AccentBrush;
+        DropNotice.IsVisible = text.Length > 0;
+    }
+
+    /// <summary>从 DataObject 里拿本地文件路径（拿不到就返回空列表）。</summary>
+    private static List<string> ReadDroppedPaths(IDataObject? data)
+    {
+        var paths = new List<string>();
+        if (data is null) return paths;
+        if (!data.Contains(DataFormats.Files)) return paths;
+#pragma warning disable CS8602 // Avalonia DataObjectExtensions 的可空注解与实际返回不一致
+        foreach (var item in data.GetFiles())
+        {
+            var path = item.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path) && paths.Count < DropProbe.MaxFiles) paths.Add(path);
+        }
+#pragma warning restore CS8602
+
+        return paths;
+    }
+
+    private async Task HandleDroppedAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            ShowDropNotice("没有读到本地文件路径（网页里的内容或远程文件拖不进来）。", isError: true);
+            _log("拖放：没有拿到本地文件路径");
+            return;
+        }
+
+        var probes = DropProbe.TryProbeAll(paths);
+        var supported = probes.Where(item => item.Kind != DropKind.Unsupported).ToList();
+        if (supported.Count == 0)
+        {
+            var reason = probes.Count > 0 ? probes[0].Message : "未知原因。";
+            ShowDropNotice("不支持这个文件：" + reason, isError: true);
+            _log($"拖放：不支持 {probes.FirstOrDefault()?.FileName ?? paths[0]}（{reason}）");
+            return;
+        }
+
+        if (supported[0].IsPack)
+        {
+            await ImportDroppedPackAsync(supported[0], supported.Count > 1);
+            return;
+        }
+
+        await InstallDroppedModsAsync(supported);
+    }
+
+    private async Task ImportDroppedPackAsync(DropProbeResult probe, bool extraIgnored)
+    {
+        var isolation = _store.Flag("versionIsolation", true);
+        var dialog = DropImportWindow.ForModpack(probe, _paths, isolation);
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+        if (!await dialog.ShowAsync(owner) || !dialog.Confirmed) return;
+
+        EnsureResourcePage();
+        ShowDropNotice($"正在导入「{probe.FileName}」→ 实例 {dialog.InstanceName} …", isError: false);
+
+        ModpackImportResult? result;
+        try
+        {
+            result = await _resourcePage!.ImportDroppedPackAsync(probe.Path, dialog.InstanceName);
+        }
+        catch (Exception error)
+        {
+            ShowDropNotice("导入失败：" + error.Message, isError: true);
+            _log($"拖放：整合包「{probe.FileName}」导入失败（{error.Message}）");
+            return;
+        }
+
+        if (result is null)
+        {
+            var reason = _resourcePage!.LastImportError;
+            if (reason.Length == 0) reason = "已取消";
+            ShowDropNotice("导入失败：" + reason, isError: true);
+            _log($"拖放：整合包「{probe.FileName}」导入失败（{reason}）");
+            return;
+        }
+
+        var ignored = extraIgnored ? "（一次只处理一个整合包，其余已忽略）" : string.Empty;
+        ShowDropNotice($"导入完成：实例「{result.VersionId}」· {result.Summary}{ignored}", isError: false);
+        _log($"拖放：整合包「{probe.FileName}」→ 实例「{result.VersionId}」，{result.ModCount} 个 Mod、{result.OverrideFiles} 个覆盖文件。");
+    }
+
+    private async Task InstallDroppedModsAsync(IReadOnlyList<DropProbeResult> probes)
+    {
+        var instances = VersionScanner.Scan(_paths);
+        var dialog = DropImportWindow.ForMod(probes[0], _paths, instances);
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+        if (!await dialog.ShowAsync(owner) || !dialog.Confirmed) return;
+
+        var instance = instances.FirstOrDefault(item => item.Id == dialog.TargetInstanceId);
+        if (instance is null)
+        {
+            ShowDropNotice("目标实例不存在（可能刚被删除）。", isError: true);
+            return;
+        }
+
+        var copied = new List<string>();
+        var failed = new List<string>();
+        foreach (var probe in probes)
+        {
+            try
+            {
+                copied.Add(ModManager.Install(instance, _paths, probe.Path));
+            }
+            catch (Exception error)
+            {
+                failed.Add($"{probe.FileName}：{error.Message}");
+            }
+        }
+
+        if (copied.Count == 0)
+        {
+            ShowDropNotice("复制失败：" + string.Join("；", failed), isError: true);
+            _log($"拖放：{probes.Count} 个文件复制到「{instance.Id}」全部失败");
+            return;
+        }
+
+        var name = instance.Name.Length > 0 ? instance.Name : instance.Id;
+        var message = $"已放入实例「{name}」的 mods/：{copied.Count} 个文件";
+        if (failed.Count > 0) message += "（失败 " + failed.Count + " 个：" + string.Join("；", failed) + "）";
+        ShowDropNotice(message, isError: failed.Count > 0);
+        _log($"拖放：{string.Join("、", copied.Select(Path.GetFileName))} → 实例「{instance.Id}」/mods");
     }
 }
