@@ -186,6 +186,20 @@ public partial class InstancePage : UserControl, ILauncherPage
     /// <summary>从启动页进入（左侧「版本」或概览卡「版本设置」）时，总是先回到概览子页。</summary>
     public void ResetToOverview() => ShowSection("overview");
 
+    /// <summary>
+    /// 从启动页「内存」指标卡跳进来时调用：先切到「设置」子页，再滚动到内存卡并把焦点给滑杆。
+    /// 用 Dispatcher.Post 是为了等 SettingsPanel 完成一次布局（刚 IsVisible=true 时 Bounds 还是 0）。
+    /// </summary>
+    public void FocusMemory()
+    {
+        ShowSection("settings");
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            MemoryCard.BringIntoView();
+            MemorySlider.Focus();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private void OnNavClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string tag }) ShowSection(tag);

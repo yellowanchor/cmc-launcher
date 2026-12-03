@@ -10,6 +10,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -599,6 +600,7 @@ public partial class MainWindow : Window
         GameDirText.Text = _selected.GameDir(_paths);
         ToolTip.SetTip(GameDirText, GameDirText.Text);
         var java = _launcher.FindJavaFor(_selected, _settings);
+        _currentJavaPath = java;
         JavaText.Text = java ?? "未找到（请在版本设置里指定 java.exe）";
         ToolTip.SetTip(JavaText, JavaText.Text);
         MemoryText.Text = $"{LaunchOptions.Load(_paths, _selected).MemoryMb} MB";
@@ -1007,6 +1009,41 @@ public partial class MainWindow : Window
 
     private void OnOpenGameDir(object? sender, RoutedEventArgs e) => OpenFolder(_paths.GameDir);
 
+    /// <summary>
+    /// 概览页三张指标卡的点击行为（用户要求：目录能点进文件夹，内存能跳到版本设置）：
+    /// <c>Tag</c> 取值 gamedir / java / memory，见 MainWindow.axaml 的 MetricGameDir/MetricJava/MetricMemory。
+    /// </summary>
+    private void OnMetricPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Tag: string tag }) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+
+        switch (tag)
+        {
+            case "gamedir":
+                if (_selected is not null) OpenFolder(_selected.GameDir(_paths));
+                else OpenFolder(_paths.GameDir);
+                break;
+
+            case "java":
+                if (string.IsNullOrWhiteSpace(_currentJavaPath) || !File.Exists(_currentJavaPath))
+                {
+                    AppendLog("Java：还没有可用的 java.exe，先去版本设置里指定或让启动器自动下载。");
+                    return;
+                }
+                // 打开 java.exe 所在目录（不是选中文件），用户要的是"进到文件夹里"
+                OpenFolder(Path.GetDirectoryName(_currentJavaPath)!);
+                break;
+
+            case "memory":
+                if (_selected is null) return;
+                ShowPage("instance");
+                if (GetPage("instance") is Pages.InstancePage page) page.FocusMemory();
+                break;
+        }
+    }
+
     private void OpenFolder(string dir)
     {
         if (Shell.OpenFolder(dir, out var via))
@@ -1027,6 +1064,9 @@ public partial class MainWindow : Window
 
     /// <summary>当前版本设置页对应的实例 id（用来判断切版本时要不要重建页面）。</summary>
     private string _instancePageId = string.Empty;
+
+    /// <summary>概览页 Java 卡片当前显示的 java.exe 绝对路径（点卡片打开其所在目录用）。</summary>
+    private string? _currentJavaPath;
 
     private void OnNavHome(object? sender, RoutedEventArgs e) => ShowPage("home");
 

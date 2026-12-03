@@ -61,6 +61,12 @@ public static class JavaScanner
             }
 
             if (!seen.Add(full)) return;
+
+            // 架构不符的 exe（例如 x64 机器上 zulu 的 arm64 版）必须在这里剔除：
+            // 一旦被执行，Windows 加载器会自己弹「计算机类型不匹配」的系统框，
+            // 启动器的 try/catch 拦不住，用户看到的就是「点一下弹两个错误框」。
+            if (!PeImage.CanRun(full)) return;
+
             results.Add(new JavaCandidate(full, source));
         }
 

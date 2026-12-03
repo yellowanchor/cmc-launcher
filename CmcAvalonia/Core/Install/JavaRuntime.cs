@@ -126,6 +126,14 @@ public static class JavaRuntime
     {
         if (ForgeCache.TryGetValue(javaPath, out var cached)) return cached;
 
+        // 二次保险：JavaScanner 已经过滤，但用户可能手填了一个 arm64 的路径。
+        // 这里再判一次，避免把「计算机类型不匹配」的系统框弹给用户。
+        if (!Core.Launcher.PeImage.CanRun(javaPath))
+        {
+            ForgeCache[javaPath] = 0;
+            return 0;
+        }
+
         var major = 0;
         try
         {

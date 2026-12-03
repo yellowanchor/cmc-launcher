@@ -28,9 +28,25 @@ internal static class Program
     private const uint MB_SETFOREGROUND = 0x00010000;
     private const uint MB_TOPMOST = 0x00040000;
 
+    /// <summary>
+    /// 关掉「系统级」错误弹框：SEM_FAILCRITICALERRORS（0x0001）让 CreateProcess 失败时只返回错误码，
+    /// SEM_NOOPENFILEERRORBOX（0x8000）关掉找不到文件的系统框。
+    ///
+    /// 背景：机器上若存在架构不匹配的 java.exe（x64 机器上的 arm64 JDK），Windows 加载器会自己弹
+    /// 「计算机类型不匹配」，.NET 捕获不到，用户表现为「点启动器弹两个错误框」。扫描阶段已经用
+    /// <see cref="PeImage"/> 过滤，这里再兜一层，保证任何漏网的子进程启动都只写日志、不弹框。
+    /// </summary>
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint uMode);
+
+    private const uint SEM_FAILCRITICALERRORS = 0x0001;
+    private const uint SEM_NOOPENFILEERRORBOX = 0x8000;
+
     [STAThread]
     public static void Main(string[] args)
     {
+        try { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX); } catch { /* 非 Windows 或受限环境，忽略 */ }
+
         // ---------- 单实例锁（旧版 index.ts:37 的 requestSingleInstanceLock） ----------
         // 第二个实例**只提示然后退出**：不做跨进程「激活已有窗口」。
         // 原因：要让已有窗口到前台，得先找到它的 HWND（EnumWindows 按标题找并不可靠，

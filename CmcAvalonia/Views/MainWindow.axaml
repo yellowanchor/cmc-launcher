@@ -76,7 +76,17 @@
           <!-- version list -->
           <Border Grid.Column="0" Classes="card" Padding="12">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="section" Text="本地游戏" Margin="4,0,0,10" />
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="4,0,0,10">
+                <TextBlock Grid.Column="0" Classes="section" Text="本地游戏" VerticalAlignment="Center" />
+                <!-- 刷新图标：只留图标，与标题水平居中对齐；重扫 .minecraft/versions -->
+                <Button Grid.Column="1" Classes="ghost tiny" Padding="6,4" Click="OnRefresh"
+                        ToolTip.Tip="重新扫描 .minecraft/versions 与实例配置"
+                        AutomationProperties.Name="刷新版本列表" VerticalAlignment="Center">
+                  <Path Width="15" Height="15" Stretch="Uniform" Stroke="{DynamicResource TextSoftBrush}" StrokeThickness="1.7"
+                        StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"
+                        Data="M 13.6,3.2 A 8.6,8.6 0 1 0 20.6,12 M 13.6,0.9 L 13.6,5.6 L 18.3,5.6" />
+                </Button>
+              </Grid>
               <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="4,10,0,0" TextWrapping="Wrap"
                          Text="读取 .minecraft/versions 与各实例的 CMC/instance.json（与 Electron 版共用同一份数据）。" />
               <ListBox x:Name="VersionList" Classes="versions" SelectionChanged="OnVersionSelected" DoubleTapped="OnVersionDoubleTapped">
@@ -124,21 +134,27 @@
                          窗口宽度 < 1080 时 MainWindow.UpdateOverviewMetricsLayout() 会把它切成单列 4 行，
                          保证 960 宽时三颗按钮仍是一横排、不换行、不溢出。 -->
                     <Grid x:Name="MetricsGrid" Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
-                      <Border x:Name="MetricGameDir" Grid.Row="0" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,6">
+                      <Border x:Name="MetricGameDir" Grid.Row="0" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,6"
+                              Cursor="Hand" Tag="gamedir" PointerPressed="OnMetricPressed"
+                              ToolTip.Tip="点击打开游戏目录" AutomationProperties.Name="游戏目录（点击打开）">
                         <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="游戏目录" />
                           <TextBlock x:Name="GameDirText" Classes="metric-value" />
                         </StackPanel>
                       </Border>
 
-                      <Border x:Name="MetricJava" Grid.Row="0" Grid.Column="1" Classes="metric" MinHeight="72" Margin="6,0,0,6">
+                      <Border x:Name="MetricJava" Grid.Row="0" Grid.Column="1" Classes="metric" MinHeight="72" Margin="6,0,0,6"
+                              Cursor="Hand" Tag="java" PointerPressed="OnMetricPressed"
+                              ToolTip.Tip="点击打开 Java 所在目录" AutomationProperties.Name="Java（点击打开目录）">
                         <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="Java" />
                           <TextBlock x:Name="JavaText" Classes="metric-value" />
                         </StackPanel>
                       </Border>
 
-                      <Border x:Name="MetricMemory" Grid.Row="1" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,0">
+                      <Border x:Name="MetricMemory" Grid.Row="1" Grid.Column="0" Classes="metric" MinHeight="72" Margin="0,0,6,0"
+                              Cursor="Hand" Tag="memory" PointerPressed="OnMetricPressed"
+                              ToolTip.Tip="点击跳到版本设置里的内存设置" AutomationProperties.Name="内存（点击打开版本设置）">
                         <StackPanel Spacing="5" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="内存" />
                           <TextBlock x:Name="MemoryText" Classes="metric-value" />
@@ -151,9 +167,7 @@
                         <StackPanel Spacing="6" VerticalAlignment="Center">
                           <TextBlock Classes="metric-label" Text="快捷操作" />
                           <StackPanel x:Name="QuickActionPanel" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Left">
-                            <Button Content="刷新版本" Classes="primary quickAction" Click="OnRefresh"
-                                    ToolTip.Tip="重新扫描 .minecraft/versions" AutomationProperties.Name="刷新版本" />
-                            <Button Content="打开游戏目录" Classes="ghost quickAction" Click="OnOpenGameDir"
+                            <Button Content="打开游戏目录" Classes="primary quickAction" Click="OnOpenGameDir"
                                     ToolTip.Tip="打开 .minecraft 目录" AutomationProperties.Name="打开游戏目录" />
                             <Button x:Name="InstanceSettingsButton" Content="版本设置" Classes="ghost quickAction"
                                     Click="OnOpenInstanceSettings" IsEnabled="False"

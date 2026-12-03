@@ -98,8 +98,8 @@
       <!-- ========== 设置 ========== -->
       <ScrollViewer x:Name="SettingsPanel" IsVisible="False" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="12">
-          <!-- 内存 -->
-          <Border Classes="card">
+          <!-- 内存：MainWindow 概览页点「内存」卡片会跳到这里并聚焦滑杆（见 InstancePage.FocusMemory） -->
+          <Border x:Name="MemoryCard" Classes="card">
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" Classes="section" Text="内存" VerticalAlignment="Center" />
