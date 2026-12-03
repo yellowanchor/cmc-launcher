@@ -598,4 +598,152 @@
   <Style Selector="TextBlock.moduleAccent">
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
+
+  <!-- ===================================================================
+       右下角悬浮任务按钮（Views/Controls/TaskFloatButton）+「安装详情」窗口
+       （Views/Dialogs/TaskDetailWindow），2026-12-03 追加。
+       颜色全部走主题资源：浅色主题切换后胶囊、徽章、进度条自动跟着变。
+       =================================================================== -->
+  <Style Selector="Button.floatTask">
+    <Setter Property="Background" Value="{DynamicResource GlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="Height" Value="44" />
+    <Setter Property="Padding" Value="15,0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.floatTask:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+  </Style>
+
+  <Style Selector="Button.floatTask:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+  </Style>
+
+  <!-- 有失败任务：底色转 WarningSoft，文本前由 code-behind 加 ⚠ -->
+  <Style Selector="Button.floatTask.warn">
+    <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+  </Style>
+
+  <Style Selector="Button.floatTask.warn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.taskFloatStatus">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.taskFloatSpeed">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskMiniFill">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskMiniFill.warn">
+    <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
+  </Style>
+
+  <!-- ===== 「安装详情」窗口的任务行 ===== -->
+  <Style Selector="Border.taskRow">
+    <Setter Property="Background" Value="{DynamicResource Ink850Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="TextBlock.taskTitle">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.taskStage">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSoftBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.taskDetail">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.taskError">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+  </Style>
+
+  <!-- 状态徽章：等待中 / 进行中 / 已完成 / 失败 / 已取消 -->
+  <Style Selector="Border.taskBadge">
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+
+  <Style Selector="Border.taskBadge TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.running">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.running TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.done">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.done TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.failed">
+    <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.failed TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.canceled">
+    <Setter Property="Background" Value="{DynamicResource Ink800Brush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ink700Brush}" />
+  </Style>
+
+  <Style Selector="Border.taskBadge.canceled TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="ProgressBar.taskProgress">
+    <Setter Property="Background" Value="{DynamicResource Ink700Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+
+  <Style Selector="ProgressBar.taskProgress.failed">
+    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+  </Style>
+
+  <Style Selector="ProgressBar.taskProgress.canceled">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
 </Styles>

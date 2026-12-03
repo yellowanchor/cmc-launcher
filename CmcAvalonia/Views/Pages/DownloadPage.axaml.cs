@@ -115,6 +115,9 @@ public partial class DownloadPage : UserControl, ILauncherPage
         _tasks = new TaskCenter(Math.Max(1, _downloadSettings.Concurrency), _log);
         _tasks.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshTasks);
 
+        // 登记给主窗口右下角的「悬浮任务按钮」（TaskCenter 是页面各自持有，不是全局单例）
+        CmcAvalonia.Views.Controls.TaskFloatButton.Publish(_tasks);
+
         LoaderKindBox.ItemsSource = LoaderKinds.All.Select(LoaderKinds.Label).ToList();
         LoaderKindBox.SelectedIndex = 0;
         LoaderVersionBox.ItemsSource = Array.Empty<string>();
@@ -628,16 +631,29 @@ public partial class DownloadPage : UserControl, ILauncherPage
 
     private void OnClearFinishedClicked(object? sender, RoutedEventArgs e) => _tasks.ClearFinished();
 
+    /// <summary>「查看全部」：打开「安装详情」窗口（共享同一个 TaskCenter 实例）。</summary>
+    private void OnOpenTaskDetailClicked(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var window = new TaskDetailWindow(_tasks);
+        _ = window.ShowDialog(owner);
+    }
+
     private void RefreshTasks()
     {
         if (!_ready) return;
 
         var snapshot = _tasks.Snapshot();
-        TaskList.Children.Clear();
+        var running = snapshot.Count(t => t.Status == TaskStatus.Running);
+        var failed = snapshot.Count(t => t.Status == TaskStatus.Failed);
+        var doneCount = snapshot.Count(t => t.Status == TaskStatus.Done);
+        var finished = snapshot.Count(t => t.IsFinished);
 
-        foreach (var task in snapshot)
+        // 底部卡片只显示最近 3 个任务（最新的在上），完整列表去「查看全部」
+        TaskList.Children.Clear();
+        foreach (var task in snapshot.Reverse().Take(3))
         {
-            TaskList.Children.Add(BuildTaskRow(task));
+            TaskList.Children.Add(BuildCompactTaskRow(task));
         }
 
         var (done, total, any) = _tasks.Totals();
@@ -647,21 +663,40 @@ public partial class DownloadPage : UserControl, ILauncherPage
         {
             TotalBar.Value = 0;
             TotalBar.Maximum = 1;
-            TotalText.Text = "暂无任务";
+            TotalPercentText.Text = string.Empty;
+            TaskBadgeText.Text = string.Empty;
+            TotalText.Text = "暂无任务。在右侧安装卡里装一个原版或整合包试试。";
             TotalSpeedText.Text = string.Empty;
             return;
         }
 
-        TotalBar.Maximum = Math.Max(1, total);
-        TotalBar.Value = Math.Min(done, total);
+        TaskBadgeText.Text = failed > 0
+            ? $"共 {snapshot.Count} 个 · 进行中 {running} · 失败 {failed}"
+            : $"共 {snapshot.Count} 个 · 进行中 {running} · 已完成 {doneCount}";
+
+        double percent;
+        if (total > 0)
+        {
+            TotalBar.Maximum = Math.Max(1, total);
+            TotalBar.Value = Math.Min(done, total);
+            percent = (double)done / total;
+        }
+        else
+        {
+            // 加载器安装这类任务没有字节数，按「已完成 / 总数」算进度
+            TotalBar.Maximum = Math.Max(1, snapshot.Count);
+            TotalBar.Value = finished;
+            percent = snapshot.Count > 0 ? (double)finished / snapshot.Count : 0;
+        }
+
+        TotalPercentText.Text = $"{Math.Clamp(percent, 0, 1) * 100:0}%";
 
         var text = total > 0
             ? $"{Humanize.Bytes(done)} / {Humanize.Bytes(total)}"
             : Humanize.Bytes(done);
-        var running = snapshot.Count(t => t.Status == TaskStatus.Running);
         TotalText.Text = running > 0
-            ? $"{text} · 共 {snapshot.Count} 个任务（{running} 个进行中）"
-            : $"{text} · 共 {snapshot.Count} 个任务（已结束）";
+            ? $"{text} · {finished}/{snapshot.Count} 个任务已完成（{running} 个进行中）"
+            : $"{text} · {finished}/{snapshot.Count} 个任务（已结束）";
 
         var parts = new List<string>();
         if (speed > 1) parts.Add(Humanize.Speed(speed));
@@ -674,100 +709,75 @@ public partial class DownloadPage : UserControl, ILauncherPage
         TotalSpeedText.Text = string.Join(" · ", parts);
     }
 
-    private Control BuildTaskRow(LauncherTask task)
+    /// <summary>最近任务的一行紧凑视图：标题 + 状态/进度/速度；失败原因去「查看全部」里看。</summary>
+    private Control BuildCompactTaskRow(LauncherTask task)
     {
-        var stack = new StackPanel { Spacing = 5 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
 
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        head.Children.Add(new TextBlock
+        grid.Children.Add(new TextBlock
         {
             Text = task.Title,
-            FontSize = 12.5,
-            FontWeight = FontWeight.SemiBold,
+            FontSize = 12,
             Foreground = TextBrush,
+            VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
-        var status = new TextBlock
+        var info = $"{task.StatusLabel} · {TaskFraction(task) * 100:0}%";
+        if (task.Status == TaskStatus.Running && task.SpeedText.Length > 0) info += " · " + task.SpeedText;
+
+        var infoText = new TextBlock
         {
-            Text = task.StatusLabel,
+            Text = info,
             FontSize = 11.5,
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = task.Status switch
             {
                 TaskStatus.Failed => FailBrush,
                 TaskStatus.Done => AccentBrush,
-                TaskStatus.Canceled => DimBrush,
                 _ => DimBrush,
             },
         };
-        Grid.SetColumn(status, 1);
-        head.Children.Add(status);
-        stack.Children.Add(head);
-
-        stack.Children.Add(new ProgressBar
-        {
-            Minimum = 0,
-            Maximum = 1,
-            Value = task.Fraction <= 0 && task.Status == TaskStatus.Running ? 0 : task.Fraction,
-            Height = 4,
-            Background = RowBorder,
-            Foreground = task.Status == TaskStatus.Failed ? FailBrush : AccentBrush,
-        });
-
-        var detail = task.Stage;
-        if (task.Detail.Length > 0 && task.Status == TaskStatus.Running
-            && !string.Equals(task.Detail, task.Stage, StringComparison.Ordinal))
-        {
-            detail += " · " + task.Detail;
-        }
-
-        var info = string.Join(" · ", new[]
-        {
-            detail,
-            task.ByteText,
-            task.SpeedText,
-            task.EtaText,
-        }.Where(s => !string.IsNullOrWhiteSpace(s)));
-
-        var foot = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        foot.Children.Add(new TextBlock
-        {
-            Text = info,
-            FontSize = 11.5,
-            Foreground = DimBrush,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
+        Grid.SetColumn(infoText, 1);
+        grid.Children.Add(infoText);
 
         if (task.CanCancel)
         {
             var cancel = new Button { Content = "取消", Classes = { "ghost", "tiny" }, Tag = task.Id };
             cancel.Click += OnCancelTaskClicked;
-            Grid.SetColumn(cancel, 1);
-            foot.Children.Add(cancel);
+            Grid.SetColumn(cancel, 2);
+            grid.Children.Add(cancel);
         }
 
-        stack.Children.Add(foot);
-
-        if (task.Status is TaskStatus.Failed && !string.IsNullOrWhiteSpace(task.Error))
+        var row = new StackPanel { Spacing = 4 };
+        row.Children.Add(grid);
+        row.Children.Add(new ProgressBar
         {
-            stack.Children.Add(new TextBlock
+            Minimum = 0,
+            Maximum = 1,
+            Value = TaskFraction(task),
+            Height = 3,
+            Background = RowBorder,
+            Foreground = task.Status switch
             {
-                Text = task.Error,
-                FontSize = 11.5,
-                Foreground = FailBrush,
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
+                TaskStatus.Failed => FailBrush,
+                TaskStatus.Canceled => DimBrush,
+                _ => AccentBrush,
+            },
+        });
 
-        return new Border
-        {
-            Background = RowBrush,
-            BorderBrush = RowBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10),
-            Child = stack,
-        };
+        return row;
+    }
+
+    /// <summary>任务进度比例：有字节数用字节，否则用步骤完成比例（加载器安装这类任务没有 BytesTotal）。</summary>
+    private static double TaskFraction(LauncherTask task)
+    {
+        if (task.BytesTotal > 0) return Math.Clamp(task.Fraction, 0, 1);
+        if (task.Steps.Count == 0) return task.Status == TaskStatus.Done ? 1 : 0;
+
+        var done = task.Steps.Count(step => step.Status == TaskStatus.Done);
+        return Math.Clamp((double)done / task.Steps.Count, 0, 1);
     }
 
     private void OnCancelTaskClicked(object? sender, RoutedEventArgs e)

@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CmcAvalonia.Views.Dialogs.TaskDetailWindow"
+        x:CompileBindings="False"
+        Title="安装详情"
+        Width="720" Height="560"
+        MinWidth="600" MinHeight="420"
+        CanResize="True"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        AutomationProperties.Name="安装详情">
+  <!--
+    「安装详情」独立窗口（PCL2 下载页的任务卡片）：
+    · 无边框：外观全由 WindowFrame（14 圆角 + 1px 描边）画，四边/四角 6–12px 热区找回缩放；
+    · 顶部汇总 + 两个批量按钮；中部任务行（标题 / 状态徽章 / 阶段 / 进度 / 详情 / 失败原因 / 取消）；
+    · 数据只靠 TaskCenter.Changed 推送（没有独立定时器）。
+  -->
+  <Panel>
+    <Border x:Name="WindowFrame" Background="{DynamicResource Ink900Brush}"
+            BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="1" CornerRadius="14">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20,16,20,12">
+
+        <!-- 标题栏：可拖动 -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" PointerPressed="OnHeaderPointerPressed">
+          <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="安装详情" FontSize="17" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextBrush}" />
+            <TextBlock Classes="muted" Text="任务在后台继续运行，关掉本窗口不会中断安装。" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ghost tiny" Content="✕" Click="OnCloseClicked"
+                  VerticalAlignment="Top" AutomationProperties.Name="关闭安装详情" />
+        </Grid>
+
+        <!-- 汇总条 -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,14,0,10">
+          <TextBlock Grid.Column="0" x:Name="SummaryText" Classes="muted" VerticalAlignment="Center"
+                     Text="共 0 个任务 · 进行中 0 · 已完成 0 · 失败 0"
+                     AutomationProperties.Name="任务汇总" />
+          <Button Grid.Column="1" x:Name="CancelRunningButton" Classes="ghost tiny"
+                  Content="全部取消进行中" Margin="0,0,6,0" Click="OnCancelRunningClicked"
+                  AutomationProperties.Name="全部取消进行中" />
+          <Button Grid.Column="2" x:Name="ClearFinishedButton" Classes="ghost tiny"
+                  Content="清空已完成" Click="OnClearFinishedClicked"
+                  AutomationProperties.Name="清空已完成" />
+        </Grid>
+
+        <!-- 任务列表 / 空态 -->
+        <Grid Grid.Row="2">
+          <ScrollViewer x:Name="TaskScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+            <ItemsControl x:Name="TaskItems" AutomationProperties.Name="安装任务列表">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <TextBlock x:Name="EmptyText" IsVisible="False"
+                     Text="还没有安装任务。去「下载」页装一个原版或整合包试试。"
+                     Classes="muted" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                     MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     AutomationProperties.Name="任务空态提示" />
+        </Grid>
+
+        <TextBlock Grid.Row="3" Classes="tiny" Margin="0,10,0,0"
+                   Text="提示：失败的条目会保留失败原因；「清空已完成」会一并清掉失败与已取消的任务。" />
+      </Grid>
+    </Border>
+
+    <!-- 缩放热区（SystemDecorations=None 后系统不再提供） -->
+    <Border x:Name="ResizeNorth" Height="6" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+            Background="Transparent" Tag="North" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouth" Height="6" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+            Background="Transparent" Tag="South" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeWest" Width="6" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+            Background="Transparent" Tag="West" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeEast" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+            Background="Transparent" Tag="East" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeNorthWest" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top"
+            Background="Transparent" Tag="NorthWest" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeNorthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top"
+            Background="Transparent" Tag="NorthEast" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouthWest" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+            Background="Transparent" Tag="SouthWest" PointerPressed="OnResizeHandlePressed" />
+    <Border x:Name="ResizeSouthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            Background="Transparent" Tag="SouthEast" PointerPressed="OnResizeHandlePressed" />
+  </Panel>
+</Window>

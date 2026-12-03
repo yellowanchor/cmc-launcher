@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Controls.TaskFloatButton"
+             x:CompileBindings="False"
+             HorizontalAlignment="Right"
+             VerticalAlignment="Bottom"
+             Margin="0,0,18,18"
+             IsVisible="False">
+  <!--
+    右下角悬浮任务胶囊（PCL2 下载页风格）：
+    · 无任务 / 全部完成后自动隐藏（全部完成延迟 3 秒，见 code-behind 的 _hideTimer）；
+    · 有任务时显示：mini 进度条 + 「进行中 1/3 · 45%」+ 右侧总速度；
+    · 有失败任务时文本前加 ⚠，底色切到 WarningSoftBrush（Button.floatTask.warn）。
+    颜色全走主题资源，浅色主题下自动跟着变。
+  -->
+  <Border CornerRadius="22" BoxShadow="0 6 20 0 #40000000">
+    <Button x:Name="RootButton" Classes="floatTask" Click="OnRootClick"
+            AutomationProperties.Name="安装任务进度"
+            AutomationProperties.AutomationId="task-float"
+            ToolTip.Tip="查看安装详情">
+      <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+        <!-- mini 横向进度条：外层是轨道，内层宽度按整体进度在 code-behind 里算 -->
+        <Border Width="46" Height="4" CornerRadius="2" VerticalAlignment="Center"
+                Background="{DynamicResource Ink700Brush}">
+          <Border x:Name="MiniFill" Classes="taskMiniFill" Width="0" CornerRadius="2"
+                  HorizontalAlignment="Left" />
+        </Border>
+
+        <TextBlock x:Name="StatusText" Classes="taskFloatStatus" VerticalAlignment="Center"
+                   Text="进行中 0/0" AutomationProperties.Name="任务进度文本" />
+        <TextBlock x:Name="SpeedText" Classes="taskFloatSpeed" VerticalAlignment="Center"
+                   Text="" IsVisible="False" AutomationProperties.Name="任务下载速度" />
+      </StackPanel>
+    </Button>
+  </Border>
+</UserControl>
