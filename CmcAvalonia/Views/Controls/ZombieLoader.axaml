@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Controls.ZombieLoader"
+             x:CompileBindings="False">
+  <!--
+    僵尸绕圈加载动画（等距手绘，不依赖任何 MC 官方素材，移植自旧 Electron 版
+    src/renderer/src/components/ZombieLoader.tsx + styles.css 的 .z3d-* 规则）。
+
+    · 内层 Canvas 固定 104×104 逻辑像素（对应旧版 viewBox 0 0 104 104），外面套 Viewbox：
+      调用方给 ZombieLoader 设任意 Width/Height 都只是等比缩放，不会把方块拉变形。
+    · 僵尸不是图片：6 个立方体（头/躯干/双臂/双腿）的 3 个可见面由 C# 按等距投影实时算出来
+      （见 ZombieLoader.axaml.cs 的 Project()），所以没有任何位图素材。
+    · 三段环：上半弧在僵尸之后、环底（淡绿整圈）在最底、下半弧盖在僵尸脚上——
+      僵尸跑到环前方时下半弧会切过脚踝，这是旧版用来制造前后深度的技巧。
+    · 绕圈 / 翻面 / 四肢摆动全部由代码驱动（绕圈是圆的参数方程，Avalonia 没有 CSS 的
+      offset-path；翻面是 ScaleTransform.ScaleX=-1；四肢按 0.2s 阶梯换姿态）。
+  -->
+  <Grid RowDefinitions="Auto,Auto" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="Both">
+      <Canvas Width="104" Height="104">
+
+        <!-- 环底：整圈淡绿（旧版 stroke rgb(16 185 129 / .35)），给虚线一个参照 -->
+        <Ellipse Canvas.Left="27" Canvas.Top="27" Width="50" Height="50"
+                 Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" Opacity="0.35" />
+
+        <!-- 上半弧：画在僵尸之后，被僵尸挡住一半。半径与 ZombieLoader.axaml.cs 的 OrbitRadius(25) 一致 -->
+        <Path Data="M 27,52 A 25,25 0 0 1 77,52"
+              Stroke="{DynamicResource Ink700Brush}" StrokeThickness="1"
+              StrokeDashArray="2,4" Opacity="0.6" />
+
+        <!-- 僵尸本体：几何由代码写入（每 0.2s 重建一次姿态，第一层是脚底影子），
+             绕圈的位移与翻面镜像挂在它的 RenderTransform 上，不重建几何。 -->
+        <Canvas x:Name="MobLayer" Width="104" Height="104" RenderTransformOrigin="0.5,0.5" />
+
+        <!-- 下半弧：盖在僵尸之上（Z 顺序在后 = 更靠前），制造「跑到环里面」的遮挡 -->
+        <Path Data="M 27,52 A 25,25 0 0 0 77,52"
+              Stroke="{DynamicResource Ink700Brush}" StrokeThickness="1"
+              StrokeDashArray="2,4" Opacity="0.9" />
+
+      </Canvas>
+    </Viewbox>
+
+    <!-- 可选状态文案：为空时 IsVisible=false，完全不占高度 -->
+    <TextBlock Grid.Row="1" x:Name="StatusLabel" FontSize="11" Margin="0,4,0,0"
+               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+               Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
+  </Grid>
+</UserControl>
