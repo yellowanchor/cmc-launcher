@@ -397,26 +397,40 @@
                 </ComboBox>
               </Grid>
 
-              <StackPanel Spacing="4">
+              <Grid x:Name="AiPresetRow" ColumnDefinitions="*,260">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="服务商" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
+                  <TextBlock x:Name="AiPresetNoteText" Classes="muted" TextWrapping="Wrap"
+                             Text="选择服务商会自动填好地址和模型，也可以自己改；改完会显示「自定义」。" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" x:Name="AiPresetBox" Classes="field"
+                          AutomationProperties.AutomationId="ai-preset" SelectionChanged="OnAiPresetChanged" />
+              </Grid>
+
+              <StackPanel x:Name="AiBaseUrlPanel" Spacing="4">
                 <TextBlock Text="服务地址" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
-                <TextBox x:Name="AiBaseUrlBox" Classes="field" AutomationProperties.AutomationId="ai-baseurl" Watermark="https://api.openai.com/v1" />
+                <TextBox x:Name="AiBaseUrlBox" Classes="field" AutomationProperties.AutomationId="ai-baseurl"
+                         Watermark="https://api.openai.com/v1" TextChanged="OnAiEndpointTextChanged" />
                 <TextBlock Classes="muted" TextWrapping="Wrap"
                            Text="要写到 /v1 这一层，程序会自己拼 /chat/completions；已填 /chat/completions 也能识别。" />
               </StackPanel>
 
               <Grid ColumnDefinitions="*,*">
-                <StackPanel Grid.Column="0" Spacing="4">
+                <StackPanel x:Name="AiModelPanel" Grid.Column="0" Spacing="4">
                   <TextBlock Text="模型" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
-                  <TextBox x:Name="AiModelBox" Classes="field" AutomationProperties.AutomationId="ai-model" Watermark="gpt-4o-mini" />
+                  <TextBox x:Name="AiModelBox" Classes="field" AutomationProperties.AutomationId="ai-model"
+                           Watermark="gpt-4o-mini" TextChanged="OnAiEndpointTextChanged" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="4" Margin="16,0,0,0">
+                <StackPanel x:Name="AiKeyPanel" Grid.Column="1" Spacing="4" Margin="16,0,0,0">
                   <TextBlock Text="API 密钥" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" />
                   <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBox Grid.Column="0" x:Name="AiKeyBox" Classes="field" AutomationProperties.AutomationId="ai-key" PasswordChar="●"
-                             Watermark="粘贴密钥后点「保存密钥」" />
+                             Watermark="粘贴密钥后点「保存」" />
                     <Button Grid.Column="1" Classes="ghost" Content="保存" AutomationProperties.AutomationId="ai-save-key" Margin="8,0,0,0" Click="OnAiSaveKey" />
                     <Button Grid.Column="2" Classes="ghost" Content="清除" AutomationProperties.AutomationId="ai-clear-key" Margin="6,0,0,0" Click="OnAiClearKey" />
                   </Grid>
+                  <TextBlock x:Name="AiKeyLocalHint" Classes="muted" TextWrapping="Wrap"
+                             Text="本地服务无需 Key" IsVisible="False" />
                 </StackPanel>
               </Grid>
               <TextBlock x:Name="AiKeyStatusText" Classes="muted" TextWrapping="Wrap" Text="" />
