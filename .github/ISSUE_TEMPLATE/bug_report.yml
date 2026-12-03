@@ -1,0 +1,66 @@
+name: Bug 报告
+description: 启动器出错、崩溃、行为不符合预期
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现的信息。**提交前请脱敏**：不要贴账号令牌、密码、网盘 Cookie、完整个人路径。
+  - type: input
+    id: version
+    attributes:
+      label: 启动器版本
+      description: 取自「更多 → 关于」，例如 0.0.1-beta
+      placeholder: 0.0.1-beta
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 系统版本
+      placeholder: Windows 11 24H2 (26100) x64
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 出问题的模块
+      options:
+        - 启动 / 实例
+        - Mod / 资源包 / 光影 / 数据包
+        - 账户（离线 / 皮肤站 / 正版）
+        - 下载 / 安装（原版、加载器、Java）
+        - 资源中心 / 整合包导入导出
+        - 云存档 / 网盘网关
+        - 主题 / 界面 / 窗口
+        - 其它
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开「版本」页，选中 xxx
+        2. 点击「安装 Mod」…
+        3. 出现 xxx
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志片段（已脱敏）
+      description: 一般是 `CMC/logs/latest.log` 末尾若干行
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图 / 补充说明
+      description: 截图请遮蔽账号名、本机路径等隐私信息

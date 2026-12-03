@@ -4,3 +4,4 @@ dist/
 dist-folder/
 *.user
 dist-avalonia/
+build-out/

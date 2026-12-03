@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问题 / 讨论
+    url: https://github.com/yellowanchor/cmc-launcher/discussions
+    about: 不确定是不是 bug、或想聊聊实现思路，请到 Discussions
+  - name: 安全与隐私
+    url: https://github.com/yellowanchor/cmc-launcher/security/advisories/new
+    about: 发现凭据泄露、权限绕过等安全问题请走私密渠道

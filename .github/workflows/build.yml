@@ -1,0 +1,56 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: dotnet build (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.sln') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore CmcAvalonia.sln
+
+      - name: Build (Release)
+        run: dotnet build CmcAvalonia.sln -c Release --no-restore --nologo
+
+      - name: Publish smoke test (no artifacts uploaded)
+        run: >
+          dotnet publish CmcAvalonia/CmcAvalonia.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=false -o build-out --nologo
+
+      - name: Report outputs
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-out -Filter CmcAvalonia.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "publish 产物里没有 CmcAvalonia.exe" }
+          "exe: $($exe.FullName)"
+          "size: {0:N1} MB" -f ((Get-ChildItem build-out -Recurse | Measure-Object Length -Sum).Sum / 1MB)

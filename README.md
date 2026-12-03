@@ -8,7 +8,8 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-4CC9F0?style=flat-square)](#sec-requirements)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-11.2-8B5CF6?style=flat-square)](https://avaloniaui.net/)
-[![Version](https://img.shields.io/badge/version-2.0.0-FF7FA6?style=flat-square)](../../commits/main)
+[![Version](https://img.shields.io/badge/version-0.0.1--beta-FF7FA6?style=flat-square)](../../commits/main)
+[![Build](https://img.shields.io/github/actions/workflow/status/yellowanchor/cmc-launcher/build.yml?branch=main&style=flat-square&label=build)](../../actions/workflows/build.yml)
 [![Stars](https://img.shields.io/github/stars/yellowanchor/cmc-launcher?style=flat-square&color=FFD166)](../../stargazers)
 
 [预览](#sec-shots) · [功能](#sec-features) · [下载](#sec-download) · [构建](#sec-build) · [文档](#sec-docs) · [FAQ](#sec-faq) · [路线图](#sec-roadmap) · [致谢](#sec-credits) · [免责](#sec-disclaimer)
@@ -19,7 +20,8 @@
 
 > **一句话**：把「版本当实例」做实——每个 `versions/<id>` 是一份独立整合包，Mod / 资源包 / 光影 / 数据包 / 存档 / 启动参数全在它自己身上；再用本机内置的 [OpenList](https://github.com/OpenListTeam/OpenList) 网关（或任意 WebDAV）把**存档 + 设置 + 任务 + 地图**打包同步到个人网盘。
 
-> **项目状态**：可日常使用（启动、装游戏、装 Mod、云存档都已跑通）；微软正版登录需要你自备 Azure 客户端 ID，云存档的真实第三方网盘兼容性仍在打磨。
+> **项目状态**：**0.0.1-beta · 测试版**，可日常自用（启动、装游戏、装 Mod、云存档都已跑通）。
+> **微软正版登录尚未打通，因此暂时不发布安装包（Releases 为空），请从源码构建。** 版本号在正版登录完成前一直停留在 `0.0.x-beta`。
 
 > **仓库说明**：本仓库原为 Electron + React 版本，现已整体替换为 Avalonia 版本；旧版源码完整保留在分支 [`legacy-electron-v1`](../../tree/legacy-electron-v1)，仅作历史参考、不再维护。
 
@@ -167,8 +169,9 @@
 
 ## 📥 下载与安装
 
-1. 到 [Releases](../../releases) 下载 `CMC-<版本>-win-x64.zip`（若暂无 Release，可按下节自行构建）；
-2. 解压到**数据根目录的子目录**，例如：
+1. **目前没有 Release**（正版登录未打通前不发布安装包），请按 [从源码构建](#sec-build) 自行编译；
+2. 构建完成后，把 `dist-avalonia\` 解压/复制到数据根的子目录，例如：
+3. 目录结构示例：
 
 ```text
 D:\Minecraft\
@@ -177,9 +180,19 @@ D:\Minecraft\
 └─ avalonia\          ← 解压到这里，运行 CmcAvalonia.exe
 ```
 
-3. 双击 `CmcAvalonia.exe`。启动器会自动向上查找同时含 `.minecraft` 与 `CMC` 的目录作为数据根；也可用 `--root D:\Minecraft` 指定。
+4. 双击 `CmcAvalonia.exe`。启动器会自动向上查找同时含 `.minecraft` 与 `CMC` 的目录作为数据根；也可用 `--root D:\Minecraft` 指定。
 
-> ⚠️ 本项目**免费开源**。如果你是通过付费渠道拿到的，说明你被骗了，请从本仓库或 Releases 重新获取。
+> ⚠️ 本项目**免费开源**。如果你是通过付费渠道拿到的，说明你被骗了，请从本仓库获取。
+
+### 版本策略
+
+| 阶段 | 版本 | 说明 |
+| :-- | :-- | :-- |
+| 现在 | `0.0.x-beta` | 测试版，只递增补丁位；**不发布安装包**，只提供源码 |
+| 正版登录打通 | `0.1.0-beta` | 首个可下载的测试包（便携 zip） |
+| 功能稳定 | `1.0.0` | 正式版 |
+
+> 版本号同时写在 `CmcAvalonia/CmcAvalonia.csproj` 的 `<Version>` 与 `Core/Data/BuildInfo.cs` 的 `Version` 两处，发测试版时一起改。
 
 ---
 
@@ -382,7 +395,7 @@ WebView2 控制器尺寸由原生客户区决定，已修复；若仍白屏，�
 ## 🤝 参与贡献
 
 1. Fork 本仓库，从 `main` 切分支（`feat/xxx`、`fix/xxx`）；
-2. 提交前请确保 `dotnet build CmcAvalonia.sln -c Debug` **0 error**；
+2. 提交前请确保 `dotnet build CmcAvalonia.sln -c Debug` **0 error**（GitHub Actions 会在 Windows runner 上跑同一命令，见 [build.yml](.github/workflows/build.yml)）；
 3. PR 描述里写清：改了什么、为什么、怎么验证（截图/日志）；
 4. 涉及 UI 的改动请附截图（注意打码账户信息）。
 
