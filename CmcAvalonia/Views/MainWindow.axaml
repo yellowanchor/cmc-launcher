@@ -307,5 +307,8 @@
     <Border x:Name="ResizeNorthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Tag="NorthEast" PointerPressed="OnResizeHandlePressed" />
     <Border x:Name="ResizeSouthWest" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Tag="SouthWest" PointerPressed="OnResizeHandlePressed" />
     <Border x:Name="ResizeSouthEast" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Tag="SouthEast" PointerPressed="OnResizeHandlePressed" />
-  </Panel>
+          <!-- 右下角悬浮任务进度按钮：有安装任务时自动出现，点开「安装详情」窗口（TaskDetailWindow）。
+             挂在 WindowShell 最上层并给 ZIndex，保证盖过 8 个缩放热区。 -->
+        <controls:TaskFloatButton x:Name="TaskFloat" ZIndex="20" />
+</Panel>
 </Window>

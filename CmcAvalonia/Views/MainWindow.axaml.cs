@@ -119,6 +119,7 @@ public partial class MainWindow : Window
         // 自绘外壳（拖动 / 缩放热区 / 圆角）与概览页账户面板：放在 ApplyWindowMode 之后，
         // 因为缩放热区要看 CanResize、圆角要看 WindowState（构造函数里已经定下来了）
         InitializeChrome();
+        TaskFloat.OpenRequested += OnTaskFloatOpenRequested;
 
         // 背景层淡入淡出：给两层 Image 挂 Opacity 过渡，之后改 Opacity 就是 420ms 的交叉淡入，
         // 中间始终有一层图在画，不会闪白（见 RotateBackgroundAsync）。
@@ -1100,6 +1101,18 @@ public partial class MainWindow : Window
 
     /// <summary>启动页概览卡上的「版本设置」按钮：和左侧「版本」导航同一个页面。</summary>
     private void OnOpenInstanceSettings(object? sender, RoutedEventArgs e) => OnNavVersion(sender, e);
+
+    /// <summary>
+    /// 右下角悬浮任务按钮被点击：打开「安装详情」窗口。
+    /// <c>TaskDetailWindow</c> 只依赖 TaskCenter 的快照，所以按钮还没绑定任务时也能开（显示空态）。
+    /// 注意 Owner 不能赋值，必须走 ShowDialog(owner)。
+    /// </summary>
+    private void OnTaskFloatOpenRequested(object? sender, EventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var window = new TaskDetailWindow(TaskFloat.Tasks);
+        window.ShowDialog(owner);
+    }
 
     private void ShowPage(string page)
     {
