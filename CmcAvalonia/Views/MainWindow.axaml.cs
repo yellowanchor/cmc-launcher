@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Animation;
@@ -47,6 +48,22 @@ public partial class MainWindow : Window
     private readonly List<string> _logPending = new();
     private bool _logFlushScheduled;
 
+    // ---------- 启动状态机（概览卡「启动游戏」状态区，见 OnLaunch / OnCancelLaunch） ----------
+    private enum LaunchPhase
+    {
+        Idle,
+        Preparing,
+        Running,
+        Finished,
+        Failed,
+    }
+
+    private LaunchPhase _launchPhase = LaunchPhase.Idle;
+    private CancellationTokenSource? _launchCts;
+    private bool _cancelRequested;
+    private DateTime _launchStartedUtc;
+    private DispatcherTimer? _launchTicker;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -56,6 +73,9 @@ public partial class MainWindow : Window
         _settings = CmcSettings.Load(_paths);
         _accounts = AccountStore.Open(_paths, AppendLog);
         _gameLog = GameLog.For(_paths);
+        // 日志的唯一内存数据源：底部日志卡与「日志」页都订阅 LogBus，避免两份日志不同步
+        LogBus.Current.LineAdded += OnLogLine;
+        LogBus.Current.Cleared += OnLogCleared;
         _launcher = new MinecraftLauncher(_paths, AppendLog);
         _launcher.CrashDetected += OnCrashDetected;
         AppendLog("进程上下文：" + ProcessContext.Describe());
@@ -73,7 +93,7 @@ public partial class MainWindow : Window
         Closing += OnWindowClosing;
 
         // 侧栏导航的 hover 变色按「设置 → 动画」的时长走（UiOptions 在 Program.Main 里已加载）
-        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavCloud, NavSettings, NavMore })
+        foreach (var nav in new[] { NavHome, NavVersion, NavAccounts, NavDownload, NavCloud, NavLogs, NavSettings, NavMore })
             UiOptions.AttachHover(nav);
 
         // 自绘外壳（拖动 / 缩放热区 / 圆角）与概览页账户面板：放在 ApplyWindowMode 之后，
@@ -534,9 +554,12 @@ public partial class MainWindow : Window
 
         RefreshAccountDisplay();
 
-        LaunchButton.IsEnabled = true;
-        StatusText.Text = java is null ? "缺少 Java，无法启动" : "准备就绪";
-        if (java is null) LaunchButton.IsEnabled = false;
+        // 启动过程中切版本：不要覆盖状态区（否则「正在启动…」会被「准备就绪」盖掉）
+        if (_launchPhase == LaunchPhase.Idle)
+        {
+            LaunchButton.IsEnabled = java is not null;
+            StatusText.Text = java is null ? "缺少 Java，无法启动" : "准备就绪";
+        }
 
         NavVersion.IsEnabled = true;
         if (_page == "instance" && !string.Equals(_selected.Id, _instancePageId, StringComparison.Ordinal))
@@ -553,14 +576,24 @@ public partial class MainWindow : Window
         var account = _accounts.Current;
         var started = false;
 
+        // 启动中：按钮置灰但保留原文案（旁边多一个「取消启动」），状态区换成 spinner + 提示
         _launching = true;
-        LaunchButton.IsEnabled = false;
-        LaunchButton.Content = "启动中…";
-        StatusText.Text = "启动中…";
+        _cancelRequested = false;
+        _launchPhase = LaunchPhase.Preparing;
+        DisposeLaunchCts();
+        _launchCts = new CancellationTokenSource();
         _lastCrash = null;
         _lastAnalysis = null;
         CrashBanner.IsVisible = false;
         CrashProgressText.IsVisible = false;
+
+        LaunchButton.IsEnabled = false;
+        LaunchButton.Content = "启动中…";
+        CancelLaunchButton.IsVisible = true;
+        LaunchSpinnerView.IsVisible = _page == "home";
+        StatusText.Foreground = ThemeStore.Brush("TextSoftBrush", "#D6DEE8");
+        StatusText.Text = "正在启动…（可点取消）";
+        SetLaunchDetail("正在准备启动参数、检查登录状态…");
 
         // 微软账户：令牌快过期时用 refresh_token 静默续期；失效则引导重新登录
         if (account?.Type == AccountTypes.Msa)
@@ -576,17 +609,15 @@ public partial class MainWindow : Window
             catch (MsaAuthException error)
             {
                 AppendLog("微软登录续期失败：" + error.Message);
-                StatusText.Text = "微软登录已失效，请到「账户 → 正版」重新登录";
-                ShowPage("accounts");
-                _launching = false;
-                LaunchButton.Content = "启动游戏";
-                LaunchButton.IsEnabled = true;
+                FinishLaunchPrerender("微软登录已失效，请到「账户 → 正版」重新登录", error.Message, openAccounts: true);
                 return;
             }
             catch (Exception error)
             {
                 AppendLog("微软登录续期失败（继续使用上次保存的令牌）：" + error.Message);
             }
+
+            if (AbortIfCancelled()) return;
         }
 
         // 皮肤站账户：先校验令牌，失效则引导重新登录；再确保 authlib-injector.jar 存在
@@ -608,11 +639,7 @@ public partial class MainWindow : Window
             if (!valid)
             {
                 AppendLog("皮肤站登录已失效：请到「账户 → 皮肤站」重新登录");
-                StatusText.Text = "皮肤站登录已失效，请重新登录";
-                ShowPage("accounts");
-                _launching = false;
-                LaunchButton.Content = "启动游戏";
-                LaunchButton.IsEnabled = true;
+                FinishLaunchPrerender("皮肤站登录已失效，请重新登录", null, openAccounts: true);
                 return;
             }
 
@@ -631,6 +658,8 @@ public partial class MainWindow : Window
             {
                 AppendLog("准备 authlib-injector 失败：" + error.Message);
             }
+
+            if (AbortIfCancelled()) return;
         }
 
         // 启动配置（内存/GC/窗口/可见性/优先级/实例高级设置）一次性解析好
@@ -650,6 +679,8 @@ public partial class MainWindow : Window
 
         try
         {
+            // MinecraftLauncher.Launch 是同步阻塞到游戏退出的（没有 CancellationToken），
+            // 所以「取消启动」只能作用于 UI：停止等待/隐藏 spinner，不去改启动器核心逻辑。
             var result = await Task.Run(() => _launcher.Launch(
                 instance, settings, options,
                 () =>
@@ -657,26 +688,198 @@ public partial class MainWindow : Window
                     started = true;
                     // 启动后动作（隐藏/最小化）延迟 900ms 执行，让用户看到「启动中…」
                     Dispatcher.UIThread.Post(() => _ = ApplyVisibilityAfterStartAsync(plan));
+                    // 进程已拉起：spinner 收起，状态区切到运行计时
+                    Dispatcher.UIThread.Post(ShowGameRunning);
                 }));
 
-            StatusText.Text = result.Summary;
+            if (result.Crashed) FinishLaunchFailure($"游戏异常退出（退出码 {result.ExitCode}）", result.Verdict);
+            else FinishLaunchSuccess(result.Seconds, started);
+
             AppendLog($"启动结果: {result.Summary}（运行 {result.Seconds:0.0} 秒）");
         }
         catch (Exception error)
         {
             AppendLog("启动失败：" + error.Message);
-            StatusText.Text = "启动失败";
+            FinishLaunchFailure("启动失败", error.Message);
         }
         finally
         {
             _launching = false;
-            LaunchButton.Content = "启动游戏";
-            LaunchButton.IsEnabled = true;
-            if (started)
-            {
-                ApplyVisibilityAfterExit(plan);
-            }
+
+            // 兜底：万一有异常路径没走到上面的收尾，也不能把按钮永远卡在「启动中…」
+            if (_launchPhase == LaunchPhase.Preparing) ResetLaunchUi("启动结束");
+
+            if (started) ApplyVisibilityAfterExit(plan);
         }
+    }
+
+    // ---------- 启动状态区（概览卡按钮旁的 spinner / 文案 / 取消） ----------
+
+    /// <summary>「取消启动」按钮：只做 UI 侧停止，启动器核心（同步 Launch）不参与取消。</summary>
+    private void OnCancelLaunch(object? sender, RoutedEventArgs e)
+    {
+        if (_launchPhase != LaunchPhase.Preparing) return;
+
+        _cancelRequested = true;
+        try
+        {
+            _launchCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 启动流程刚好收尾完了：忽略
+        }
+
+        LaunchSpinnerView.IsVisible = false;
+        CancelLaunchButton.IsVisible = false;
+        StatusText.Text = "正在启动…（取消已发送）";
+        AppendLog("用户点了「取消启动」：UI 侧停止显示启动动画（启动器核心不支持中断已开始的进程）。");
+        SetLaunchDetail("已发送取消，若已进入游戏请手动关闭。");
+    }
+
+    /// <summary>登录校验阶段被用户取消：复位 UI 并结束本次启动。</summary>
+    private bool AbortIfCancelled()
+    {
+        if (!_cancelRequested) return false;
+
+        AppendLog("启动已取消（尚未进入游戏）：本次启动流程在准备阶段停止。");
+        ResetLaunchUi("已取消启动");
+        SetLaunchDetail("本次启动已取消，可以再次点「启动游戏」。");
+        return true;
+    }
+
+    /// <summary>进入游戏（进程已拉起）：spinner 收起，状态区显示运行计时。</summary>
+    private void ShowGameRunning()
+    {
+        if (_launchPhase != LaunchPhase.Preparing) return;
+
+        _launchPhase = LaunchPhase.Running;
+        _launchStartedUtc = DateTime.UtcNow;
+        LaunchSpinnerView.IsVisible = false;
+        CancelLaunchButton.IsVisible = false;
+        StatusText.Foreground = ThemeStore.Brush("AccentBrush", "#6EE7A8");
+        UpdateRunningStatus();
+        StartLaunchTicker();
+        SetLaunchDetail("游戏已启动；关闭游戏后这里会显示结果。");
+    }
+
+    private void OnLaunchTick(object? sender, EventArgs e) => UpdateRunningStatus();
+
+    private void UpdateRunningStatus()
+    {
+        if (_launchPhase != LaunchPhase.Running) return;
+
+        var seconds = Math.Max(0, (int)(DateTime.UtcNow - _launchStartedUtc).TotalSeconds);
+        StatusText.Text = $"游戏已运行 · 用时 {seconds} 秒";
+    }
+
+    private void StartLaunchTicker()
+    {
+        if (_launchTicker is null)
+        {
+            _launchTicker = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _launchTicker.Tick += OnLaunchTick;
+        }
+
+        _launchTicker.Start();
+    }
+
+    private void StopLaunchTicker() => _launchTicker?.Stop();
+
+    /// <summary>成功结束态：绿色「已启动」，第二行给一句人话。</summary>
+    private void FinishLaunchSuccess(double seconds, bool everStarted)
+    {
+        _launchPhase = LaunchPhase.Finished;
+        _launching = false;
+        StopLaunchTicker();
+        DisposeLaunchCts();
+
+        LaunchButton.Content = "启动游戏";
+        LaunchButton.IsEnabled = _selected is not null;
+        CancelLaunchButton.IsVisible = false;
+        LaunchSpinnerView.IsVisible = false;
+        StatusText.Foreground = ThemeStore.Brush("TextSoftBrush", "#D6DEE8");
+        StatusText.Text = everStarted
+            ? $"已启动 · 游戏已退出（用时 {seconds:0.0} 秒）"
+            : "已启动";
+        SetLaunchDetail(everStarted ? "游戏进程已结束，可以再次启动。" : null);
+    }
+
+    /// <summary>失败结束态：红色结论 + 原因首行（异常堆栈只取第一行，避免撑爆状态区）。</summary>
+    private void FinishLaunchFailure(string status, string? detail)
+    {
+        _launchPhase = LaunchPhase.Failed;
+        _launching = false;
+        StopLaunchTicker();
+        DisposeLaunchCts();
+
+        LaunchButton.Content = "启动游戏";
+        LaunchButton.IsEnabled = _selected is not null;
+        CancelLaunchButton.IsVisible = false;
+        LaunchSpinnerView.IsVisible = false;
+        StatusText.Foreground = ThemeStore.Brush("DangerBrush", "#F87171");
+        StatusText.Text = status;
+        SetLaunchDetail(detail);
+    }
+
+    /// <summary>启动前失败（登录失效等）：不抛异常，直接给红字结论并复位。</summary>
+    private void FinishLaunchPrerender(string status, string? detail, bool openAccounts = false)
+    {
+        _launchPhase = LaunchPhase.Failed;
+        _launching = false;
+        StopLaunchTicker();
+        DisposeLaunchCts();
+
+        LaunchButton.Content = "启动游戏";
+        LaunchButton.IsEnabled = _selected is not null;
+        CancelLaunchButton.IsVisible = false;
+        LaunchSpinnerView.IsVisible = false;
+        StatusText.Foreground = ThemeStore.Brush("DangerBrush", "#F87171");
+        StatusText.Text = status;
+        SetLaunchDetail(detail);
+
+        if (openAccounts) ShowPage("accounts");
+    }
+
+    /// <summary>回到「未启动」：不显示 spinner、按钮可用。</summary>
+    private void ResetLaunchUi(string status)
+    {
+        _launchPhase = LaunchPhase.Idle;
+        _launching = false;
+        _cancelRequested = false;
+        StopLaunchTicker();
+        DisposeLaunchCts();
+
+        LaunchButton.Content = "启动游戏";
+        LaunchButton.IsEnabled = _selected is not null;
+        CancelLaunchButton.IsVisible = false;
+        LaunchSpinnerView.IsVisible = false;
+        StatusText.Foreground = ThemeStore.Brush("TextSoftBrush", "#D6DEE8");
+        StatusText.Text = status;
+        SetLaunchDetail(null);
+    }
+
+    private void DisposeLaunchCts()
+    {
+        _launchCts?.Dispose();
+        _launchCts = null;
+    }
+
+    private void SetLaunchDetail(string? detail)
+    {
+        var line = FirstLine(detail);
+        LaunchDetailText.Text = line;
+        LaunchDetailText.IsVisible = !string.IsNullOrWhiteSpace(line);
+    }
+
+    /// <summary>取字符串的第一行（异常 Message 可能是多行）。</summary>
+    private static string FirstLine(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+
+        var trimmed = text.Trim();
+        var index = trimmed.IndexOfAny(new[] { '\r', '\n' });
+        return index < 0 ? trimmed : trimmed[..index].Trim();
     }
 
     /// <summary>启动器客户区尺寸（窗口模式 = 与启动器相同时用）。</summary>
@@ -756,7 +959,7 @@ public partial class MainWindow : Window
         AppendLog("打开文件夹失败：" + dir + "（" + via + "）");
     }
 
-    private void OnClearLog(object? sender, RoutedEventArgs e) => LogBox.Text = string.Empty;
+    private void OnClearLog(object? sender, RoutedEventArgs e) => LogBus.Current.Clear();
 
     // ---------- 左侧导航 / 页面宿主 ----------
 
@@ -773,6 +976,8 @@ public partial class MainWindow : Window
     private void OnNavDownload(object? sender, RoutedEventArgs e) => ShowPage("download");
 
     private void OnNavCloud(object? sender, RoutedEventArgs e) => ShowPage("cloud");
+
+    private void OnNavLogs(object? sender, RoutedEventArgs e) => ShowPage("logs");
 
     private void OnNavSettings(object? sender, RoutedEventArgs e) => ShowPage("settings");
 
@@ -807,11 +1012,15 @@ public partial class MainWindow : Window
         HomeRoot.IsVisible = home;
         PageHost.IsVisible = !home;
 
+        // 启动动画只在概览页可见、且处于「启动中」时跑；切到别的页面立刻停掉，避免后台逐帧开销
+        LaunchSpinnerView.IsVisible = home && _launchPhase == LaunchPhase.Preparing && !_cancelRequested;
+
         NavHome.Classes.Set("active", home);
         NavVersion.Classes.Set("active", page == "instance");
         NavAccounts.Classes.Set("active", page == "accounts");
         NavDownload.Classes.Set("active", page == "download");
         NavCloud.Classes.Set("active", page == "cloud");
+        NavLogs.Classes.Set("active", page == "logs");
         NavSettings.Classes.Set("active", page == "settings");
         NavMore.Classes.Set("active", page == "more");
 
@@ -874,6 +1083,7 @@ public partial class MainWindow : Window
             "download" => new Pages.DownloadPage(_paths, _settings, AppendLog, () => LoadVersions()),
             "resource" => new Pages.ResourcePage(_paths, AppendLog, () => LoadVersions()),
             "cloud" => new Pages.CloudPage(_paths, AppendLog, () => _selected),
+            "logs" => new Pages.LogsPage(_paths, AppendLog),
             "more" => new Pages.MorePage(_paths, AppendLog, ApplyLogPanelVisibility),
             _ => new Pages.ComingSoonPage("页面", "未知页面。")
         };
@@ -968,8 +1178,14 @@ public partial class MainWindow : Window
         // 1) 先落盘：GameLog 内部有锁，任何线程都能直接写，界面忙时日志文件不会落后。
         _gameLog.Write(line);
 
-        // 2) 界面显示走「攒一批再一次性刷」：MC 启动瞬间每秒几百行，
-        //    逐行给 TextBox.Text 赋值会反复重排整段文本（实测会拖到 14 行/秒），必须批处理。
+        // 2) 再进内存：LogBus 是唯一内存数据源（加时间戳 + 环形缓冲 5000 行）。
+        //    底部日志卡和「日志」页都只订阅它，所以不会出现两份不同步的日志。
+        LogBus.Current.Append(line);
+    }
+
+    /// <summary>LogBus 新行回调（可能在后台线程）：攒一批再一次性刷到底部日志卡。</summary>
+    private void OnLogLine(string line)
+    {
         lock (_logGate)
         {
             _logPending.Add(line);
@@ -977,14 +1193,26 @@ public partial class MainWindow : Window
             _logFlushScheduled = true;
         }
 
-        if (Dispatcher.UIThread.CheckAccess())
+        if (Dispatcher.UIThread.CheckAccess()) FlushLog();
+        else Dispatcher.UIThread.Post(FlushLog);
+    }
+
+    /// <summary>LogBus 清空回调：底部日志卡同步清掉（磁盘上的 latest.log 不动）。</summary>
+    private void OnLogCleared()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
         {
-            FlushLog();
+            Dispatcher.UIThread.Post(OnLogCleared);
+            return;
         }
-        else
+
+        lock (_logGate)
         {
-            Dispatcher.UIThread.Post(FlushLog);
+            _logPending.Clear();
+            _logFlushScheduled = false;
         }
+
+        LogBox.Text = string.Empty;
     }
 
     /// <summary>把缓冲区里的日志一次性写进日志区（只在 UI 线程执行）。</summary>
@@ -1008,13 +1236,13 @@ public partial class MainWindow : Window
             _logPending.Clear();
         }
 
-        var stamp = DateTime.Now.ToString("HH:mm:ss");
+        // LogBus 入库时已经补好 [HH:mm:ss]，这里只负责拼文本（同一行不会被加两次时间戳）
         var builder = new StringBuilder();
         var existing = LogBox.Text ?? string.Empty;
         if (existing.Length > 0 && existing.Length <= MaxLogChars) builder.Append(existing);
         foreach (var item in batch)
         {
-            builder.Append('[').Append(stamp).Append("] ").Append(item).Append('\n');
+            builder.Append(item).Append('\n');
         }
 
         var text = builder.ToString();

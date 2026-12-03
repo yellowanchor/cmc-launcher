@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:CmcAvalonia.Views.Controls"
+             x:Class="CmcAvalonia.Views.Pages.LogsPage"
+             x:CompileBindings="False">
+  <!-- 「日志」页：底部小日志卡的完整版。
+       数据只来自 LogBus（单例环形缓冲，5000 行），本页和主窗口底部日志卡订阅同一份数据，
+       不存在两份互不同步的日志。落盘仍是 GameLog → CMC/logs/latest.log，格式不变。 -->
+  <Grid RowDefinitions="Auto,Auto,*" Margin="0,0,0,0">
+    <!-- 标题 + 会话/文件信息 -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,4,10">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="section" FontSize="16" Text="运行日志" />
+        <TextBlock x:Name="HeaderText" Classes="muted" TextWrapping="Wrap"
+                   Text="正在读取本次会话的内存日志…" />
+      </StackPanel>
+      <TextBlock Grid.Column="1" Classes="muted" FontSize="11" VerticalAlignment="Bottom"
+                 HorizontalAlignment="Right"
+                 Text="内存 5000 行上限 · 磁盘 CMC/logs/latest.log 由启动器持续写入" />
+    </Grid>
+
+    <!-- 工具栏：搜索 / 级别 / 自动滚动 / 复制全部 / 打开日志目录 / 清空 -->
+    <Border Grid.Row="1" Classes="card" Padding="10,8">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+        <TextBox x:Name="SearchBox" Grid.Column="0" Classes="search"
+                 Watermark="搜索日志（过滤当前会话的内存日志）"
+                 TextChanged="OnSearchTextChanged" />
+        <ComboBox x:Name="LevelBox" Grid.Column="1" Classes="field" Width="122" Margin="8,0,0,0"
+                  SelectedIndex="0" SelectionChanged="OnLevelChanged">
+          <ComboBoxItem Content="全部级别" Tag="all" />
+          <ComboBoxItem Content="信息" Tag="info" />
+          <ComboBoxItem Content="警告" Tag="warn" />
+          <ComboBoxItem Content="错误" Tag="error" />
+        </ComboBox>
+        <CheckBox x:Name="AutoScrollBox" Grid.Column="2" Content="自动滚动" IsChecked="True" Margin="8,0,0,0"
+                  VerticalAlignment="Center" />
+        <Button Grid.Column="3" Classes="ghost tiny" Content="复制全部" Click="OnCopyAll" Margin="8,0,0,0"
+                ToolTip.Tip="把当前筛选结果复制到剪贴板" />
+        <Button Grid.Column="4" Classes="ghost tiny" Content="打开日志目录" Click="OnOpenLogDir" Margin="8,0,0,0"
+                ToolTip.Tip="打开 CMC/logs（latest.log 所在目录）" />
+        <Button Grid.Column="5" Classes="ghost tiny" Content="清空" Click="OnClearLogs" Margin="8,0,0,0"
+                ToolTip.Tip="清空内存日志（不删除磁盘上的 latest.log）" />
+      </Grid>
+    </Border>
+
+    <!-- 日志正文：等宽字体，错误行红、警告行黄（颜色取主题资源，见 AppStyles.axaml 末尾） -->
+    <Border Grid.Row="2" Classes="card" Padding="0" Margin="0,10,0,0">
+      <ListBox x:Name="LogList" Classes="logList">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding Text}"
+                       Classes="logLine"
+                       Classes.error="{Binding IsError}"
+                       Classes.warn="{Binding IsWarn}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:CmcAvalonia.Views.Controls"
         x:Class="CmcAvalonia.Views.MainWindow"
         x:CompileBindings="False"
         Title="CMC 启动器 · Avalonia"
@@ -64,6 +65,7 @@
               <Button x:Name="NavAccounts" Classes="nav" Content="账户" Click="OnNavAccounts" />
               <Button x:Name="NavDownload" Classes="nav" Content="下载" Click="OnNavDownload" />
               <Button x:Name="NavCloud" Classes="nav" Content="云存档" Click="OnNavCloud" />
+              <Button x:Name="NavLogs" Classes="nav" Content="日志" Click="OnNavLogs" />
               <Button x:Name="NavSettings" Classes="nav" Content="设置" Click="OnNavSettings" />
               <Button x:Name="NavMore" Classes="nav" Content="更多" Click="OnNavMore" />
             </StackPanel>
@@ -161,10 +163,32 @@
                       </Border>
                     </Grid>
 
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
-                      <Button x:Name="LaunchButton" Classes="primary" Content="启动游戏" Click="OnLaunch" IsEnabled="False" />
-                      <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" Text="选择左侧版本后即可启动" />
-                    </StackPanel>
+                    <!-- 启动状态区（旧版只有一行 StatusText）：
+                         未启动 = 准备就绪；启动中 = 像素方块轨道动画 +「正在启动…（可点取消）」+ 取消按钮；
+                         已启动 = 绿色「游戏已运行 · 用时 xx 秒」；失败 = 红字原因 + 第二行细节。
+                         退出码 / 取消语义见 MainWindow.axaml.cs 的 OnLaunch / OnCancelLaunch。 -->
+                    <Border Grid.Row="2" x:Name="LaunchStatusBar" Margin="0,16,0,0"
+                            Background="{DynamicResource Ink900Brush}" BorderBrush="{DynamicResource Ink700Brush}"
+                            BorderThickness="1" CornerRadius="10" Padding="12,10">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <controls:LaunchSpinner x:Name="LaunchSpinnerView" Grid.Column="0"
+                                                Width="34" Height="34" IsVisible="False"
+                                                Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock x:Name="StatusText" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                                     Foreground="{DynamicResource TextSoftBrush}"
+                                     Text="选择左侧版本后即可启动" />
+                          <TextBlock x:Name="LaunchDetailText" Classes="muted" FontSize="11"
+                                     TextWrapping="Wrap" IsVisible="False" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="10,0,0,0" VerticalAlignment="Center">
+                          <Button x:Name="LaunchButton" Classes="primary" Content="启动游戏" Click="OnLaunch" IsEnabled="False" />
+                          <Button x:Name="CancelLaunchButton" Classes="ghost" Content="取消启动"
+                                  Click="OnCancelLaunch" IsVisible="False"
+                                  ToolTip.Tip="取消这次启动（启动器不支持中断已进入的游戏）" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
 
                     <!-- 账户切换：列出 accounts.json 里「正版 / 离线 / 皮肤站」三类账户，
                          每行是 32×32 皮肤头像 + 名字 + 类型，点一行即切换当前账户（Row3 吃掉概览卡剩余高度）。 -->

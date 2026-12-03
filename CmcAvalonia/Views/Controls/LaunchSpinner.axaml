@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Controls.LaunchSpinner"
+             x:CompileBindings="False"
+             Width="34" Height="34">
+  <!-- 启动中动画：3 个 16×16 像素风方块沿同一条圆形轨道跑，相位 0 / 120 / 240 度错开，
+       靠不透明度（1 / 0.78 / 0.56）区分前后景，形成简单的 2.5D 环绕感。
+       · 不依赖任何图片素材：方块是 Border，轨道是 Ellipse，全部矢量化；
+       · 旋转不是在这里写的：LaunchSpinner.spin 样式里的关键帧动画驱动 SpinAngle，
+         代码把角度 + 相位差写进每个旋转臂的 RotateTransform（见 LaunchSpinner.axaml.cs）；
+       · 只有 IsVisible=true（且挂在可视树上）时才会挂上 spin 类，隐藏时样式动画被移除，
+         不产生任何逐帧开销。 -->
+  <Viewbox Stretch="Uniform">
+    <Canvas Width="44" Height="44">
+      <!-- 轨道：一圈很淡的描边，给方块一个「环绕」的参照物 -->
+      <Ellipse Canvas.Left="4" Canvas.Top="4" Width="36" Height="36"
+               Stroke="{DynamicResource Ink700Brush}" StrokeThickness="1" Opacity="0.75"
+               StrokeDashArray="2,3" />
+
+      <!-- 旋转臂 0：相位 0°，最靠前（不透明度最高） -->
+      <Grid x:Name="Arm0" Canvas.Left="4" Canvas.Top="4" Width="36" Height="36" RenderTransformOrigin="50%,50%">
+        <Grid.RenderTransform>
+          <RotateTransform Angle="0" />
+        </Grid.RenderTransform>
+        <Border Width="9" Height="9" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Top"
+                Background="{DynamicResource AccentBrush}" Opacity="1">
+          <!-- 顶部高光：让方块看起来是「立起来的像素块」，而不是一个纯色圆点 -->
+          <Border Width="5" Height="2" CornerRadius="1" Margin="0,1,0,0"
+                  HorizontalAlignment="Center" VerticalAlignment="Top"
+                  Background="{DynamicResource TextBrush}" Opacity="0.6" />
+        </Border>
+      </Grid>
+
+      <!-- 旋转臂 1：相位 120° -->
+      <Grid x:Name="Arm1" Canvas.Left="4" Canvas.Top="4" Width="36" Height="36" RenderTransformOrigin="50%,50%">
+        <Grid.RenderTransform>
+          <RotateTransform Angle="120" />
+        </Grid.RenderTransform>
+        <Border Width="9" Height="9" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Top"
+                Background="{DynamicResource AccentBrush}" Opacity="0.78" />
+      </Grid>
+
+      <!-- 旋转臂 2：相位 240°，最靠后 -->
+      <Grid x:Name="Arm2" Canvas.Left="4" Canvas.Top="4" Width="36" Height="36" RenderTransformOrigin="50%,50%">
+        <Grid.RenderTransform>
+          <RotateTransform Angle="240" />
+        </Grid.RenderTransform>
+        <Border Width="8" Height="8" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Top"
+                Background="{DynamicResource AccentBrush}" Opacity="0.56" />
+      </Grid>
+    </Canvas>
+  </Viewbox>
+</UserControl>
