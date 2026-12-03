@@ -396,5 +396,22 @@
         <instance:SkinPanelView x:Name="SkinPanel" IsVisible="False" />
       </Grid>
     </Grid>
+
+    <!-- 拖入安装：整页都能接，默认目标就是当前实例（整合包仍会问实例名） -->
+    <Border x:Name="InstanceDropOverlay" Grid.ColumnSpan="2" Classes="dropzone" IsVisible="False" IsHitTestVisible="False">
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+        <TextBlock Text="松开即可导入：.mrpack / 整合包 zip / 模组 jar" FontSize="19" FontWeight="SemiBold"
+                   Foreground="{DynamicResource AccentBrush}" TextAlignment="Center" />
+        <TextBlock Text="整合包会问实例名；模组直接放进当前实例的 mods/（会先确认）" FontSize="12.5"
+                   Foreground="{DynamicResource TextSoftBrush}" TextAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="InstanceDropNotice" Grid.ColumnSpan="2" IsVisible="False" IsHitTestVisible="False"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16"
+            Background="{DynamicResource Ink800Brush}" BorderBrush="{DynamicResource AccentDimBrush}"
+            BorderThickness="1" CornerRadius="8" Padding="12,6">
+      <TextBlock x:Name="InstanceDropNoticeText" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+    </Border>
   </Grid>
 </UserControl>

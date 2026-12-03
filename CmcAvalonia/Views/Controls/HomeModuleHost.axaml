@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CmcAvalonia.Views.Controls.HomeModuleHost"
+             x:CompileBindings="False">
+  <!-- 启动页底部的模块化板块（测试功能）：日志 / MC 新闻 / MC 版本推送。
+       胶囊 tab + Beta 徽标 + 「模块」设置入口，默认选中运行日志。 -->
+  <Border Classes="card" Padding="0" Height="210">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="12,9,10,4">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="TabLogs" Classes="tab active" Content="运行日志" Tag="logs" Click="OnTabClicked" />
+          <Button x:Name="TabNews" Classes="tab" Content="MC 新闻" Tag="news" Click="OnTabClicked" />
+          <Button x:Name="TabVersions" Classes="tab" Content="MC 版本" Tag="versions" Click="OnTabClicked" />
+          <Button x:Name="ClearLogButton" Classes="ghost tiny" Content="清空" Click="OnClearLog"
+                  Margin="4,0,0,0" ToolTip.Tip="清空运行日志（同时清空「日志」页）" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="badge" ToolTip.Tip="测试功能：模块可能在后续版本变动">
+            <TextBlock Text="Beta" FontSize="10.5" />
+          </Border>
+          <Button x:Name="ModulesButton" Classes="ghost tiny" Content="模块" Click="OnModules"
+                  ToolTip.Tip="到设置页「网络与界面」选择启动页默认模块" />
+        </StackPanel>
+      </Grid>
+
+      <Panel Margin="12,0,12,10">
+        <TextBox x:Name="LogTextBox" Classes="log" />
+
+        <!-- MC 新闻 -->
+        <Grid x:Name="NewsModule" IsVisible="False" RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,2">
+            <TextBlock x:Name="NewsTitle" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                       Text="MC 新闻" />
+            <Button x:Name="NewsRefresh" Grid.Column="1" Classes="ghost tiny" Content="刷新" Click="OnRefreshNews" />
+          </Grid>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="NewsList" Spacing="2" />
+          </ScrollViewer>
+        </Grid>
+
+        <!-- MC 版本推送 -->
+        <Grid x:Name="VersionsModule" IsVisible="False" RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,2">
+            <TextBlock x:Name="VersionsTitle" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                       Text="MC 版本推送" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="VersionsRefresh" Grid.Column="1" Classes="ghost tiny" Content="刷新" Click="OnRefreshVersions" />
+          </Grid>
+          <TextBlock x:Name="CurrentMcText" Grid.Row="1" Classes="muted" FontSize="11" Margin="2,0,0,4"
+                     TextTrimming="CharacterEllipsis" />
+          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="VersionList" Spacing="2" />
+          </ScrollViewer>
+        </Grid>
+      </Panel>
+    </DockPanel>
+  </Border>
+</UserControl>

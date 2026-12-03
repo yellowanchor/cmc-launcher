@@ -585,4 +585,17 @@
   <Style Selector="TextBlock.logLine.warn">
     <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
   </Style>
+
+  <!-- ===== 启动页底部模块板块（测试功能）：新闻 / 版本行是代码创建的，颜色靠这三个类走主题资源 ===== -->
+  <Style Selector="TextBlock.moduleTitle">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.moduleMeta">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.moduleAccent">
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
 </Styles>

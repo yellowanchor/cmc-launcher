@@ -342,6 +342,25 @@
               <TextBlock Classes="muted" Margin="0,2,0,0" TextWrapping="Wrap"
                          Text="0.5×（更慢）到 2.0×（更快）。" />
 
+              <!-- 启动页底部模块（测试功能） -->
+              <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="启动页默认模块" FontSize="12.5" Foreground="{DynamicResource TextSoftBrush}" VerticalAlignment="Center" />
+                    <Border Classes="badge" VerticalAlignment="Center">
+                      <TextBlock Text="测试功能" />
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="启动页底部板块默认显示哪一块；也可以在板块上直接切换。测试功能：模块可能在后续版本变动。" />
+                  <ComboBox x:Name="HomeModuleBox" Classes="field" Width="240" HorizontalAlignment="Left">
+                    <ComboBoxItem Content="运行日志" Tag="logs" />
+                    <ComboBoxItem Content="MC 新闻" Tag="news" />
+                    <ComboBoxItem Content="MC 版本推送" Tag="versions" />
+                  </ComboBox>
+                </StackPanel>
+              </Border>
+
               <!-- 启动器自己的窗口（和上面「游戏窗口」不是一回事） -->
               <Border BorderBrush="{DynamicResource Ink700Brush}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,14,0,0">
                 <StackPanel Spacing="8">

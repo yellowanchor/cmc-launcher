@@ -242,17 +242,32 @@
               </Grid>
             </Border>
 
-            <!-- log：x:Name 供「更多 → 显示运行日志」开关显隐（见 MainWindow.ApplyLogPanelVisibility） -->
-            <Border x:Name="LogPanel" Grid.Row="3" Classes="card" Height="210" Margin="0,12,0,0" Padding="0">
-              <DockPanel>
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,6">
-                  <TextBlock Classes="section" Text="运行日志" FontSize="13" />
-                  <Button Grid.Column="1" Classes="ghost tiny" Content="清空" Click="OnClearLog" />
-                </Grid>
-                <TextBox x:Name="LogBox" Classes="log" Margin="8,0,8,8" />
-              </DockPanel>
-            </Border>
+            <!-- 启动页底部：模块化板块（测试功能）。tab = 运行日志 / MC 新闻 / MC 版本推送，
+                 选中项写入 settings.json 的 homeModule；日志模块的显隐由「更多 → 显示运行日志」控制
+                 （MainWindow.ApplyLogPanelVisibility）。 -->
+            <controls:HomeModuleHost x:Name="HomeModules" Grid.Row="3" Margin="0,12,0,0" />
           </Grid>
+
+            <!-- 拖入安装：覆盖整个 HomeRoot 的高亮层。IsHitTestVisible=False，不拦截下面的点击 -->
+            <Border x:Name="HomeDropOverlay" Grid.ColumnSpan="2" Classes="dropzone"
+                    IsVisible="False" IsHitTestVisible="False">
+              <StackPanel Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="松开即可导入：.mrpack / 整合包 zip / 模组 jar"
+                           FontSize="19" FontWeight="SemiBold" TextAlignment="Center"
+                           Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock Text="会先探测格式；不认识的文件只提示，不会写磁盘。"
+                           Classes="muted" TextAlignment="Center" />
+              </StackPanel>
+            </Border>
+
+            <!-- 拖放结果提示（几秒后自动隐藏） -->
+            <Border x:Name="HomeDropNotice" Grid.ColumnSpan="2" IsVisible="False" IsHitTestVisible="False"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18"
+                    Background="{DynamicResource Ink800Brush}" BorderBrush="{DynamicResource AccentDimBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="12,8">
+              <TextBlock x:Name="HomeDropNoticeText" FontSize="12" TextWrapping="Wrap" MaxWidth="420"
+                         Foreground="{DynamicResource TextBrush}" />
+            </Border>
           </Grid>
 
           <!-- 页面宿主：下载 / 设置 / 更多 / 版本设置 -->

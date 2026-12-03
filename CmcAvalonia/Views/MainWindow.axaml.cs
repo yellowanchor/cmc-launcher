@@ -22,7 +22,9 @@ using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Gateway;
 using CmcAvalonia.Core.Install;
 using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Modpack;
 using CmcAvalonia.Core.Theming;
+using CmcAvalonia.Views.Controls;
 using CmcAvalonia.Views.Dialogs;
 using CmcAvalonia.Views.Pages;
 
@@ -63,6 +65,7 @@ public partial class MainWindow : Window
     private bool _cancelRequested;
     private DateTime _launchStartedUtc;
     private DispatcherTimer? _launchTicker;
+    private DispatcherTimer? _dropNoticeTimer;
 
     public MainWindow()
     {
@@ -81,6 +84,22 @@ public partial class MainWindow : Window
         AppendLog("进程上下文：" + ProcessContext.Describe());
         RefreshAccountDisplay();
         LoadVersions();
+
+        // 启动页底部模块板块（测试功能）：数据目录 + settings.json 里的 homeModule
+        HomeModules.Configure(_paths.DataDir, SettingsStore.Open(_paths).Text("homeModule", "logs"), AppendLog);
+        HomeModules.ModuleChanged += OnHomeModuleChanged;
+        HomeModules.ModulesRequested += (_, _) => ShowPage("settings");
+        HomeModules.ClearLogRequested += (_, _) => LogBus.Current.Clear();
+
+        // 拖入安装：启动页整块 HomeRoot 都能接（整合包导入 / 模组按实例选）
+        DropImportHelper.Attach(HomeRoot, HomeDropOverlay, () => new DropImportContext
+        {
+            Paths = _paths,
+            Log = AppendLog,
+            CurrentInstance = null,
+            Changed = LoadVersions,
+            Notice = ShowDropNotice,
+        });
 
         // 背景图 / 日志区显隐 / 记住的窗口尺寸：都要在 LoadVersions 之后、首次显示之前应用
         ApplyWindowMode();
@@ -510,7 +529,11 @@ public partial class MainWindow : Window
         ApplyLogPanelVisibility(SettingsStore.Open(_paths).Flag("showLogPanel", true));
     }
 
-    private void ApplyLogPanelVisibility(bool visible) => LogPanel.IsVisible = visible;
+    private void ApplyLogPanelVisibility(bool visible)
+    {
+        // 模块化后没有独立日志卡了：设置里的开关只控制「运行日志」模块是否可选
+        HomeModules.SetLogsAvailable(visible);
+    }
 
     private void LoadVersions()
     {
@@ -562,6 +585,7 @@ public partial class MainWindow : Window
         }
 
         NavVersion.IsEnabled = true;
+        HomeModules.SetCurrentMcVersion(_selected.McVersion);
         if (_page == "instance" && !string.Equals(_selected.Id, _instancePageId, StringComparison.Ordinal))
             ShowPage("instance");
     }
@@ -594,6 +618,7 @@ public partial class MainWindow : Window
         StatusText.Foreground = ThemeStore.Brush("TextSoftBrush", "#D6DEE8");
         StatusText.Text = "正在启动…（可点取消）";
         SetLaunchDetail("正在准备启动参数、检查登录状态…");
+        var preparingClock = Stopwatch.StartNew();
 
         // 微软账户：令牌快过期时用 refresh_token 静默续期；失效则引导重新登录
         if (account?.Type == AccountTypes.Msa)
@@ -661,6 +686,10 @@ public partial class MainWindow : Window
 
             if (AbortIfCancelled()) return;
         }
+
+        // 最短显示 1.2 秒：库已缓存时「准备」阶段只有几十毫秒，太快看不到动画（用户反馈）。
+        await EnsureMinPreparingAsync(preparingClock);
+        if (AbortIfCancelled()) return;
 
         // 启动配置（内存/GC/窗口/可见性/优先级/实例高级设置）一次性解析好
         var options = LaunchOptions.Load(_paths, _selected, ClientSizeForLaunch(), ScreenWorkArea(), account, injectorJar);
@@ -755,7 +784,8 @@ public partial class MainWindow : Window
 
         _launchPhase = LaunchPhase.Running;
         _launchStartedUtc = DateTime.UtcNow;
-        LaunchSpinnerView.IsVisible = false;
+        // 游戏运行期间动画继续转：它就是「游戏在跑」的指示（用户反馈看不到动画）
+        LaunchSpinnerView.IsVisible = _page == "home" && !_cancelRequested;
         CancelLaunchButton.IsVisible = false;
         StatusText.Foreground = ThemeStore.Brush("AccentBrush", "#6EE7A8");
         UpdateRunningStatus();
@@ -1013,7 +1043,7 @@ public partial class MainWindow : Window
         PageHost.IsVisible = !home;
 
         // 启动动画只在概览页可见、且处于「启动中」时跑；切到别的页面立刻停掉，避免后台逐帧开销
-        LaunchSpinnerView.IsVisible = home && _launchPhase == LaunchPhase.Preparing && !_cancelRequested;
+        LaunchSpinnerView.IsVisible = home && (_launchPhase is LaunchPhase.Preparing or LaunchPhase.Running) && !_cancelRequested;
 
         NavHome.Classes.Set("active", home);
         NavVersion.Classes.Set("active", page == "instance");
@@ -1055,6 +1085,7 @@ public partial class MainWindow : Window
         ApplyBackground();
         ApplyLogPanelVisibility();
         UiOptions.Load(_paths);
+        HomeModules.Configure(_paths.DataDir, SettingsStore.Open(_paths).Text("homeModule", "logs"), AppendLog);
     }
 
     private Control GetPage(string page)
@@ -1173,6 +1204,52 @@ public partial class MainWindow : Window
 
     // ---------- helpers ----------
 
+    /// <summary>准备阶段至少显示 1.2 秒；取消时不补延迟。</summary>
+    private async Task EnsureMinPreparingAsync(Stopwatch clock)
+    {
+        var remaining = TimeSpan.FromMilliseconds(1200) - clock.Elapsed;
+        if (remaining <= TimeSpan.Zero) return;
+
+        try
+        {
+            await Task.Delay(remaining, _launchCts?.Token ?? CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户取消：不补延迟，交给 AbortIfCancelled 收尾
+        }
+    }
+
+    private void OnHomeModuleChanged(object? sender, string module)
+    {
+        try
+        {
+            SettingsStore.Open(_paths).Save(root => root["homeModule"] = HomeModuleHost.Normalize(module));
+        }
+        catch (Exception error)
+        {
+            AppendLog("保存启动页模块设置失败：" + error.Message);
+        }
+    }
+
+    /// <summary>底部拖放结果提示（几秒后自动消失）。</summary>
+    private void ShowDropNotice(string text)
+    {
+        HomeDropNoticeText.Text = text;
+        HomeDropNotice.IsVisible = true;
+        if (_dropNoticeTimer is null)
+        {
+            _dropNoticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _dropNoticeTimer.Tick += (_, _) =>
+            {
+                _dropNoticeTimer?.Stop();
+                HomeDropNotice.IsVisible = false;
+            };
+        }
+        _dropNoticeTimer.Stop();
+        _dropNoticeTimer.Start();
+    }
+
     private void AppendLog(string line)
     {
         // 1) 先落盘：GameLog 内部有锁，任何线程都能直接写，界面忙时日志文件不会落后。
@@ -1212,7 +1289,7 @@ public partial class MainWindow : Window
             _logFlushScheduled = false;
         }
 
-        LogBox.Text = string.Empty;
+        HomeModules.LogTextBox.Text = string.Empty;
     }
 
     /// <summary>把缓冲区里的日志一次性写进日志区（只在 UI 线程执行）。</summary>
@@ -1238,7 +1315,7 @@ public partial class MainWindow : Window
 
         // LogBus 入库时已经补好 [HH:mm:ss]，这里只负责拼文本（同一行不会被加两次时间戳）
         var builder = new StringBuilder();
-        var existing = LogBox.Text ?? string.Empty;
+        var existing = HomeModules.LogTextBox.Text ?? string.Empty;
         if (existing.Length > 0 && existing.Length <= MaxLogChars) builder.Append(existing);
         foreach (var item in batch)
         {
@@ -1254,8 +1331,8 @@ public partial class MainWindow : Window
             text = newline >= 0 ? text[(newline + 1)..] : text[cut..];
         }
 
-        LogBox.Text = text;
-        LogBox.CaretIndex = text.Length;
+        HomeModules.LogTextBox.Text = text;
+        HomeModules.LogTextBox.CaretIndex = text.Length;
 
         var more = false;
         lock (_logGate)

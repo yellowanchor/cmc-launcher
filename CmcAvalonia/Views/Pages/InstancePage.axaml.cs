@@ -9,12 +9,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Launcher;
 using CmcAvalonia.Core.Mods;
+using CmcAvalonia.Core.Modpack;
 using CmcAvalonia.Core.Theming;
 using CmcAvalonia.Views.Dialogs;
 using CmcAvalonia.Views.Pages.Instance;
@@ -73,6 +75,9 @@ public partial class InstancePage : UserControl, ILauncherPage
     /// <summary>下拉框重建期间屏蔽 SelectionChanged，避免把「填充」当成「用户切换」。</summary>
     private bool _suppressSaveChange;
 
+    /// <summary>拖放提示的自动隐藏计时器。</summary>
+    private DispatcherTimer? _dropNoticeTimer;
+
     // ===================== 构造 =====================
 
     /// <summary>无参构造只给 XAML 设计器用（Avalonia 要求根类型有公共无参构造函数）。</summary>
@@ -106,6 +111,34 @@ public partial class InstancePage : UserControl, ILauncherPage
         _onChanged = onChanged;
 
         InitializePage();
+
+        // 拖入安装：整页都能接，默认目标就是当前实例
+        DropImportHelper.Attach(this, InstanceDropOverlay, () => new DropImportContext
+        {
+            Paths = _paths,
+            Log = _log,
+            CurrentInstance = _instance,
+            Changed = _onChanged,
+            Notice = ShowDropNotice,
+        });
+    }
+
+    /// <summary>拖放结果提示（几秒后自动消失）。</summary>
+    private void ShowDropNotice(string text)
+    {
+        InstanceDropNoticeText.Text = text;
+        InstanceDropNotice.IsVisible = true;
+        if (_dropNoticeTimer is null)
+        {
+            _dropNoticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _dropNoticeTimer.Tick += (_, _) =>
+            {
+                _dropNoticeTimer?.Stop();
+                InstanceDropNotice.IsVisible = false;
+            };
+        }
+        _dropNoticeTimer.Stop();
+        _dropNoticeTimer.Start();
     }
 
     private void InitializePage()

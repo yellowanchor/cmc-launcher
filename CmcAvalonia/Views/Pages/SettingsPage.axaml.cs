@@ -188,6 +188,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
         var launcherMode = _store.Text("launcherWindowMode", "");
         if (string.IsNullOrWhiteSpace(launcherMode)) launcherMode = _store.Text("windowMode", "default");
         SelectByTag(LauncherWindowModeBox, launcherMode);
+        SelectByTag(HomeModuleBox, _store.Text("homeModule", "logs"));
 
         if (!string.IsNullOrEmpty(_store.LoadError))
         {
@@ -868,6 +869,7 @@ public partial class SettingsPage : UserControl, ILauncherPage
 
                 // ---- 启动器窗口（和上面游戏窗口分开存） ----
                 root["launcherWindowMode"] = SelectedTag(LauncherWindowModeBox) ?? "default";
+                root["homeModule"] = SelectedTag(HomeModuleBox) ?? "logs";
             });
 
             string message = "设置已保存到 CMC/settings.json（主题与背景已即时写入 theme.json）。";
