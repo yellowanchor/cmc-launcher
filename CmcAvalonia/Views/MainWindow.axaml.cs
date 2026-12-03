@@ -121,6 +121,12 @@ public partial class MainWindow : Window
         InitializeChrome();
         TaskFloat.OpenRequested += OnTaskFloatOpenRequested;
 
+        // 用户反馈「启动器窗口总是置顶」：显式清掉 Topmost。
+        // 起因是调试脚本用 SetWindowPos(HWND_TOPMOST) 截图后没还原，窗口样式会一直留在 TOPMOST 位；
+        // 这里在构造末尾和首次显示后各设一次 false（Avalonia 会下发 SetWindowPos NOTOPMOST）。
+        Topmost = false;
+        Opened += (_, _) => Topmost = false;
+
         // 背景层淡入淡出：给两层 Image 挂 Opacity 过渡，之后改 Opacity 就是 420ms 的交叉淡入，
         // 中间始终有一层图在画，不会闪白（见 RotateBackgroundAsync）。
         var backgroundFade = new Transitions
