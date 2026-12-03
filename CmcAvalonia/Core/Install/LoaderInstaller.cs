@@ -467,7 +467,27 @@ public sealed class LoaderInstaller
             ct).ConfigureAwait(false);
         _log($"安装器已就绪：{installerPath}（{Humanize.Bytes(new FileInfo(installerPath).Length)}）");
 
-        var java = JavaRuntime.Find(_paths, CmcSettings.Load(_paths))
+        // Forge/NeoForge 安装器用自己的 HttpURLConnection 下载库，不认启动器镜像；
+        // 国内直连 maven.neoforged.net 常 connect timeout（安装器退出码 1）。
+        // 这里先用带 BMCLAPI 镜像的下载器把库补齐，安装器就会跳过网络请求。
+        progress(new InstallProgress { Phase = "installer", Done = 0, Total = 1, Current = "预下载安装器依赖" });
+        try
+        {
+            await InstallerPrelude.PrefetchAsync(_paths, _downloader, installerPath, _log, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            _log($"安装器预热失败（不影响继续尝试安装）：{error.Message}");
+        }
+
+        var installerSettings = CmcSettings.Load(_paths);
+        var requiredJava = JavaRuntime.GuessJavaMajor(mcVersion);
+        var java = JavaRuntime.ChooseBest(_paths, installerSettings, requiredJava, null, _log)
+                   ?? JavaRuntime.Find(_paths, installerSettings)
                    ?? throw new InvalidOperationException(
                        $"没有找到 Java 运行时，无法运行 {LoaderKinds.Label(kind)} 安装器。请在设置里指定 java.exe 路径。");
 
@@ -625,28 +645,54 @@ public sealed class LoaderInstaller
     /// <summary>安装器装完后找它新建的版本目录。</summary>
     private string? DetectInstalledVersion(HashSet<string> before, string mcVersion, LoaderKind kind)
     {
-        var candidates = ListVersionDirs().Where(d => !before.Contains(d)).ToList();
+        var all = ListVersionDirs().ToList();
 
-        string? Match(string dir) =>
+        bool Match(string dir) =>
             VersionMeta.ReadLocal(_paths, dir)?["inheritsFrom"] is JsonValue value
             && value.TryGetValue<string>(out var parent)
-            && string.Equals(parent, mcVersion, StringComparison.OrdinalIgnoreCase)
-                ? dir
-                : null;
+            && string.Equals(parent, mcVersion, StringComparison.OrdinalIgnoreCase);
 
-        foreach (var dir in candidates)
+        // 1) 首选安装器新建的目录（继承自目标 MC 版本）。
+        foreach (var dir in all.Where(d => !before.Contains(d)))
         {
-            var match = Match(dir);
-            if (match is not null) return match;
+            if (Match(dir))
+            {
+                _log($"安装器新建版本目录：{dir}");
+                return dir;
+            }
         }
 
-        // 安装器可能复用了已存在的目录（重装），按命名兜底
+        // 2) 安装器复用了已存在的目录（重装/升级）：退化成「按加载器名 + 继承版本」匹配。
+        //    注意 NeoForge 的目录名形如 neoforge-21.1.228，**不含** MC 版本号（21.1.1≠1.21.1），
+        //    所以这里不能再要求目录名包含 mcVersion。
         var label = LoaderKinds.Label(kind).ToLowerInvariant();
-        return ListVersionDirs()
-            .Where(d => d.Contains(label, StringComparison.OrdinalIgnoreCase)
-                        && d.Contains(mcVersion, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(File.GetLastWriteTime)
-            .FirstOrDefault(d => Match(d) is not null);
+        var reused = all
+            .Where(d => d.Contains(label, StringComparison.OrdinalIgnoreCase))
+            .Where(d => kind != LoaderKind.Forge || !d.Contains("neoforge", StringComparison.OrdinalIgnoreCase))
+            .Where(Match)
+            .Select(dir => (Dir: dir, Time: SafeWriteTime(Path.Combine(_paths.VersionsDir, dir))))
+            .OrderByDescending(item => item.Time)
+            .Select(item => item.Dir)
+            .FirstOrDefault();
+
+        if (reused is not null)
+        {
+            _log($"安装器复用了已有版本目录：{reused}");
+        }
+
+        return reused;
+    }
+
+    private static DateTime SafeWriteTime(string path)
+    {
+        try
+        {
+            return Directory.Exists(path) ? Directory.GetLastWriteTime(path) : DateTime.MinValue;
+        }
+        catch (IOException)
+        {
+            return DateTime.MinValue;
+        }
     }
 
     private static string ExplainFailure(LoaderKind kind, JavaRuntime.RunResult run)

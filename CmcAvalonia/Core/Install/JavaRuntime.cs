@@ -160,6 +160,99 @@ public static class JavaRuntime
         return major;
     }
 
+    /// <summary>
+    /// 按「版本 json 要求的大版本」挑一套最合适的 Java。
+    ///
+    /// 规则（从高到低）：
+    /// 1. 实例/设置里显式指定的 java.exe，只要版本号 ≥ 要求，就用它（尊重用户覆盖）；
+    /// 2. 扫描到的候选里挑 major 正好等于要求的（例如 1.21.1 要 21，就别给 17）；
+    /// 3. 没有正好的，挑比要求大的里最小的（21 要 17 时给 21 而不是 25）；
+    /// 4. 都比要求小，返回 null，让调用方去报「缺 Java」而不是硬跑失败。
+    /// </summary>
+    public static Found? ChooseBest(
+        CmcPaths paths,
+        CmcSettings settings,
+        int requiredMajor,
+        string? instanceJava = null,
+        Action<string>? log = null)
+    {
+        var required = requiredMajor > 0 ? requiredMajor : 17;
+
+        // 显式覆盖优先
+        foreach (var explicitPath in new[] { instanceJava, settings.JavaPath })
+        {
+            if (string.IsNullOrWhiteSpace(explicitPath)) continue;
+            var expanded = SettingsStore.ExpandJavaPath(explicitPath);
+            if (string.IsNullOrWhiteSpace(expanded) || !File.Exists(expanded)) continue;
+
+            var explicitMajor = MajorOf(expanded);
+            if (explicitMajor >= required)
+            {
+                log?.Invoke($"Java：使用指定的 {expanded}（Java {explicitMajor}，本次要求 Java {required}）");
+                return new Found(expanded, explicitMajor, "指定");
+            }
+
+            log?.Invoke($"Java：指定的 {expanded} 是 Java {explicitMajor}，低于本次要求的 Java {required}，改为自动挑选");
+        }
+
+        var candidates = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                var full = Path.GetFullPath(path);
+                if (File.Exists(full) && seen.Add(full)) candidates.Add(full);
+            }
+            catch
+            {
+                // 非法路径忽略
+            }
+        }
+
+        foreach (var candidate in JavaScanner.Scan(paths, settings.JavaPath)) Add(candidate.Path);
+        Add(Environment.GetEnvironmentVariable("JAVA_HOME") is { Length: > 0 } home ? Path.Combine(home, "bin", "java.exe") : null);
+
+        Found? exact = null;
+        Found? above = null;
+        foreach (var path in candidates)
+        {
+            var major = MajorOf(path);
+            if (major <= 0) continue;
+            if (major == required)
+            {
+                exact ??= new Found(path, major, "自动匹配");
+                continue;
+            }
+            if (major > required && (above is null || major < above.Major))
+            {
+                above = new Found(path, major, "自动匹配");
+            }
+        }
+
+        var chosen = exact ?? above;
+        if (chosen is not null)
+        {
+            log?.Invoke($"Java：自动选中 {chosen.Path}（Java {chosen.Major}，本次要求 Java {required}）");
+            return chosen;
+        }
+
+        log?.Invoke($"Java：没有找到 ≥ Java {required} 的运行时（候选 {candidates.Count} 个）");
+        return null;
+    }
+
+    /// <summary>按 MC 版本号粗判需要的 Java 大版本（安装器还没拿到版本 json 时用）。</summary>
+    public static int GuessJavaMajor(string mcVersion)
+    {
+        var parts = (mcVersion ?? string.Empty).Split('.');
+        if (parts.Length < 2 || !int.TryParse(parts[1], out var minor)) return 8;
+        if (minor >= 21) return 21;
+        if (minor >= 18) return 17;
+        if (minor == 17) return 16;
+        return 8;
+    }
+
     /// <summary>版本 json 要求的 Java 大版本（默认 8，1.17+ 由 javaVersion.majorVersion 给出）。</summary>
     public static int RequiredMajor(System.Text.Json.Nodes.JsonNode merged)
     {

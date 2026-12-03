@@ -6,7 +6,9 @@ using System.Threading;
 using Avalonia;
 using CmcAvalonia.Core.Cloud;
 using CmcAvalonia.Core.Data;
+using CmcAvalonia.Core.Install;
 using CmcAvalonia.Core.Launcher;
+using CmcAvalonia.Core.Net;
 
 namespace CmcAvalonia;
 
@@ -102,6 +104,50 @@ internal static class Program
         }
 
         UiOptions.Load(paths);
+
+        // 调试用：`CmcAvalonia.exe --install-loader <mcVersion> <loaderKind> <loaderVersion> [版本名]`
+        // 直接跑一遍加载器安装（含安装器预热）。因为是 WinExe 没有控制台，输出写到 CMC/logs/cli-install.log。
+        if (Array.Exists(args, a => string.Equals(a, "--install-loader", StringComparison.OrdinalIgnoreCase)))
+        {
+            var index = Array.FindIndex(args, a => string.Equals(a, "--install-loader", StringComparison.OrdinalIgnoreCase));
+            var rest = args.Skip(index + 1).Take(4).ToArray();
+            var logFile = Path.Combine(paths.DataDir, "logs", "cli-install.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
+            File.WriteAllText(logFile, string.Empty);
+
+            void Say(string message)
+            {
+                Console.WriteLine(message);
+                try { File.AppendAllText(logFile, DateTime.Now.ToString("HH:mm:ss") + " " + message + Environment.NewLine); }
+                catch (IOException) { }
+            }
+
+            if (rest.Length < 3)
+            {
+                Say("用法：--install-loader <mcVersion> <loaderKind> <loaderVersion> [版本名]");
+                return;
+            }
+
+            var kind = LoaderKinds.Parse(rest[1]);
+            var name = rest.Length > 3 ? rest[3] : null;
+            var store = SettingsStore.Open(paths);
+            using var downloader = new Downloader(DownloadSettings.From(store), Say);
+            var installer = new LoaderInstaller(paths, downloader, store, Say);
+            try
+            {
+                var result = installer.InstallAsync(kind, rest[0], rest[2], name, downloadAssets: false,
+                        report: progress => Say($"  [{progress.Phase}] {progress.Done}/{progress.Total} {progress.Current}"))
+                    .GetAwaiter().GetResult();
+                Say($"安装完成：{result.VersionId}（MC {result.McVersion}，库 {result.LibraryCount} 个）");
+                Say("日志文件：" + logFile);
+            }
+            catch (Exception error)
+            {
+                Say("安装失败：" + error);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 

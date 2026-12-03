@@ -535,13 +535,42 @@ public partial class MainWindow : Window
         HomeModules.SetLogsAvailable(visible);
     }
 
+    /// <summary>上一次 LoadVersions 时的实例 id 集合：用来发现「新出现的实例」并自动选中。</summary>
+    private HashSet<string> _knownVersionIds = new(StringComparer.OrdinalIgnoreCase);
+
     private void LoadVersions()
     {
         var list = VersionScanner.Scan(_paths);
+        var previousId = _selected?.Id;
+
+        // 安装/导入完成后也要刷新列表：把「新冒出来的实例」找出来自动选中，
+        // 否则用户装完整合包还停在旧实例上，看起来像「没刷新」。
+        var ids = list.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = ids.Where(id => !_knownVersionIds.Contains(id)).ToList();
+        _knownVersionIds = ids;
+
         VersionList.ItemsSource = list.Select(item => new VersionRow(item)).ToList();
         AppendLog($"发现 {list.Count} 个版本（{_paths.VersionsDir}）");
         NavVersion.IsEnabled = list.Count > 0;
-        if (list.Count > 0) VersionList.SelectedIndex = 0;
+
+        if (list.Count > 0)
+        {
+            var selectId = previousId is not null && ids.Contains(previousId)
+                ? previousId
+                : added.Count == 1 ? added[0] : list[0].Id;
+
+            var index = -1;
+            for (var i = 0; i < list.Count; i += 1)
+            {
+                if (string.Equals(list[i].Id, selectId, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+            }
+            VersionList.SelectedIndex = index >= 0 ? index : 0;
+
+            if (added.Count == 1)
+            {
+                AppendLog($"新实例已加入列表并选中：{added[0]}");
+            }
+        }
         else
         {
             _selected = null;
@@ -569,7 +598,7 @@ public partial class MainWindow : Window
         VersionMeta.Text = string.IsNullOrWhiteSpace(_selected.Summary) ? _selected.Id : $"{_selected.Summary} · {_selected.Id}";
         GameDirText.Text = _selected.GameDir(_paths);
         ToolTip.SetTip(GameDirText, GameDirText.Text);
-        var java = _launcher.FindJava(_selected, _settings);
+        var java = _launcher.FindJavaFor(_selected, _settings);
         JavaText.Text = java ?? "未找到（请在版本设置里指定 java.exe）";
         ToolTip.SetTip(JavaText, JavaText.Text);
         MemoryText.Text = $"{LaunchOptions.Load(_paths, _selected).MemoryMb} MB";
@@ -593,7 +622,7 @@ public partial class MainWindow : Window
     private async void OnLaunch(object? sender, RoutedEventArgs e)
     {
         if (_selected is null || _launching) return;
-        if (_launcher.FindJava(_selected, _settings) is null) return;
+        if (_launcher.FindJavaFor(_selected, _settings) is null) return;
 
         var instance = _selected;
         var settings = _settings;

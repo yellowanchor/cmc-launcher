@@ -85,6 +85,18 @@ public sealed class MinecraftLauncher
         return candidates.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
     }
 
+    /// <summary>
+    /// 按实例版本 json 要求的 Java 大版本自动挑一套（1.21 要 21、1.20 要 17……），
+    /// 找不到正好的就挑更大的里最小的；都比要求小则返回 null。
+    /// </summary>
+    public string? FindJavaFor(InstanceInfo instance, CmcSettings settings)
+    {
+        var merged = LoadMerged(instance);
+        var required = merged.JavaMajor ?? 17;
+        var chosen = JavaRuntime.ChooseBest(_paths, settings, required, instance.JavaPath, _log);
+        return chosen?.Path ?? FindJava(instance, settings);
+    }
+
     private static IEnumerable<string> FindJavaUnder(string root)
     {
         if (!Directory.Exists(root)) yield break;
@@ -112,8 +124,11 @@ public sealed class MinecraftLauncher
         Action? onStarted = null)
     {
         var meta = LoadMerged(instance);
-        var java = FindJava(instance, settings)
-                   ?? throw new InvalidOperationException("没有找到 Java 运行时。可在设置里指定 java.exe 路径，或安装 Java 17。");
+        // 先按版本要求自动挑 Java（1.21.1 需要 21，不能被 17 顶掉），失败再退回旧的「有就用」逻辑
+        var java = JavaRuntime.ChooseBest(_paths, settings, meta.JavaMajor ?? 17, instance.JavaPath, _log)?.Path
+                   ?? FindJava(instance, settings)
+                   ?? throw new InvalidOperationException(
+                       $"没有找到 Java {meta.JavaMajor ?? 17} 运行时。可在设置里指定 java.exe 路径，或先下载对应版本的 Java。");
 
         var javaMajor = ProbeJavaMajor(java, meta.JavaMajor ?? 17);
 
