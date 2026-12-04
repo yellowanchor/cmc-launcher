@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -48,6 +49,19 @@ public sealed class ModrinthClient : IContentSource
         if (!string.IsNullOrEmpty(query.Loader))
         {
             facets.Add(new JsonArray($"categories:{query.Loader}"));
+        }
+
+        foreach (var category in query.Categories)
+        {
+            if (string.IsNullOrWhiteSpace(category)) continue;
+            facets.Add(new JsonArray($"categories:{category.Trim()}"));
+        }
+
+        // 客户端整合包只该装客户端能跑的 Mod。Modrinth 的 facets 外层数组是 AND、内层是 OR，
+        // 所以一个内层数组 = client_side:required 或 optional 都接受，unsupported 被排除。
+        if (query.Kind == ContentKind.Mod)
+        {
+            facets.Add(new JsonArray("client_side:required", "client_side:optional"));
         }
 
         if (!string.IsNullOrEmpty(query.McVersion))
@@ -101,6 +115,8 @@ public sealed class ModrinthClient : IContentSource
 
         var description = JsonRead.Str(root, "body");
         if (description.Length == 0) description = JsonRead.Str(root, "description");
+        // body 是 Markdown、description 常夹 HTML，落进计划文件前统一洗成纯文本。
+        description = ContentText.FromMarkdown(description);
 
         var type = JsonRead.Str(root, "project_type");
         if (type.Length == 0) type = ContentKindSpec.Get(hit.Kind).ModrinthProjectType;
@@ -119,13 +135,22 @@ public sealed class ModrinthClient : IContentSource
             Author = hit.Author,
             WebsiteUrl = slug.Length == 0 ? string.Empty : $"https://modrinth.com/{type}/{slug}",
             Categories = JsonRead.StrList(root, "categories"),
+            ClientSide = JsonRead.Str(root, "client_side"),
+            ServerSide = JsonRead.Str(root, "server_side"),
             Updated = JsonRead.Str(root, "updated"),
         };
     }
 
-    public async Task<List<ContentVersion>> GetVersionsAsync(ContentHit hit, ContentQuery query, CancellationToken ct = default)
+    public Task<List<ContentVersion>> GetVersionsAsync(ContentHit hit, ContentQuery query, CancellationToken ct = default)
+        => GetVersionsByProjectAsync(hit.Id, query, ct);
+
+    /// <summary>
+    /// 按 projectId 直接取版本列表。规划器/重放手里只有 projectId，没有搜索结果里的 ContentHit，
+    /// 所以单独开一个入口，避免为了取版本去造一个假的 ContentHit。
+    /// </summary>
+    public async Task<List<ContentVersion>> GetVersionsByProjectAsync(string projectId, ContentQuery query, CancellationToken ct = default)
     {
-        var url = $"{BaseUrl}/project/{Uri.EscapeDataString(hit.Id)}/version?limit=50";
+        var url = $"{BaseUrl}/project/{Uri.EscapeDataString(projectId)}/version?limit=50";
         if (!string.IsNullOrEmpty(query.McVersion))
         {
             url += "&game_versions=" + Uri.EscapeDataString($"[\"{query.McVersion}\"]");
@@ -137,78 +162,138 @@ public sealed class ModrinthClient : IContentSource
         }
 
         var root = await GetJsonAsync(url, ct);
+        return ReadVersions(root, projectId);
+    }
+
+    /// <summary>按 versionId 取单个版本：计划文件锁了 versionId，重放时要能回查它是否还在。</summary>
+    public async Task<ContentVersion?> GetVersionAsync(string versionId, CancellationToken ct = default)
+    {
+        var root = await GetJsonAsync($"{BaseUrl}/version/{Uri.EscapeDataString(versionId)}", ct);
+        return ReadVersion(root, string.Empty);
+    }
+
+    /// <summary>批量按 projectId 取项目摘要：依赖库在版本对象里只有 id，没有标题/图标，靠这个接口补全。</summary>
+    public async Task<List<ContentHit>> GetHitsAsync(IReadOnlyList<string> projectIds, CancellationToken ct = default)
+    {
+        var hits = new List<ContentHit>();
+        if (projectIds.Count == 0) return hits;
+
+        var ids = new JsonArray();
+        foreach (var id in projectIds.Distinct(StringComparer.Ordinal)) ids.Add(id);
+
+        var root = await GetJsonAsync($"{BaseUrl}/projects?ids={Uri.EscapeDataString(ids.ToJsonString())}", ct);
+        if (root is not JsonArray projects) return hits;
+
+        foreach (var node in projects)
+        {
+            if (node is not JsonObject item) continue;
+            hits.Add(new ContentHit
+            {
+                Source = ContentSource.Modrinth,
+                Id = JsonRead.Str(item, "id"),
+                Slug = JsonRead.Str(item, "slug"),
+                Title = JsonRead.Str(item, "title"),
+                Description = ContentText.FromMarkdown(JsonRead.Str(item, "description")),
+                IconUrl = JsonRead.Str(item, "icon_url"),
+                Downloads = JsonRead.Num(item, "downloads"),
+                Kind = KindFromProjectType(JsonRead.Str(item, "project_type")),
+            });
+        }
+
+        return hits;
+    }
+
+    private static ContentKind KindFromProjectType(string type)
+    {
+        foreach (var spec in ContentKindSpec.All)
+        {
+            if (string.Equals(spec.ModrinthProjectType, type, StringComparison.OrdinalIgnoreCase)) return spec.Kind;
+        }
+
+        return ContentKind.Mod;
+    }
+
+    private static List<ContentVersion> ReadVersions(JsonNode root, string projectId)
+    {
         var list = new List<ContentVersion>();
         if (root is not JsonArray versions) return list;
 
         foreach (var item in versions)
         {
-            if (item is not JsonObject) continue;
-
-            var versionId = JsonRead.Str(item, "id");
-            if (versionId.Length == 0) continue;
-
-            JsonObject? best = null;
-            if (item["files"] is JsonArray files)
-            {
-                foreach (var file in files)
-                {
-                    if (file is not JsonObject fileObj) continue;
-                    if (best is null) best = fileObj;
-                    if (JsonRead.Flag(fileObj, "primary"))
-                    {
-                        best = fileObj;
-                        break;
-                    }
-                }
-            }
-
-            var hashes = best?["hashes"] as JsonObject;
-            var dependencies = new List<ContentDependency>();
-            if (item["dependencies"] is JsonArray deps)
-            {
-                foreach (var dep in deps)
-                {
-                    var projectId = JsonRead.Str(dep, "project_id");
-                    if (projectId.Length == 0) continue;
-                    if (!string.Equals(JsonRead.Str(dep, "dependency_type"), "required", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    dependencies.Add(new ContentDependency(
-                        projectId,
-                        JsonRead.Str(dep, "version_id"),
-                        string.Empty));
-                }
-            }
-
-            list.Add(new ContentVersion
-            {
-                Source = ContentSource.Modrinth,
-                ProjectId = hit.Id,
-                VersionId = versionId,
-                Name = JsonRead.Str(item, "name"),
-                VersionNumber = JsonRead.Str(item, "version_number"),
-                DatePublished = JsonRead.Str(item, "date_published"),
-                GameVersions = JsonRead.StrList(item, "game_versions"),
-                Loaders = JsonRead.StrList(item, "loaders"),
-                DownloadUrl = best is null ? string.Empty : JsonRead.Str(best, "url"),
-                FileName = best is null ? string.Empty : JsonRead.Str(best, "filename"),
-                FileSize = best is null ? 0 : JsonRead.Num(best, "size"),
-                Sha1 = hashes is null ? null : JsonRead.Str(hashes, "sha1"),
-                Sha512 = hashes is null ? null : JsonRead.Str(hashes, "sha512"),
-                Primary = true,
-                Dependencies = dependencies,
-            });
+            var version = ReadVersion(item, projectId);
+            if (version is not null) list.Add(version);
         }
 
         return list;
     }
 
+    private static ContentVersion? ReadVersion(JsonNode? item, string projectId)
+    {
+        if (item is not JsonObject) return null;
+
+        var versionId = JsonRead.Str(item, "id");
+        if (versionId.Length == 0) return null;
+        if (projectId.Length == 0) projectId = JsonRead.Str(item, "project_id");
+
+        JsonObject? best = null;
+        if (item["files"] is JsonArray files)
+        {
+            foreach (var file in files)
+            {
+                if (file is not JsonObject fileObj) continue;
+                if (best is null) best = fileObj;
+                if (JsonRead.Flag(fileObj, "primary"))
+                {
+                    best = fileObj;
+                    break;
+                }
+            }
+        }
+
+        var hashes = best?["hashes"] as JsonObject;
+        var dependencies = new List<ContentDependency>();
+        if (item["dependencies"] is JsonArray deps)
+        {
+            foreach (var dep in deps)
+            {
+                var dependencyProjectId = JsonRead.Str(dep, "project_id");
+                if (dependencyProjectId.Length == 0) continue;
+                if (!string.Equals(JsonRead.Str(dep, "dependency_type"), "required", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                dependencies.Add(new ContentDependency(
+                    dependencyProjectId,
+                    JsonRead.Str(dep, "version_id"),
+                    string.Empty));
+            }
+        }
+
+        return new ContentVersion
+        {
+            Source = ContentSource.Modrinth,
+            ProjectId = projectId,
+            VersionId = versionId,
+            Name = JsonRead.Str(item, "name"),
+            VersionNumber = JsonRead.Str(item, "version_number"),
+            DatePublished = JsonRead.Str(item, "date_published"),
+            GameVersions = JsonRead.StrList(item, "game_versions"),
+            Loaders = JsonRead.StrList(item, "loaders"),
+            DownloadUrl = best is null ? string.Empty : JsonRead.Str(best, "url"),
+            FileName = best is null ? string.Empty : JsonRead.Str(best, "filename"),
+            FileSize = best is null ? 0 : JsonRead.Num(best, "size"),
+            Sha1 = hashes is null ? null : JsonRead.Str(hashes, "sha1"),
+            Sha512 = hashes is null ? null : JsonRead.Str(hashes, "sha512"),
+            Primary = true,
+            Dependencies = dependencies,
+        };
+    }
+
     /// <summary>Modrinth 的搜索接口没有高亮字段，简介直接用 <c>description</c>。</summary>
     private static string QueryHighlight(JsonNode? item)
     {
-        var text = JsonRead.Str(item, "description");
+        var text = ContentText.FromMarkdown(JsonRead.Str(item, "description"));
         return text.Length == 0 ? string.Empty : text;
     }
 

@@ -288,47 +288,17 @@ public sealed class AiAnalyzer
 
     private static async Task<string> CallChatAsync(AiConfig config, string key, AiContext context, CancellationToken ct, bool probe = false)
     {
-        var messages = new JsonArray
+        // 兼容层：崩溃分析只关心「拿到文本 / 拿到可读错误」，HTTP 细节统一交给 AiClient，
+        // 与整合包规划共用一份实现，避免两套代码在鉴权、超时、错误文案上走偏。
+        var messages = new List<AiMessage>
         {
-            new JsonObject { ["role"] = "system", ["content"] = AiPrompt.SystemPrompt },
-            new JsonObject { ["role"] = "user", ["content"] = probe ? "这是一次连接测试，请只回复「连接成功」四个字。" : AiPrompt.Build(context) },
-        };
-        var payload = new JsonObject
-        {
-            ["model"] = config.Model,
-            ["messages"] = messages,
-            ["temperature"] = Math.Round(config.Temperature, 2),
-            ["max_tokens"] = probe ? 16 : config.MaxTokens,
-            ["stream"] = false,
+            new("system", AiPrompt.SystemPrompt),
+            new("user", probe ? "这是一次连接测试，请只回复「连接成功」四个字。" : AiPrompt.Build(context)),
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, JoinUrl(config.BaseUrl, "chat/completions"))
-        {
-            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-
-        using var response = await Http.SendAsync(request, ct).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new InvalidOperationException(ExplainHttp((int)response.StatusCode, body));
-        }
-
-        try
-        {
-            var root = JsonNode.Parse(body);
-            var text = root?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
-            if (!string.IsNullOrWhiteSpace(text)) return text!;
-            var delta = root?["choices"]?[0]?["delta"]?["content"]?.GetValue<string>();
-            if (!string.IsNullOrWhiteSpace(delta)) return delta!;
-        }
-        catch (JsonException)
-        {
-            throw new InvalidOperationException("服务返回的不是 JSON（可能地址少写了 /v1，或指向了网页）：" + Truncate(body, 160));
-        }
-
-        throw new InvalidOperationException("服务返回的 JSON 里没有 choices[0].message.content：" + Truncate(body, 160));
+        var result = await AiClient.ChatAsync(config, key, messages, ct, probe ? 16 : null).ConfigureAwait(false);
+        if (!result.Ok) throw new InvalidOperationException(result.Error);
+        return result.Content;
     }
 
     // ===================== 本地 agent =====================

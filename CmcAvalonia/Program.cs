@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
+using CmcAvalonia.Core.Ai.Planning;
 using CmcAvalonia.Core.Cloud;
 using CmcAvalonia.Core.Data;
 using CmcAvalonia.Core.Install;
@@ -104,6 +105,176 @@ internal static class Program
                 .RunAsync(paths, url, user, password, remoteDir, mode, mount)
                 .GetAwaiter()
                 .GetResult();
+            return;
+        }
+
+        // ---------- AI 辅助整合包规划（实验性，只出计划，不下载、不建实例） ----------
+        // 放在单实例锁之前：启动器开着的时候也应该能跑 CLI 规划（规划是只读的、几秒就退出），
+        // 更不能被 GUI 的互斥体挡成「第二个实例」。装实例/下载是 M2 的事。
+        if (Array.Exists(args, a => string.Equals(a, "--ai-plan-selftest", StringComparison.OrdinalIgnoreCase)))
+        {
+            var logFile = Path.Combine(paths.DataDir, "logs", "cli-ai-plan.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
+            File.WriteAllText(logFile, string.Empty);
+
+            void SaySelfTest(string message)
+            {
+                Console.WriteLine(message);
+                try { File.AppendAllText(logFile, message + Environment.NewLine); }
+                catch (IOException) { }
+            }
+
+            Environment.ExitCode = PlanSelfTest.Run(SaySelfTest);
+            return;
+        }
+
+        if (Array.Exists(args, a => string.Equals(a, "--ai-plan-replay", StringComparison.OrdinalIgnoreCase)))
+        {
+            var replayIndex = Array.FindIndex(args, a => string.Equals(a, "--ai-plan-replay", StringComparison.OrdinalIgnoreCase));
+            var replayPath = replayIndex + 1 < args.Length && !args[replayIndex + 1].StartsWith("--", StringComparison.Ordinal)
+                ? args[replayIndex + 1]
+                : null;
+
+            if (string.IsNullOrWhiteSpace(replayPath))
+            {
+                Console.WriteLine("用法：--ai-plan-replay <plan.json>");
+                Environment.ExitCode = 2;
+                return;
+            }
+
+            try
+            {
+                var document = PlanDocument.Load(replayPath!);
+                Console.WriteLine("计划：" + document.Request.InstanceName + "（MC " + document.Request.McVersion + " / " + document.Request.Loader + " " + document.Request.LoaderVersion + "）");
+                Console.WriteLine("模式：" + document.Engine.Mode + "，创建于 " + document.CreatedAt);
+                foreach (var item in document.Groups.All())
+                {
+                    Console.WriteLine("  [" + item.Group + "] " + item.Title + " " + item.VersionNumber + "  " + item.VersionId);
+                }
+
+                Console.WriteLine("文件 " + document.FileCount + " 个；跳过 " + document.Skipped.Count + " 项；提醒 " + document.Warnings.Count + " 条");
+            }
+            catch (Exception error)
+            {
+                Console.WriteLine("读取计划失败：" + error.Message);
+                Environment.ExitCode = 1;
+            }
+
+            return;
+        }
+
+        if (Array.Exists(args, a => string.Equals(a, "--ai-plan", StringComparison.OrdinalIgnoreCase)))
+        {
+            var logFile = Path.Combine(paths.DataDir, "logs", "cli-ai-plan.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
+            File.WriteAllText(logFile, string.Empty);
+
+            void Say(string message)
+            {
+                Console.WriteLine(message);
+                try { File.AppendAllText(logFile, DateTime.Now.ToString("HH:mm:ss") + " " + message + Environment.NewLine); }
+                catch (IOException) { }
+            }
+
+            string? Option(string name)
+            {
+                var position = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
+                return position >= 0 && position + 1 < args.Length ? args[position + 1] : null;
+            }
+
+            var planIndex = Array.FindIndex(args, a => string.Equals(a, "--ai-plan", StringComparison.OrdinalIgnoreCase));
+            var description = planIndex + 1 < args.Length && !args[planIndex + 1].StartsWith("--", StringComparison.Ordinal)
+                ? args[planIndex + 1]
+                : null;
+
+            if (string.IsNullOrWhiteSpace(description))
+            {
+                Say("用法：--ai-plan <玩法描述> [--ai-plan-mc 1.21.1] [--ai-plan-loader neoforge] [--ai-plan-loader-version 21.1.100]");
+                Say("      [--ai-plan-scale light|standard|large] [--ai-plan-exclude 机械动力,optifine] [--ai-plan-name 包名]");
+                Say("      [--ai-plan-rule] [--ai-plan-timeout 300] [--ai-plan-provider deepseek] [--ai-plan-model deepseek-chat] [--ai-plan-base-url https://...]");
+                Environment.ExitCode = 2;
+                return;
+            }
+
+            var request = new PackRequest
+            {
+                Description = description!.Trim(),
+                McVersion = Option("--ai-plan-mc") ?? string.Empty,
+                Loader = Option("--ai-plan-loader") ?? string.Empty,
+                LoaderVersion = Option("--ai-plan-loader-version") ?? string.Empty,
+                InstanceName = Option("--ai-plan-name") ?? string.Empty,
+                ForceRule = Array.Exists(args, a => string.Equals(a, "--ai-plan-rule", StringComparison.OrdinalIgnoreCase)),
+                Provider = Option("--ai-plan-provider") ?? string.Empty,
+                Model = Option("--ai-plan-model") ?? string.Empty,
+                BaseUrl = Option("--ai-plan-base-url") ?? string.Empty,
+            };
+
+            var scaleText = Option("--ai-plan-scale");
+            if (!string.IsNullOrWhiteSpace(scaleText) && PackBudgets.TryParse(scaleText, out var scale)) request.Scale = scale;
+
+            var excludes = new List<string>();
+            for (var position = 0; position < args.Length - 1; position += 1)
+            {
+                if (!string.Equals(args[position], "--ai-plan-exclude", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var part in args[position + 1].Split(new[] { ',', '，', '、' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!string.IsNullOrWhiteSpace(part)) excludes.Add(part.Trim());
+                }
+            }
+
+            request.Excludes = excludes;
+
+            var timeoutSeconds = Option("--ai-plan-timeout");
+            var timeout = TimeSpan.FromSeconds(int.TryParse(timeoutSeconds, out var seconds) && seconds > 0 ? seconds : 300);
+
+            string Size(long bytes)
+            {
+                string[] units = { "B", "KB", "MB", "GB" };
+                double value = bytes;
+                var unit = 0;
+                while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit += 1; }
+                return value.ToString("0.#") + " " + units[unit];
+            }
+
+            var store = SettingsStore.Open(paths);
+            using var downloader = new Downloader(DownloadSettings.From(store), Say);
+            var planner = new ModpackPlanner(paths, store, downloader, Say);
+
+            try
+            {
+                using var cts = new CancellationTokenSource(timeout);
+                Say("开始规划：" + request.Description);
+                var document = planner.PlanAsync(request, cts.Token).GetAwaiter().GetResult();
+                var saved = PlanDocument.Save(paths, document);
+
+                Say(string.Empty);
+                Say("模式：" + document.Engine.Mode + "（模型调用 " + document.Engine.Calls + " 次"
+                    + (document.Engine.TokensIn > 0 ? "，token " + document.Engine.TokensIn + " 入 / " + document.Engine.TokensOut + " 出" : string.Empty) + "）");
+                Say("整合包名：" + document.Request.InstanceName);
+                Say("目标：" + document.Request.McVersion + " / " + document.Request.Loader + " " + document.Request.LoaderVersion + "；规模 " + document.Request.Scale);
+                Say("文件 " + document.FileCount + " 个，合计 " + Size(document.TotalBytes) + "；跳过 " + document.Skipped.Count + " 项，提醒 " + document.Warnings.Count + " 条");
+
+                foreach (var item in document.Groups.All())
+                {
+                    Say("  [" + item.Group + "] " + item.Title + "（" + item.Slug + "）" + (string.IsNullOrEmpty(item.Sha1) ? "  [无 sha1]" : string.Empty));
+                }
+
+                foreach (var warning in document.Warnings) Say("  ! " + warning);
+
+                Say("计划文件：" + saved.JsonPath);
+                Say("说明文档：" + saved.MdPath);
+            }
+            catch (OperationCanceledException)
+            {
+                Say("规划超时（" + timeout.TotalSeconds + " 秒）。可以加 --ai-plan-timeout 放宽，或加 --ai-plan-rule 走规则模式。");
+                Environment.ExitCode = 3;
+            }
+            catch (Exception error)
+            {
+                Say("规划失败：" + error);
+                Environment.ExitCode = 1;
+            }
+
             return;
         }
 

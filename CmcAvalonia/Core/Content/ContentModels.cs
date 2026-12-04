@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -144,6 +144,9 @@ public sealed class ContentQuery
     /// <summary>空 = 全部加载器。</summary>
     public string Loader { get; set; } = string.Empty;
 
+    /// <summary>分类过滤（Modrinth 的 categories，多个之间是 AND）。空 = 不限。</summary>
+    public IReadOnlyList<string> Categories { get; set; } = Array.Empty<string>();
+
     public ContentSort Sort { get; set; } = ContentSort.Relevance;
 
     public int Offset { get; set; }
@@ -156,6 +159,7 @@ public sealed class ContentQuery
         Kind = Kind,
         McVersion = McVersion,
         Loader = Loader,
+        Categories = Categories,
         Sort = Sort,
         Offset = Offset,
         Limit = Limit,
@@ -231,6 +235,12 @@ public sealed class ContentProject
     public string WebsiteUrl { get; init; } = string.Empty;
 
     public IReadOnlyList<string> Categories { get; init; } = Array.Empty<string>();
+
+    /// <summary>客户端支持情况：required / optional / unsupported。</summary>
+    public string ClientSide { get; init; } = string.Empty;
+
+    /// <summary>服务端支持情况：required / optional / unsupported。</summary>
+    public string ServerSide { get; init; } = string.Empty;
 
     public string Updated { get; init; } = string.Empty;
 }

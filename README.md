@@ -87,6 +87,7 @@
 | ⬇️ | 安装任务 | 右下角**悬浮进度胶囊**（有任务才出现，显示 `进行中 1/3 · 45%` 与速度）→ 点开「安装详情」窗口；下载页同步显示总进度与最近 3 条任务 |
 | 🖱️ | 快捷跳转 | 本地游戏标题右侧刷新图标；概览的「游戏目录 / Java / 内存」卡片可点：前两个直接开文件夹，内存跳到版本设置并聚焦滑杆 |
 | 🤖 | AI 崩溃分析 | 8 家服务商预设（OpenAI / DeepSeek / Kimi / 智谱 / 通义 / 硅基流动 / Ollama / 自定义）+ 一键填 baseUrl·model + 连接测试；也支持本地 agent 命令行 |
+| 🧠 | AI 整合包规划（Beta，仅命令行） | `--ai-plan "<玩法描述>"`：玩法拆成需求线 → 本地并发检索 Modrinth → 求解器校验版本/加载器/依赖/同类互斥 → 产出可复现的 `plan.json` + Markdown 清单（`CMC/ai/plans/`）；无 Key 可走规则模式 |
 
 ### 🧩 内容管理
 
@@ -222,6 +223,25 @@ dist-avalonia/CmcAvalonia.exe
 ```
 
 > ❗**必须** `-p:PublishSingleFile=false`：单文件模式在部分机器解压 `%TEMP%` 会失败（`error code 5`）。
+
+### 🧠 AI 整合包规划（实验性，M1 只读）
+
+先在「设置 → AI」里配好服务商与 Key（与崩溃分析共用），然后：
+
+```bash
+# 规划一套整合包（只输出清单，不下载、不建实例）
+dist-avalonia/CmcAvalonia.exe --root "D:\Minecraft" --ai-plan "1.21.1 NeoForge 修仙 + 轻科技，别太肝，画面好看点"
+
+# 规则模式（不调模型，按下载量挑）/ 离线自测 / 复现已有计划
+dist-avalonia/CmcAvalonia.exe --root "D:\Minecraft" --ai-plan "只要优化和 QoL" --ai-plan-rule
+dist-avalonia/CmcAvalonia.exe --ai-plan-selftest
+dist-avalonia/CmcAvalonia.exe --root "D:\Minecraft" --ai-plan-replay "D:\Minecraft\CMC\ai\plans\20261205-000919.plan.json"
+```
+
+可选参数：`--ai-plan-mc 1.21.1`、`--ai-plan-loader neoforge`、`--ai-plan-loader-version 21.1.228`、`--ai-plan-scale light|standard|large`、`--ai-plan-exclude "机械动力,光影"`、`--ai-plan-name "我的整合包"`、`--ai-plan-timeout 300`。
+
+> ✅ 产物：`CMC/ai/plans/<yyyyMMdd-HHmmss>.plan.json` + 同名 `.md`；运行日志 `CMC/logs/cli-ai-plan.log`（WinExe 无控制台）。
+
 
 <details>
 <summary>为什么是 C# + Avalonia？（选型记录，点击展开）</summary>
@@ -378,6 +398,7 @@ WebView2 控制器尺寸由原生客户区决定，已修复；若仍白屏，�
 - 微软正版登录需自备 Azure 客户端 ID，未在真实账号上做端到端验证；
 - 云存档：第三方网盘兼容性未全覆盖（只验证了本机测试服务与 OpenList 挂载）；云端列表只对 ≤4 MB 的包读内容摘要；跨整合包还原只警告不阻止；
 - 资源中心：CurseForge 需 API Key；下载页 928 个版本未做虚拟化；
+- AI 整合包规划：目前只有命令行（M1 只读规划），无图形界面，不会自动下载或建实例；规则模式只按下载量排序、语义相关性弱；依赖库预算会截断部分依赖并在清单里警告；
 - 安装包尚未带 exe 图标与版本信息。
 
 ---
@@ -392,6 +413,9 @@ WebView2 控制器尺寸由原生客户区决定，已修复；若仍白屏，�
 - [x] 内置常见 AI 服务商预设（OpenAI / DeepSeek / Kimi / 智谱 / 通义 / 硅基流动 / Ollama / 自定义）
 - [ ] 内置本地 Agent 探测（workbuddy / dsh / codex / claude），崩溃报告直接交给它分析
 - [ ] **AI 辅助整合包制作（实验性）**：用一句玩法描述生成可解释、可复现的 Mod 清单，一键装成新实例
+  - [x] M1 只读规划：命令行 `--ai-plan` 产出 plan JSON + Markdown 清单（含选版本/依赖闭包/同类互斥/预算裁剪），可 replay
+  - [ ] M2 一键安装 + 三栏图形界面（Beta 标、默认关闭）
+  - [ ] M3 候选清单复核（勾选/换一个）+ 失败原因分类报告
 
 欢迎在 [Issues](../../issues) 里投票或补充。
 
